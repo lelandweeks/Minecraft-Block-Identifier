@@ -53,7 +53,8 @@ class Settings:
     def load(cls) -> "Settings":
         _load_dotenv(REPO_ROOT / ".env")
         env = os.environ.get
-        mode = env("REFERENCE_MODE", "none")
+        # Default "render" = eval condition C, best strict top-1 in eval/RESULTS.md (28.1% vs 27.1% B, 18.2% A).
+        mode = env("REFERENCE_MODE", "render")
         if mode not in ("none", "texture", "render"):
             raise ConfigError(f"REFERENCE_MODE must be none, texture or render (got {mode!r})")
         return cls(

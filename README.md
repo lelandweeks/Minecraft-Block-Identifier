@@ -39,3 +39,27 @@ python3.11 -m eval.run
 
 Every model response is cached in `cache/` (git-ignored), so reruns are free.
 Running spend is tracked in `cache/spend.json`.
+
+## Measured eval results
+
+From one real run of `python -m eval.run` on 2026-11-30 (full table and the 20 most
+common confusions per condition are in [eval/RESULTS.md](eval/RESULTS.md); raw
+per-tile output in `eval/results.json`). 192 tiles from the two sanctioned
+ground-truth fixtures, model `claude-haiku-5-5`, unsure threshold 0.6.
+
+| Condition | Top-1 strict | Top-1 look-identical | Top-3 strict | Top-3 look-identical | Wrong answers flagged unsure (strict) | Flags on right answers (strict) | Cost |
+|---|---|---|---|---|---|---|---|
+| A. no reference pictures | 18.2% | 19.8% | 36.5% | 38.5% | 78.3% | 12.1% | $0.0375 |
+| B. flat 16x16 textures | 27.1% | 29.2% | 41.1% | 43.8% | 82.1% | 18.4% | $0.0454 |
+| C. 128x128 block pictures | **28.1%** | 29.2% | 41.7% | 44.3% | 79.7% | 24.1% | $0.0453 |
+
+Shared step-1 tile calls cost $0.0436. Whole eval: about $0.17.
+
+**Condition C (128x128 block pictures) had the best strict top-1, so the app uses
+it by default** (`REFERENCE_MODE=render`; override with `none` or `texture`).
+C beat B by 1 percentage point, which is 2 tiles out of 192, so B and C are
+effectively tied on this data.
+
+Accuracy is low. On these tiles, step 1 listed the true block among its candidates
+for 85 of 192 tiles, and the step-2 option set (candidates plus look-alikes) held it
+for 91 of 192, so step 2 usually never sees the right answer as an option.
