@@ -94,10 +94,32 @@ def clean_top3(raw: list[dict]) -> list[dict]:
     return out[:3]
 
 
-async def verify_region(client: ModelClient, crop: Image.Image, candidates: list[str], mode: str
-                        ) -> tuple[dict, ToolResult]:
-    # Options are shown alphabetically so step 1's ordering does not bias step 2.
-    options = sorted(assets.select_references(candidates))
+LOOKUP_CANDIDATES = 10
+MODEL_CANDIDATES = 3
+MAX_CANDIDATES = 12
+
+
+def candidate_set(lookup_ids: list[str], model_ids: list[str], n_lookup: int = LOOKUP_CANDIDATES,
+                  n_model: int = MODEL_CANDIDATES, cap: int = MAX_CANDIDATES) -> list[str]:
+    """Texture-lookup top n_lookup plus the model's own top n_model guesses, de-duplicated, capped.
+    Over the cap, the lowest-ranked lookup entries are dropped first, so the model's guesses always stay."""
+    lk = [b for b in lookup_ids[:n_lookup] if assets.is_valid(b)]
+    md = [b for b in model_ids[:n_model] if assets.is_valid(b)]
+    out: list[str] = []
+    for b in lk + md:
+        if b not in out:
+            out.append(b)
+    while len(out) > cap:
+        drop = next(b for b in reversed(out) if b not in md)
+        out.remove(drop)
+    return out
+
+
+async def verify_region(client: ModelClient, crop: Image.Image, candidates: list[str], mode: str,
+                        options: list[str] | None = None) -> tuple[dict, ToolResult]:
+    """Step 2. `options` given = show exactly those; otherwise the v1 set (candidates + look-alikes)."""
+    # Options are shown alphabetically so the ordering of either source does not bias step 2.
+    options = sorted(options if options is not None else assets.select_references(candidates))
     res = await client.call_tool(
         system=SYSTEM,
         messages=[{"role": "user", "content": build_content(crop, options, mode)}],
