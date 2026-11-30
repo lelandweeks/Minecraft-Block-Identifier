@@ -60,6 +60,16 @@ it by default** (`REFERENCE_MODE=render`; override with `none` or `texture`).
 C beat B by 1 percentage point, which is 2 tiles out of 192, so B and C are
 effectively tied on this data.
 
+### Unsure flag
+
+The app flags an identification as unsure when the top confidence is below
+**0.55** (`UNSURE_THRESHOLD`), or the best texture-lookup distance is above
+**267.35** (`LOOKUP_DISTANCE_THRESHOLD`), or the lookup's top match and the
+model's top match have different flat textures. Both thresholds were tuned on
+fixture 01 only; fixture 02 numbers are in [eval/RESULTS.md](eval/RESULTS.md).
+The lookup-only method (D) uses a distance threshold of **104.06**
+(`LOOKUP_DISTANCE_THRESHOLD_D`).
+
 Accuracy is low. On these tiles, step 1 listed the true block among its candidates
 for 85 of 192 tiles, and the step-2 option set (candidates plus look-alikes) held it
 for 91 of 192, so step 2 usually never sees the right answer as an option.

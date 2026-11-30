@@ -6,7 +6,7 @@ from collections import Counter
 
 from PIL import Image
 
-from app import assets
+from app import assets, lookup
 from app.client import BudgetExceeded, ModelClient, ModelError, ToolResult, image_block
 from app.config import settings
 from app.regions import find_regions
@@ -131,11 +131,28 @@ async def verify_region(client: ModelClient, crop: Image.Image, candidates: list
             "options": options}, res
 
 
+V1_UNSURE_THRESHOLD = 0.6  # the first run's untuned threshold, kept so A-C stay comparable
+
+
 def is_unsure(step1_top: str | None, top3: list[dict], threshold: float | None = None) -> bool:
-    threshold = settings.unsure_threshold if threshold is None else threshold
+    """v1 rule: low confidence, or step 1 and step 2 disagree on the top block."""
+    threshold = V1_UNSURE_THRESHOLD if threshold is None else threshold
     if not top3:
         return True
     return top3[0]["confidence"] < threshold or step1_top != top3[0]["block_id"]
+
+
+def is_unsure_lookup(top3: list[dict], lookup_top: tuple[str, float] | None,
+                     conf_threshold: float | None = None, dist_threshold: float | None = None) -> bool:
+    """Condition E's rule: low confidence, or the best texture match is far, or the lookup's top match
+    and the model's top match have different flat textures. Thresholds tuned on fixture 01."""
+    tc = settings.unsure_threshold if conf_threshold is None else conf_threshold
+    td = settings.lookup_distance_threshold if dist_threshold is None else dist_threshold
+    if not top3 or lookup_top is None:
+        return True
+    lk_id, lk_dist = lookup_top
+    return (top3[0]["confidence"] < tc or lk_dist > td
+            or not lookup.same_texture(lk_id, top3[0]["block_id"]))
 
 
 async def analyze(client: ModelClient, img: Image.Image, mode: str | None = None) -> dict:

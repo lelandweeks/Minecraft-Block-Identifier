@@ -1,7 +1,7 @@
 # Eval results
 
 Model `claude-haiku-5-5`. 192 tiles from `fixture_a3_groundtruth_01` and `fixture_a3_groundtruth_02` (96 each), one block face per tile.
-A, B and C are the first run (2026-11-30 13:59:14), read from `eval/results.json`, not rerun. D and E are from `python -m eval.run_de`, finished 2026-11-30 14:29:50.
+A, B and C are the first run (2026-11-30 13:59:14), read from `eval/results.json`, not rerun. D and E are from `python -m eval.run_de`, finished 2026-11-30 14:31:49.
 "LI" = look-identical blocks count as correct (`infested_X`=`X`, `waxed_X`=`X`, `petrified_oak_slab`=`oak_slab`).
 Candidate recall = share of tiles whose true block was among the options the model chose from (A–C: step-1 candidates + look-alikes; E: lookup top 10 + Haiku top 3, max 12). D has no model step.
 Unsure flag here is the v1 rule for every model condition: top confidence < 0.6 or the step-1 top guess differs from the final top guess. The tuned flag that uses lookup distance is reported separately below.
@@ -39,7 +39,21 @@ D's flag columns are blank because it has no confidence or step-1 guess; its fla
 | Haiku only | 9 (4.7%) |
 | lookup only (cut by cap) | 2 (1.0%) |
 
-<!-- UNSURE-SECTION -->
+## Unsure flag (tuned on fixture 01, reported on fixture 02)
+
+E's flag: unsure when the top confidence is below **T_conf = 0.55**, or the best texture-lookup distance is above **T_dist = 267.35**, or the lookup's top match and the model's top match have different flat textures. D's flag: unsure when the best lookup distance is above **104.06**. Distances are in the units of the chosen lookup function (`hist`, see `eval/LOOKUP.md`).
+Thresholds chosen on fixture 01 by balanced accuracy at flagging wrong answers (strict), fixture 01; ties -> fewer flags. Fixture 01 values for the tuned E rule: 90.6% of wrong answers flagged, 36.0% of flags on right answers.
+
+Fixture 02 only (96 tiles, strict):
+
+| Flag rule | Wrong answers flagged unsure | Flags on right answers | Right answers flagged | Tiles flagged | Balanced accuracy |
+|---|---|---|---|---|---|
+| E, tuned rule (all three signals) | 100.0% (45 wrong) | 43.0% | 66.7% | 79/96 | 66.7% |
+| E, v1 rule (confidence < 0.6 or step-1 top differs) | 80.0% (45 wrong) | 50.0% | 70.6% | 72/96 | 54.7% |
+| E, confidence < 0.55 only | 46.7% (45 wrong) | 27.6% | 15.7% | 29/96 | 65.5% |
+| E, lookup distance > 267.35 only | 4.4% (45 wrong) | 71.4% | 9.8% | 7/96 | 47.3% |
+| E, lookup top and model top have different textures only | 97.8% (45 wrong) | 40.5% | 58.8% | 74/96 | 69.5% |
+| D, lookup distance > 104.06 | 73.8% (61 wrong) | 40.0% | 85.7% | 75/96 | 44.0% |
 
 ## 20 most common confusions, condition E
 

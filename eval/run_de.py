@@ -22,9 +22,10 @@ from collections import Counter
 from app import assets, lookup
 from app.client import BudgetExceeded, ModelClient, ModelError, ToolResult
 from app.config import ConfigError, settings
-from app.verify import candidate_set, is_unsure, verify_region
+from app.verify import V1_UNSURE_THRESHOLD, candidate_set, is_unsure, verify_region
 from eval.equivalences import same_look
 from eval.run import OUT_DIR, load_tiles, pct, smoke_subset, sum_usage, tile_image
+from eval.unsure import section as unsure_section, tune as tune_unsure
 
 FIX1, FIX2 = "fixture_a3_groundtruth_01", "fixture_a3_groundtruth_02"
 BASELINE = ("A", "B", "C")
@@ -157,14 +158,14 @@ def fmt_flag(r: dict, k: str) -> str:
 
 
 def write_reports(tiles: list[dict], base: dict, results: dict, per_fixture: dict, breakdown: dict,
-                  elapsed: float) -> None:
+                  unsure: dict, elapsed: float) -> None:
     payload = {
-        "model": settings.model_id, "unsure_threshold": settings.unsure_threshold,
+        "model": settings.model_id, "v1_unsure_threshold": V1_UNSURE_THRESHOLD,
         "lookup_method": lookup.DEFAULT_METHOD, "lookup_params": lookup.PARAMS,
         "n_tiles": len(tiles), "run_finished": time.strftime("%Y-%m-%d %H:%M:%S"), "wall_seconds": round(elapsed, 1),
         "baseline_source": "eval/results.json (first run; A, B, C not rerun)",
         "conditions": {c: {"label": LABELS[c], **results[c]} for c in BASELINE + NEW},
-        "per_fixture": per_fixture, "e_candidate_sources": breakdown,
+        "per_fixture": per_fixture, "e_candidate_sources": breakdown, "unsure_flag": unsure,
         "tiles": [{"fixture": t["fixture"], "row": t["row"], "col": t["col"], "truth": t["truth"],
                    "step1_candidates": t["step1_candidates"], "lookup_top10": t["lookup"],
                    "e_options": t["e_options"],
@@ -182,7 +183,7 @@ def write_reports(tiles: list[dict], base: dict, results: dict, per_fixture: dic
          "`petrified_oak_slab`=`oak_slab`).",
          "Candidate recall = share of tiles whose true block was among the options the model chose from "
          "(A–C: step-1 candidates + look-alikes; E: lookup top 10 + Haiku top 3, max 12). D has no model step.",
-         f"Unsure flag here is the v1 rule for every model condition: top confidence < {settings.unsure_threshold} "
+         f"Unsure flag here is the v1 rule for every model condition: top confidence < {V1_UNSURE_THRESHOLD} "
          "or the step-1 top guess differs from the final top guess. The tuned flag that uses lookup distance "
          "is reported separately below.",
          "**The texture lookup used by D and E was tuned on fixture 01** (see `eval/LOOKUP.md`), so the "
@@ -213,7 +214,7 @@ def write_reports(tiles: list[dict], base: dict, results: dict, per_fixture: dic
     L += ["", "## Where E's true block came from (strict, 192 tiles)", "",
           "| Source | Tiles |", "|---|---|"]
     L += [f"| {k} | {v} ({100 * v / n:.1f}%) |" for k, v in sorted(breakdown.items(), key=lambda kv: -kv[1])]
-    L += ["", "<!-- UNSURE-SECTION -->", ""]
+    L += [""] + unsure_section(unsure)
     for c in ("E", "D"):
         L += [f"## 20 most common confusions, condition {c}", "",
               "| True block | Predicted top-1 | Count | Look-identical | Same flat texture |", "|---|---|---|---|---|"]
@@ -251,7 +252,10 @@ async def main(smoke_only: bool) -> int:
     results = {c: score(tiles, c, base["conditions"].get(c)) for c in BASELINE + NEW}
     per_fixture = {c: {f: score([t for t in tiles if t["fixture"] == f], c) for f in (FIX1, FIX2)}
                    for c in BASELINE + NEW}
-    write_reports(tiles, base, results, per_fixture, candidate_breakdown(tiles), time.time() - t0)
+    unsure = tune_unsure(tiles)
+    write_reports(tiles, base, results, per_fixture, candidate_breakdown(tiles), unsure, time.time() - t0)
+    print(f"Unsure flag tuned on fixture 01: E T_conf={unsure['E']['conf_threshold']}, "
+          f"T_dist={unsure['E']['dist_threshold']:.4f}; D T_dist={unsure['D']['dist_threshold']:.4f}")
     for c in BASELINE + NEW:
         s, li = results[c]["strict"], results[c]["look_identical"]
         f2 = per_fixture[c][FIX2]["strict"]

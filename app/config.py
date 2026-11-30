@@ -42,7 +42,9 @@ class Settings:
     textures_dir: Path
     groundtruth_dir: Path
     model_id: str
-    unsure_threshold: float
+    unsure_threshold: float          # flag when the top confidence is below this
+    lookup_distance_threshold: float  # E: flag when the best texture-lookup distance is above this
+    lookup_distance_threshold_d: float  # D (lookup only): same, for the lookup-only method
     reference_mode: str  # "none" | "texture" | "render"
     max_concurrency: int
     max_references: int
@@ -62,7 +64,10 @@ class Settings:
             textures_dir=Path(env("BLOCK_TEXTURES_DIR", DEFAULT_TEXTURES_DIR)),
             groundtruth_dir=Path(env("GROUNDTRUTH_DIR", DEFAULT_GROUNDTRUTH_DIR)),
             model_id=env("MODEL_ID", "claude-haiku-5-5"),
-            unsure_threshold=float(env("UNSURE_THRESHOLD", "0.6")),
+            # Both tuned on fixture 01 only (eval/unsure.py; numbers in eval/RESULTS.md).
+            unsure_threshold=float(env("UNSURE_THRESHOLD", "0.55")),
+            lookup_distance_threshold=float(env("LOOKUP_DISTANCE_THRESHOLD", "267.35")),
+            lookup_distance_threshold_d=float(env("LOOKUP_DISTANCE_THRESHOLD_D", "104.06")),
             reference_mode=mode,
             max_concurrency=int(env("MAX_CONCURRENCY", "6")),
             max_references=int(env("MAX_REFERENCES", "12")),

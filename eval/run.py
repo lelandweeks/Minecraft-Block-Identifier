@@ -20,7 +20,7 @@ from PIL import Image
 from app.client import BudgetExceeded, ModelClient, ModelError
 from app.config import REPO_ROOT, ConfigError, settings
 from app.regions import find_regions
-from app.verify import is_unsure, verify_region
+from app.verify import V1_UNSURE_THRESHOLD, is_unsure, verify_region
 from eval.equivalences import same_look
 
 # Only the sanctioned fixtures. fixture_a3test01/02.json have wrong labels: never use them.
@@ -159,7 +159,7 @@ def pct(x) -> str:
 def write_reports(tiles: list[dict], results: dict, step1_usage: dict, step1_cost: float, winner: str,
                   elapsed: float) -> None:
     payload = {
-        "model": settings.model_id, "unsure_threshold": settings.unsure_threshold,
+        "model": settings.model_id, "unsure_threshold": V1_UNSURE_THRESHOLD,
         "fixtures": list(FIXTURES), "n_tiles": len(tiles),
         "run_finished": time.strftime("%Y-%m-%d %H:%M:%S"), "wall_seconds": round(elapsed, 1),
         "step1_shared": {"tokens": step1_usage, "cost_usd": step1_cost,
@@ -175,7 +175,7 @@ def write_reports(tiles: list[dict], results: dict, step1_usage: dict, step1_cos
 
     L = [f"# Eval results", "",
          f"Model `{settings.model_id}`, {len(tiles)} tiles from `{FIXTURES[0]}` and `{FIXTURES[1]}`, "
-         f"unsure threshold {settings.unsure_threshold}. Run finished {payload['run_finished']}.",
+         f"unsure threshold {V1_UNSURE_THRESHOLD}. Run finished {payload['run_finished']}.",
          "Step 2 only, with candidates from a step-1-style call on each tile. "
          "\"Look-identical\" counts `infested_X`=`X`, `waxed_X`=`X`, `petrified_oak_slab`=`oak_slab` as correct.", "",
          "| Condition | Top-1 strict | Top-1 look-identical | Top-3 strict | Top-3 look-identical "
