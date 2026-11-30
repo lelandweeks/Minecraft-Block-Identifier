@@ -4,31 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minecraft Block Identifier</title>
+<link rel="icon" href="data:,">
 <style>
   :root { --bg:#f6f6f4; --panel:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#dcdcd6;
           --box:#2f6fdf; --unsure:#e0592a; --sel:#1d9a55; }
   * { box-sizing: border-box; }
   body { margin:0; font:15px/1.45 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink); }
-  header { padding:14px 20px; border-bottom:1px solid var(--line); background:var(--panel);
-           display:flex; flex-wrap:wrap; gap:14px; align-items:center; }
-  h1 { font-size:18px; margin:0 12px 0 0; }
-  label.toggle { display:flex; gap:6px; align-items:center; color:var(--muted); user-select:none; }
-  button { font:inherit; padding:6px 14px; border-radius:6px; border:1px solid var(--box);
+  header { padding:12px 20px; border-bottom:1px solid var(--line); background:var(--panel);
+           display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; }
+  h1 { font-size:18px; margin:0 8px 0 0; }
+  label.toggle, label.size { display:flex; gap:6px; align-items:center; color:var(--muted); user-select:none; }
+  label.size input { width:120px; }
+  button { font:inherit; padding:5px 12px; border-radius:6px; border:1px solid var(--box);
            background:var(--box); color:#fff; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--box); }
   button:disabled { opacity:.5; cursor:default; }
   main { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; padding:16px 20px; }
   @media (max-width: 900px) { main { grid-template-columns:1fr; } }
   .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; }
-  #stage { position:relative; display:inline-block; max-width:100%; }
-  #shot { display:block; max-width:100%; height:auto; }
-  .region { position:absolute; border:2px solid var(--box); background:rgba(47,111,223,.08); cursor:pointer; }
-  .region:hover { background:rgba(47,111,223,.2); }
-  .region.selected { border-color:var(--sel); border-width:3px; background:rgba(29,154,85,.15); }
-  body.show-unsure .region.unsure { border-color:var(--unsure); border-style:dashed; border-width:3px;
-           background:rgba(224,89,42,.22); }
-  .tag { position:absolute; left:0; top:0; transform:translateY(-100%); background:var(--box); color:#fff;
-         font-size:11px; padding:1px 5px; white-space:nowrap; display:none; }
-  body.show-labels .tag { display:block; }
+  #stage { position:relative; display:inline-block; max-width:100%; touch-action:none; user-select:none; }
+  #shot { display:block; max-width:100%; height:auto; pointer-events:none; }
+  #overlay { position:absolute; inset:0; cursor:crosshair; }
+  .marker { position:absolute; border:2px solid var(--box); background:rgba(47,111,223,.10); cursor:pointer; }
+  .marker:hover { background:rgba(47,111,223,.25); }
+  .marker.pending { border-style:dotted; background:rgba(47,111,223,.05); animation:pulse 1s ease-in-out infinite; }
+  .marker.error { border-color:#b3261e; border-style:dotted; }
+  .marker.selected { border-color:var(--sel); border-width:3px; background:rgba(29,154,85,.15); }
+  body.show-unsure .marker.unsure { border-color:var(--unsure); border-style:dashed; border-width:3px;
+           background:rgba(224,89,42,.25); }
+  @keyframes pulse { 50% { opacity:.45; } }
+  .tag { position:absolute; left:-2px; top:0; transform:translateY(-100%); background:var(--box); color:#fff;
+         font-size:11px; padding:1px 5px; white-space:nowrap; display:none; pointer-events:none; }
+  .marker.revealed .tag { display:block; }
+  .marker.selected .tag { background:var(--sel); }
+  #hover, #band { position:absolute; pointer-events:none; display:none; }
+  #hover { border:1px dashed rgba(255,255,255,.95); outline:1px dashed rgba(0,0,0,.6); }
+  #band { border:2px dashed var(--sel); background:rgba(29,154,85,.12); }
   .guess { display:flex; gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
   .guess:first-of-type { border-top:none; }
   .guess img { width:64px; height:64px; image-rendering:pixelated; object-fit:contain; background:#eee; border-radius:4px; }
@@ -36,14 +47,18 @@
   .bar span { display:block; height:100%; background:var(--box); border-radius:3px; }
   .muted { color:var(--muted); font-size:13px; }
   .badge { display:inline-block; font-size:12px; padding:1px 7px; border-radius:10px; background:#fbe3d9; color:#9b3511; }
+  .badge.ok { background:#dff3e6; color:#17653a; }
+  .croprow { display:flex; gap:10px; align-items:center; margin:6px 0 4px; }
+  .croprow img { width:64px; height:64px; object-fit:contain; image-rendering:pixelated; background:#eee; border-radius:4px; }
   #error { display:none; margin:12px 20px 0; padding:10px 14px; border-radius:6px; background:#fde8e8; color:#8a1c1c; border:1px solid #f1b9b9; }
-  #loading { display:none; color:var(--muted); }
-  #loading::before { content:""; display:inline-block; width:12px; height:12px; margin-right:6px; border:2px solid var(--line);
-                     border-top-color:var(--box); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; }
+  .spin::before { content:""; display:inline-block; width:12px; height:12px; margin-right:6px; border:2px solid var(--line);
+                  border-top-color:var(--box); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; }
   @keyframes spin { to { transform:rotate(360deg); } }
+  #status { color:var(--muted); }
   ul#inventory { list-style:none; margin:0; padding:0; }
   ul#inventory li { display:flex; justify-content:space-between; gap:8px; padding:4px 0; border-top:1px solid var(--line); cursor:pointer; }
   ul#inventory li:first-child { border-top:none; }
+  ul#inventory li.has-unsure .n { color:#9b3511; }
   h2 { font-size:15px; margin:0 0 8px; }
   aside { display:flex; flex-direction:column; gap:16px; }
   code { font-size:13px; }
@@ -53,122 +68,238 @@
 <header>
   <h1>Minecraft Block Identifier</h1>
   <input type="file" id="file" accept="image/png,image/jpeg">
-  <button id="go" disabled>Analyze</button>
-  <span id="loading">Analyzing screenshot… this can take 10–30 seconds</span>
+  <label class="size" title="Side of the square identified when you click once">Click size
+    <input type="range" id="size" min="16" max="256" step="8" value="64"> <span id="sizeVal">64 px</span></label>
+  <button id="suggest" class="secondary" disabled>Suggest regions</button>
+  <button id="clear" class="secondary" disabled>Clear markers</button>
   <label class="toggle"><input type="checkbox" id="unsureToggle"> Show unsure blocks</label>
-  <label class="toggle"><input type="checkbox" id="labelToggle"> Show labels</label>
+  <span id="status"></span>
 </header>
 <div id="error" role="alert"></div>
 <main>
   <section class="panel">
-    <div id="placeholder" class="muted">Upload a PNG or JPG Minecraft screenshot, then press Analyze.</div>
-    <div id="stage" hidden><img id="shot" alt="Uploaded screenshot"></div>
+    <div id="placeholder" class="muted">Upload a PNG or JPG Minecraft screenshot. Then click a block to identify it,
+      or drag a box around one. Each identified spot stays as a marker; click a marker to see its label.</div>
+    <div id="stage" hidden>
+      <img id="shot" alt="Uploaded screenshot">
+      <div id="overlay"><div id="hover"></div><div id="band"></div></div>
+    </div>
     <p id="meta" class="muted"></p>
   </section>
   <aside>
-    <div class="panel"><h2>Selected region</h2><div id="detail" class="muted">Click a box on the screenshot.</div></div>
-    <div class="panel"><h2>Inventory</h2><ul id="inventory"><li class="muted">No results yet.</li></ul></div>
+    <div class="panel"><h2>Selected spot</h2><div id="detail" class="muted">Click the screenshot to identify a block.</div></div>
+    <div class="panel"><h2>Inventory</h2><ul id="inventory"><li class="muted">No markers yet.</li></ul></div>
   </aside>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-let result = null, selected = null;
+const DRAG_PX = 5;          // display pixels of movement before a press becomes a drag
+const MIN_BOX = 4;          // screenshot pixels; smaller drags count as a click
+let cfg = { method: "E", click_crop_px: 64 };
+let markers = [], selected = null, nextId = 1, pending = 0, press = null;
+
+fetch("/api/config").then((r) => r.json()).then((c) => {
+  cfg = c; $("size").value = c.click_crop_px; sizeLabel(); meta();
+}).catch(() => {});
+
+const img = $("shot"), overlay = $("overlay");
+const natW = () => img.naturalWidth, natH = () => img.naturalHeight;
+const scale = () => img.getBoundingClientRect().width / natW();   // display px per screenshot px
+const clickSize = () => Number($("size").value);
+
+function sizeLabel() { $("sizeVal").textContent = `${clickSize()} px`; }
+$("size").addEventListener("input", sizeLabel);
+$("unsureToggle").addEventListener("change", (e) => { document.body.classList.toggle("show-unsure", e.target.checked); renderInventory(); });
+$("clear").addEventListener("click", () => { markers.forEach((m) => m.el.remove()); markers = []; selected = null; renderAll(); });
+$("suggest").addEventListener("click", suggest);
 
 $("file").addEventListener("change", () => {
   const f = $("file").files[0];
-  $("go").disabled = !f;
+  markers.forEach((m) => m.el.remove()); markers = []; selected = null; showError("");
   if (!f) return;
-  $("shot").src = URL.createObjectURL(f);
-  $("stage").hidden = false; $("placeholder").hidden = true;
-  clearResults();
+  img.onload = () => { $("stage").hidden = false; $("placeholder").hidden = true; $("suggest").disabled = false; renderAll(); };
+  img.onerror = () => showError("That file could not be shown as an image.");
+  img.src = URL.createObjectURL(f);
 });
-$("unsureToggle").addEventListener("change", (e) => document.body.classList.toggle("show-unsure", e.target.checked));
-$("labelToggle").addEventListener("change", (e) => document.body.classList.toggle("show-labels", e.target.checked));
-$("go").addEventListener("click", run);
 
-function clearResults() {
-  result = null; selected = null;
-  document.querySelectorAll(".region").forEach((n) => n.remove());
-  $("detail").textContent = "Click a box on the screenshot.";
-  $("inventory").innerHTML = '<li class="muted">No results yet.</li>';
-  $("meta").textContent = ""; showError("");
+// ---------- pointer: click = square crop, drag = box ----------
+function toNat(ev) {
+  const r = overlay.getBoundingClientRect(), s = scale();
+  return { x: Math.min(natW(), Math.max(0, (ev.clientX - r.left) / s)),
+           y: Math.min(natH(), Math.max(0, (ev.clientY - r.top) / s)), cx: ev.clientX, cy: ev.clientY };
+}
+function place(el, b) {   // b in screenshot px
+  Object.assign(el.style, { left: b[0] / natW() * 100 + "%", top: b[1] / natH() * 100 + "%",
+    width: (b[2] - b[0]) / natW() * 100 + "%", height: (b[3] - b[1]) / natH() * 100 + "%", display: "block" });
+}
+function squareAt(p) {
+  const s = Math.min(clickSize(), natW(), natH());
+  const x0 = Math.min(Math.max(0, Math.round(p.x - s / 2)), natW() - s);
+  const y0 = Math.min(Math.max(0, Math.round(p.y - s / 2)), natH() - s);
+  return [x0, y0, x0 + s, y0 + s];
+}
+overlay.addEventListener("pointerdown", (ev) => {
+  if (ev.target !== overlay || ev.button !== 0) return;
+  press = { start: toNat(ev), drag: false };
+  overlay.setPointerCapture(ev.pointerId);
+});
+overlay.addEventListener("pointermove", (ev) => {
+  const p = toNat(ev);
+  if (press) {
+    if (!press.drag && Math.hypot(p.cx - press.start.cx, p.cy - press.start.cy) > DRAG_PX) press.drag = true;
+    if (press.drag) { $("hover").style.display = "none"; place($("band"), boxFrom(press.start, p)); }
+  } else if (ev.target === overlay) {
+    place($("hover"), squareAt(p));
+  } else $("hover").style.display = "none";
+});
+overlay.addEventListener("pointerleave", () => { if (!press) $("hover").style.display = "none"; });
+overlay.addEventListener("pointerup", (ev) => {
+  if (!press) return;
+  const p = toNat(ev), wasDrag = press.drag, start = press.start;
+  press = null; $("band").style.display = "none";
+  let box = wasDrag ? boxFrom(start, p) : null, kind = "box";
+  if (!box || box[2] - box[0] < MIN_BOX || box[3] - box[1] < MIN_BOX) { box = squareAt(start); kind = "click"; }
+  identify(box, kind);
+});
+function boxFrom(a, b) {
+  return [Math.round(Math.min(a.x, b.x)), Math.round(Math.min(a.y, b.y)), Math.round(Math.max(a.x, b.x)), Math.round(Math.max(a.y, b.y))];
 }
 
-function showError(msg) { $("error").textContent = msg; $("error").style.display = msg ? "block" : "none"; }
-
-async function run() {
+// ---------- markers ----------
+function addMarker(box, source, state) {
+  const m = { id: nextId++, box, source, state, result: null, error: "", revealed: false, cropUrl: "" };
+  const el = document.createElement("div");
+  el.className = "marker"; el.title = "Click to show this spot's label and details";
+  el.innerHTML = '<span class="tag"></span>';
+  el.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); select(m.id, true); });
+  overlay.appendChild(el); m.el = el; place(el, box);
+  markers.push(m); updateMarker(m);
+  return m;
+}
+function updateMarker(m) {
+  const top = m.result && m.result.top3 && m.result.top3[0];
+  m.el.className = "marker " + m.state + (m.result && m.result.unsure ? " unsure" : "")
+    + (m.revealed ? " revealed" : "") + (selected === m.id ? " selected" : "");
+  m.el.querySelector(".tag").textContent = m.state === "pending" ? "…" : m.state === "error" ? "failed" : top ? top.block_id : "?";
+}
+function select(id, reveal = false) {
+  selected = id;
+  const m = markers.find((x) => x.id === id);
+  if (m && reveal) m.revealed = true;  // on-image labels stay hidden until the marker itself is clicked
+  markers.forEach(updateMarker); renderDetail();
+}
+function cropBlob(box) {
+  const [x0, y0, x1, y1] = box, c = document.createElement("canvas");
+  c.width = x1 - x0; c.height = y1 - y0;
+  c.getContext("2d").drawImage(img, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
+  return new Promise((res) => c.toBlob(res, "image/png"));
+}
+async function identify(box, kind) {
+  const m = addMarker(box, kind, "pending");
+  select(m.id); busy(+1);
+  try {
+    const blob = await cropBlob(box);
+    m.cropUrl = URL.createObjectURL(blob);
+    const body = new FormData(); body.append("file", blob, "crop.png");
+    const resp = await fetch("/api/identify", { method: "POST", body });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.detail || `Request failed (${resp.status})`);
+    m.result = data; m.state = "done"; showError("");
+  } catch (e) {
+    m.state = "error"; m.error = e.message; showError("Identification failed: " + e.message);
+  } finally {
+    busy(-1); updateMarker(m); renderAll();
+  }
+}
+async function suggest() {
   const f = $("file").files[0];
   if (!f) return;
-  clearResults();
-  $("go").disabled = true; $("loading").style.display = "inline";
+  $("suggest").disabled = true; busy(+1, "Finding regions… this can take 10–30 seconds");
   try {
     const body = new FormData(); body.append("file", f);
     const resp = await fetch("/api/analyze", { method: "POST", body });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.detail || `Request failed (${resp.status})`);
-    result = data; render();
+    markers.filter((m) => m.source === "suggested").forEach((m) => m.el.remove());
+    markers = markers.filter((m) => m.source !== "suggested");
+    // Larger regions first so smaller ones sit on top and stay clickable.
+    const area = (b) => (b[2] - b[0]) * (b[3] - b[1]);
+    data.regions.sort((a, b) => area(b.box) - area(a.box)).forEach((r) => {
+      const b = r.box, box = [b[0] * natW(), b[1] * natH(), b[2] * natW(), b[3] * natH()].map(Math.round);
+      const m = addMarker(box, "suggested", "done"); m.result = r; updateMarker(m);
+    });
+    showError(data.errors.length ? `${data.errors.length} suggested region(s) failed.` : "");
   } catch (e) {
-    showError("Analysis failed: " + e.message);
+    showError("Suggest regions failed: " + e.message);
   } finally {
-    $("go").disabled = false; $("loading").style.display = "none";
+    $("suggest").disabled = false; busy(-1); renderAll();
   }
 }
 
-function render() {
-  const stage = $("stage");
-  // Smaller boxes on top so overlapping regions stay clickable.
-  const regions = [...result.regions].sort((a, b) => area(b.box) - area(a.box));
-  regions.forEach((r, i) => {
-    const [x0, y0, x1, y1] = r.box;
-    const d = document.createElement("div");
-    d.className = "region" + (r.unsure ? " unsure" : "");
-    d.dataset.id = r.id;
-    Object.assign(d.style, { left: x0*100+"%", top: y0*100+"%", width: (x1-x0)*100+"%", height: (y1-y0)*100+"%", zIndex: 10+i });
-    d.title = "Click for details";
-    const tag = document.createElement("span"); tag.className = "tag";
-    tag.textContent = r.top3.length ? r.top3[0].block_id : "?";
-    d.appendChild(tag);
-    d.addEventListener("click", (ev) => { ev.stopPropagation(); select(r.id); });
-    stage.appendChild(d);
+// ---------- panels ----------
+function busy(d, msg) {
+  pending += d;
+  $("status").className = pending ? "spin" : "";
+  $("status").textContent = pending ? (msg || `Identifying ${pending} spot${pending > 1 ? "s" : ""}…`) : "";
+}
+function showError(msg) { $("error").textContent = msg; $("error").style.display = msg ? "block" : "none"; }
+function meta() {
+  const done = markers.filter((m) => m.state === "done"), u = done.filter((m) => m.result.unsure).length;
+  const how = cfg.method === "D" ? "texture lookup only" : "texture lookup + Claude Haiku";
+  $("meta").textContent = `${markers.length} marker${markers.length === 1 ? "" : "s"}, ${u} unsure · method ${cfg.method} (${how})`;
+}
+function renderAll() { $("clear").disabled = !markers.length; markers.forEach(updateMarker); renderDetail(); renderInventory(); meta(); }
+
+function renderDetail() {
+  const m = markers.find((x) => x.id === selected), d = $("detail");
+  if (!m) { d.className = "muted"; d.textContent = "Click the screenshot to identify a block."; return; }
+  d.className = "";
+  const w = m.box[2] - m.box[0], h = m.box[3] - m.box[1];
+  const src = { click: "Your click", box: "Your box", suggested: "Suggested region" }[m.source];
+  const head = `<div class="croprow">${m.cropUrl ? `<img src="${m.cropUrl}" alt="Identified area">` : ""}
+    <div><div>${src} <span class="muted">· ${w}×${h} px</span></div>
+    ${m.state === "done" ? (m.result.unsure ? '<span class="badge">unsure</span>' : '<span class="badge ok">confident</span>') : ""}</div></div>`;
+  let body = "";
+  if (m.state === "pending") body = '<p class="spin muted">Identifying…</p>';
+  else if (m.state === "error") body = `<p class="muted">Failed: ${esc(m.error)}</p>`;
+  else {
+    const r = m.result;
+    body = (r.top3 || []).map((g) => {
+      const c = g.confidence, line = c == null ? `texture distance ${Number(g.distance).toFixed(0)}` : `${Math.round(c * 100)}% confidence`;
+      return `<div class="guess"><img src="/api/blocks/${encodeURIComponent(g.block_id)}.png" alt="${esc(g.block_id)}">
+        <div style="flex:1"><code>${esc(g.block_id)}</code><div class="muted">${line}</div>
+        ${c == null ? "" : `<div class="bar"><span style="width:${Math.round(c * 100)}%"></span></div>`}</div></div>`;
+    }).join("") || '<p class="muted">No valid guesses.</p>';
+    body += `<p style="margin:8px 0 0"><strong>Why:</strong> ${esc(r.reason || "")}</p>`;
+    if (r.description) body += `<p class="muted" style="margin:6px 0 0">Region finder: ${esc(r.description)}</p>`;
+    const lk = r.lookup_top && r.lookup_top[0];
+    if (lk) body += `<p class="muted" style="margin:6px 0 0">Nearest flat texture: <code>${esc(lk.block_id)}</code> (distance ${Number(lk.distance).toFixed(0)})</p>`;
+  }
+  d.innerHTML = head + body + '<p style="margin:10px 0 0"><button class="secondary" id="remove">Remove marker</button></p>';
+  $("remove").addEventListener("click", () => {
+    m.el.remove(); markers = markers.filter((x) => x !== m); selected = null; renderAll();
   });
-  const nUnsure = result.regions.filter((r) => r.unsure).length;
-  $("meta").textContent = `${result.regions.length} regions, ${nUnsure} unsure · reference pictures: ${result.reference_mode}`
-    + (result.errors.length ? ` · ${result.errors.length} region(s) failed` : "");
-  const inv = $("inventory"); inv.innerHTML = "";
-  if (!result.inventory.length) inv.innerHTML = '<li class="muted">No blocks found.</li>';
-  result.inventory.forEach((it) => {
+}
+function renderInventory() {
+  const inv = $("inventory"), counts = new Map();
+  markers.filter((m) => m.state === "done" && m.result.top3 && m.result.top3.length).forEach((m) => {
+    const id = m.result.top3[0].block_id, c = counts.get(id) || { n: 0, unsure: 0 };
+    c.n++; if (m.result.unsure) c.unsure++; counts.set(id, c);
+  });
+  inv.innerHTML = "";
+  if (!counts.size) { inv.innerHTML = '<li class="muted">No markers yet.</li>'; return; }
+  const showU = $("unsureToggle").checked;
+  [...counts.entries()].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).forEach(([id, c]) => {
     const li = document.createElement("li");
-    li.innerHTML = `<code>${esc(it.block_id)}</code><span class="muted">${it.regions} region${it.regions > 1 ? "s" : ""}</span>`;
+    if (showU && c.unsure) li.className = "has-unsure";
+    li.innerHTML = `<code>${esc(id)}</code><span class="muted n">${c.n} marker${c.n > 1 ? "s" : ""}${showU && c.unsure ? `, ${c.unsure} unsure` : ""}</span>`;
     li.addEventListener("click", () => {
-      const r = result.regions.find((x) => x.top3.length && x.top3[0].block_id === it.block_id);
-      if (r) select(r.id);
+      const m = markers.find((x) => x.state === "done" && x.result.top3[0] && x.result.top3[0].block_id === id);
+      if (m) select(m.id);
     });
     inv.appendChild(li);
   });
 }
-
-function select(id) {
-  selected = id;
-  document.querySelectorAll(".region").forEach((n) => n.classList.toggle("selected", Number(n.dataset.id) === id));
-  const r = result.regions.find((x) => x.id === id);
-  const guesses = r.top3.map((g) => `
-    <div class="guess">
-      <img src="/api/blocks/${encodeURIComponent(g.block_id)}.png" alt="${esc(g.block_id)}">
-      <div style="flex:1">
-        <code>${esc(g.block_id)}</code>
-        <div class="muted">${Math.round(g.confidence * 100)}% confidence</div>
-        <div class="bar"><span style="width:${Math.round(g.confidence*100)}%"></span></div>
-      </div>
-    </div>`).join("");
-  $("detail").classList.remove("muted");
-  $("detail").innerHTML = `
-    ${r.unsure ? '<span class="badge">unsure</span>' : ""}
-    <p class="muted" style="margin:6px 0">${esc(r.description)}</p>
-    ${guesses || '<p class="muted">No valid guesses.</p>'}
-    <p style="margin:8px 0 0"><strong>Why:</strong> ${esc(r.reason)}</p>`;
-}
-
-const area = (b) => (b[2]-b[0]) * (b[3]-b[1]);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 </script>
 </body>

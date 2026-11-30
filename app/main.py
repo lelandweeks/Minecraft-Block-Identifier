@@ -1,4 +1,5 @@
-"""FastAPI app: upload a screenshot, get regions with top-3 guesses. Serves the static page."""
+"""FastAPI app. Click (or drag) on a screenshot to identify that spot; "Suggest regions" runs the
+automatic region finder. Serves the static page."""
 from __future__ import annotations
 
 import io
@@ -8,10 +9,10 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, UnidentifiedImageError
 
-from app import assets
+from app import assets, lookup
 from app.client import BudgetExceeded, ModelClient, ModelError
 from app.config import ConfigError, settings
-from app.verify import analyze
+from app.verify import analyze, identify_crop
 
 STATIC = Path(__file__).parent / "static"
 ALLOWED_TYPES = {"image/png", "image/jpeg", "image/jpg"}
@@ -32,6 +33,7 @@ def get_client() -> ModelClient:
 def _check_config() -> None:
     settings.require_assets()
     assets.block_ids()
+    lookup.index()  # build or load cache/texture_features.npz now, not on the first click
 
 
 @app.get("/")
@@ -41,8 +43,11 @@ def index() -> FileResponse:
 
 @app.get("/api/config")
 def config() -> dict:
-    return {"model": settings.model_id, "reference_mode": settings.reference_mode,
-            "unsure_threshold": settings.unsure_threshold}
+    return {"model": settings.model_id, "method": settings.app_method,
+            "unsure_threshold": settings.unsure_threshold,
+            "lookup_distance_threshold": (settings.lookup_distance_threshold_d if settings.app_method == "D"
+                                          else settings.lookup_distance_threshold),
+            "click_crop_px": settings.click_crop_px}
 
 
 @app.get("/api/blocks/{block_id}.png")
@@ -53,10 +58,9 @@ def block_picture(block_id: str) -> FileResponse:
     return FileResponse(assets.render_path(block_id), media_type="image/png")
 
 
-@app.post("/api/analyze")
-async def analyze_upload(file: UploadFile = File(...)) -> JSONResponse:
+async def _read_image(file: UploadFile) -> Image.Image:
     if file.content_type not in ALLOWED_TYPES:
-        raise HTTPException(400, "Please upload a PNG or JPG screenshot.")
+        raise HTTPException(400, "Please upload a PNG or JPG image.")
     data = await file.read()
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(400, "File is larger than 20 MB.")
@@ -65,13 +69,39 @@ async def analyze_upload(file: UploadFile = File(...)) -> JSONResponse:
         img.load()
     except (UnidentifiedImageError, OSError):
         raise HTTPException(400, "That file could not be read as an image.")
+    if min(img.size) < 4:
+        raise HTTPException(400, "That area is too small to identify (under 4 pixels).")
+    return img
+
+
+async def _run(coro):
     try:
-        result = await analyze(get_client(), img)
+        return await coro
     except ConfigError as e:
         raise HTTPException(500, str(e))
     except BudgetExceeded as e:
         raise HTTPException(429, str(e))
     except ModelError as e:
         raise HTTPException(502, f"Model call failed: {e}")
+
+
+@app.post("/api/identify")
+async def identify_upload(file: UploadFile = File(...)) -> JSONResponse:
+    """Identify one crop (the browser cuts it from the screenshot at full resolution)."""
+    img = await _read_image(file)
+    client = get_client() if settings.app_method == "E" else None
+    result, cost = await _run(identify_crop(client, img))
+    result["new_cost_usd"] = round(cost, 6)
+    result["crop_size"] = list(img.size)
+    if client:
+        result["spend"] = client.spend.summary()
+    return JSONResponse(result)
+
+
+@app.post("/api/analyze")
+async def analyze_upload(file: UploadFile = File(...)) -> JSONResponse:
+    """"Suggest regions": automatic region finder over the whole screenshot."""
+    img = await _read_image(file)
+    result = await _run(analyze(get_client(), img))
     result["spend"] = get_client().spend.summary()
     return JSONResponse(result)

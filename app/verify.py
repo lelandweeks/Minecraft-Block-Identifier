@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-from collections import Counter
 
 from PIL import Image
 
@@ -48,17 +47,25 @@ TOOL = {
 MIN_CROP_SIDE = 128
 
 
-def crop_region(img: Image.Image, box: list[float]) -> Image.Image:
-    """Crop a 0-1 box; upscale tiny crops with nearest-neighbour (pixel art stays sharp)."""
+def crop_box(img: Image.Image, box: list[float]) -> Image.Image:
+    """Crop a 0-1 box at the screenshot's own resolution."""
     W, H = img.size
     x0, y0, x1, y1 = box
-    crop = img.convert("RGB").crop((int(x0 * W), int(y0 * H), max(int(x1 * W), int(x0 * W) + 1),
-                                    max(int(y1 * H), int(y0 * H) + 1)))
+    return img.convert("RGB").crop((int(x0 * W), int(y0 * H), max(int(x1 * W), int(x0 * W) + 1),
+                                     max(int(y1 * H), int(y0 * H) + 1)))
+
+
+def upscale_small(crop: Image.Image) -> Image.Image:
+    """Upscale tiny crops with nearest-neighbour for the model (pixel art stays sharp)."""
     s = min(crop.size)
     if s < MIN_CROP_SIDE:
         f = MIN_CROP_SIDE / s
         crop = crop.resize((round(crop.width * f), round(crop.height * f)), Image.NEAREST)
     return crop
+
+
+def crop_region(img: Image.Image, box: list[float]) -> Image.Image:
+    return upscale_small(crop_box(img, box))
 
 
 def build_content(crop: Image.Image, options: list[str], mode: str) -> list[dict]:
@@ -155,15 +162,52 @@ def is_unsure_lookup(top3: list[dict], lookup_top: tuple[str, float] | None,
             or not lookup.same_texture(lk_id, top3[0]["block_id"]))
 
 
-async def analyze(client: ModelClient, img: Image.Image, mode: str | None = None) -> dict:
-    """Full pipeline for one screenshot: step 1, then step 2 on every region in parallel."""
-    mode = mode or settings.reference_mode
+def _fresh_cost(res: ToolResult) -> float:
+    return 0.0 if res.cached else res.cost_usd
+
+
+async def identify_crop(client: ModelClient, crop: Image.Image, model_guesses: list[str] | None = None,
+                        method: str | None = None) -> tuple[dict, float]:
+    """Identify one crop with the app's method. Returns (result, cost of new API calls).
+
+    E: texture lookup top 10 + Haiku's own top 3 (a step-1-style call on the crop, unless
+       `model_guesses` already holds them), then Haiku chooses with 128x128 pictures.
+    D: texture lookup only, no API call."""
+    method = (method or settings.app_method).upper()
+    crop = crop.convert("RGB")
+    top = lookup.lookup(crop, k=LOOKUP_CANDIDATES)
+    out = {"method": method, "lookup_top": [{"block_id": b, "distance": round(d, 3)} for b, d in top]}
+    if method == "D":
+        out.update(
+            top3=[{"block_id": b, "confidence": None, "distance": round(d, 3)} for b, d in top[:3]],
+            reason=f"Nearest flat texture by colour histogram (distance {top[0][1]:.0f}); no model call.",
+            unsure=top[0][1] > settings.lookup_distance_threshold_d, options=[], model_guesses=[])
+        return out, 0.0
+    cost = 0.0
+    model_crop = upscale_small(crop)
+    if model_guesses is None:
+        regions, _, s1 = await find_regions(client, model_crop, single_block=True)
+        cost += _fresh_cost(s1)
+        best = max(regions, key=lambda r: r["confidence"]) if regions else None
+        model_guesses = best["candidates"] if best else []
+    options = candidate_set([b for b, _ in top], model_guesses)
+    v, res = await verify_region(client, model_crop, model_guesses, "render", options=options)
+    cost += _fresh_cost(res)
+    out.update(top3=v["top3"], reason=v["reason"], options=v["options"], model_guesses=model_guesses[:MODEL_CANDIDATES],
+               unsure=is_unsure_lookup(v["top3"], top[0] if top else None))
+    return out, cost
+
+
+async def analyze(client: ModelClient, img: Image.Image, method: str | None = None) -> dict:
+    """"Suggest regions": step 1 finds boxes on the whole screenshot, then every box is identified with
+    the app's method. Each box's step-1 candidates serve as Haiku's own top 3 guesses."""
+    method = (method or settings.app_method).upper()
     regions, dropped, step1 = await find_regions(client, img)
     results = await asyncio.gather(
-        *(verify_region(client, crop_region(img, r["box"]), r["candidates"], mode) for r in regions),
+        *(identify_crop(client, crop_box(img, r["box"]), r["candidates"], method) for r in regions),
         return_exceptions=True,
     )
-    cost = step1.cost_usd if not step1.cached else 0.0
+    cost = _fresh_cost(step1)
     out_regions, errors = [], []
     for i, (r, res) in enumerate(zip(regions, results)):
         if isinstance(res, BudgetExceeded):
@@ -171,21 +215,11 @@ async def analyze(client: ModelClient, img: Image.Image, mode: str | None = None
         if isinstance(res, Exception):
             errors.append(f"region {i}: {res}")
             continue
-        v, tr = res
-        cost += 0.0 if tr.cached else tr.cost_usd
-        out_regions.append({
-            "id": i, "box": r["box"], "description": r["description"],
-            "step1_candidates": r["candidates"], "step1_confidence": r["confidence"],
-            "top3": v["top3"], "reason": v["reason"],
-            "unsure": is_unsure(r["candidates"][0], v["top3"]),
-        })
+        ident, c = res
+        cost += c
+        out_regions.append({"id": i, "box": r["box"], "description": r["description"],
+                            "step1_candidates": r["candidates"], "step1_confidence": r["confidence"], **ident})
     if regions and not out_regions:
         raise ModelError("Every region failed verification: " + "; ".join(errors[:3]))
-    inventory = Counter(r["top3"][0]["block_id"] for r in out_regions if r["top3"])
-    return {
-        "width": img.width, "height": img.height, "reference_mode": mode,
-        "regions": out_regions,
-        "inventory": [{"block_id": b, "regions": n} for b, n in inventory.most_common()],
-        "dropped_regions": dropped, "errors": errors,
-        "new_cost_usd": round(cost, 6),
-    }
+    return {"width": img.width, "height": img.height, "method": method, "regions": out_regions,
+            "dropped_regions": dropped, "errors": errors, "new_cost_usd": round(cost, 6)}

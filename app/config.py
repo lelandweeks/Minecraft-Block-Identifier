@@ -45,7 +45,8 @@ class Settings:
     unsure_threshold: float          # flag when the top confidence is below this
     lookup_distance_threshold: float  # E: flag when the best texture-lookup distance is above this
     lookup_distance_threshold_d: float  # D (lookup only): same, for the lookup-only method
-    reference_mode: str  # "none" | "texture" | "render"
+    app_method: str  # "E" (lookup + Haiku) | "D" (lookup only)
+    click_crop_px: int  # default square crop side for a single click, in screenshot pixels
     max_concurrency: int
     max_references: int
     spend_ceiling_usd: float
@@ -55,10 +56,10 @@ class Settings:
     def load(cls) -> "Settings":
         _load_dotenv(REPO_ROOT / ".env")
         env = os.environ.get
-        # Default "render" = eval condition C, best strict top-1 in eval/RESULTS.md (28.1% vs 27.1% B, 18.2% A).
-        mode = env("REFERENCE_MODE", "render")
-        if mode not in ("none", "texture", "render"):
-            raise ConfigError(f"REFERENCE_MODE must be none, texture or render (got {mode!r})")
+        # Default "E": better strict top-1 on fixture 02 than D (53.1% vs 36.5%, eval/RESULTS.md).
+        method = env("APP_METHOD", "E").upper()
+        if method not in ("D", "E"):
+            raise ConfigError(f"APP_METHOD must be D or E (got {method!r})")
         return cls(
             renders_dir=Path(env("BLOCK_RENDERS_DIR", DEFAULT_RENDERS_DIR)),
             textures_dir=Path(env("BLOCK_TEXTURES_DIR", DEFAULT_TEXTURES_DIR)),
@@ -68,7 +69,8 @@ class Settings:
             unsure_threshold=float(env("UNSURE_THRESHOLD", "0.55")),
             lookup_distance_threshold=float(env("LOOKUP_DISTANCE_THRESHOLD", "267.35")),
             lookup_distance_threshold_d=float(env("LOOKUP_DISTANCE_THRESHOLD_D", "104.06")),
-            reference_mode=mode,
+            app_method=method,
+            click_crop_px=int(env("CLICK_CROP_PX", "64")),
             max_concurrency=int(env("MAX_CONCURRENCY", "6")),
             max_references=int(env("MAX_REFERENCES", "12")),
             spend_ceiling_usd=float(env("SPEND_CEILING_USD", "8.0")),

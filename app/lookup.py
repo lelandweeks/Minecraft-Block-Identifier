@@ -198,7 +198,7 @@ def index() -> TextureIndex:
     if path.is_file():
         z = np.load(path, allow_pickle=False)
         if str(z["fingerprint"]) == fp:
-            return TextureIndex(list(z["ids"]), z["lab"], z["weight"], z["mean_lab"], z["mean_luma"], z["hist"],
+            return TextureIndex([str(i) for i in z["ids"]], z["lab"], z["weight"], z["mean_lab"], z["mean_luma"], z["hist"],
                                 z["group"], json.loads(str(z["notes"])))
     idx = _build()
     path.parent.mkdir(parents=True, exist_ok=True)
