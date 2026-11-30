@@ -82,8 +82,11 @@ def reference_image(block_id: str, mode: str) -> Image.Image | None:
         if not path.is_file():
             return None
         img = Image.open(path).convert("RGBA")
-        if img.size != (REF_SIZE, REF_SIZE):
-            img = img.resize((REF_SIZE, REF_SIZE), Image.LANCZOS)
+        if img.size != (REF_SIZE, REF_SIZE):  # tall renders (doors) are 128x256: fit, don't squash
+            img.thumbnail((REF_SIZE, REF_SIZE), Image.LANCZOS)
+            canvas = Image.new("RGBA", (REF_SIZE, REF_SIZE), (0, 0, 0, 0))
+            canvas.paste(img, ((REF_SIZE - img.width) // 2, (REF_SIZE - img.height) // 2))
+            img = canvas
     elif mode == "texture":
         path = texture_path(block_id)
         if not path.is_file():
