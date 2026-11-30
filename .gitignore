@@ -46,3 +46,26 @@ next-env.d.ts
 .eslintcache
 .turbo
 .swc
+
+# --- Minecraft Block Identifier (public repo: never commit these) ---
+# secrets
+.env
+.env.*
+!.env.example
+# model response cache + spend tracking
+cache/
+# user screenshots / sample images
+samples/
+# any copied Mojang assets or eval crops
+assets/
+renders/
+textures/
+eval/crops/
+*.png
+*.jpg
+*.jpeg
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/

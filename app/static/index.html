@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minecraft Block Identifier</title>
+<style>
+  :root { --bg:#f6f6f4; --panel:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#dcdcd6;
+          --box:#2f6fdf; --unsure:#e0592a; --sel:#1d9a55; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:14px 20px; border-bottom:1px solid var(--line); background:var(--panel);
+           display:flex; flex-wrap:wrap; gap:14px; align-items:center; }
+  h1 { font-size:18px; margin:0 12px 0 0; }
+  label.toggle { display:flex; gap:6px; align-items:center; color:var(--muted); user-select:none; }
+  button { font:inherit; padding:6px 14px; border-radius:6px; border:1px solid var(--box);
+           background:var(--box); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; padding:16px 20px; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; }
+  #stage { position:relative; display:inline-block; max-width:100%; }
+  #shot { display:block; max-width:100%; height:auto; }
+  .region { position:absolute; border:2px solid var(--box); background:rgba(47,111,223,.08); cursor:pointer; }
+  .region:hover { background:rgba(47,111,223,.2); }
+  .region.selected { border-color:var(--sel); border-width:3px; background:rgba(29,154,85,.15); }
+  body.show-unsure .region.unsure { border-color:var(--unsure); border-style:dashed; border-width:3px;
+           background:rgba(224,89,42,.22); }
+  .tag { position:absolute; left:0; top:0; transform:translateY(-100%); background:var(--box); color:#fff;
+         font-size:11px; padding:1px 5px; white-space:nowrap; display:none; }
+  body.show-labels .tag { display:block; }
+  .guess { display:flex; gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
+  .guess:first-of-type { border-top:none; }
+  .guess img { width:64px; height:64px; image-rendering:pixelated; object-fit:contain; background:#eee; border-radius:4px; }
+  .bar { height:6px; background:#e5e5e0; border-radius:3px; margin-top:4px; }
+  .bar span { display:block; height:100%; background:var(--box); border-radius:3px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .badge { display:inline-block; font-size:12px; padding:1px 7px; border-radius:10px; background:#fbe3d9; color:#9b3511; }
+  #error { display:none; margin:12px 20px 0; padding:10px 14px; border-radius:6px; background:#fde8e8; color:#8a1c1c; border:1px solid #f1b9b9; }
+  #loading { display:none; color:var(--muted); }
+  #loading::before { content:""; display:inline-block; width:12px; height:12px; margin-right:6px; border:2px solid var(--line);
+                     border-top-color:var(--box); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  ul#inventory { list-style:none; margin:0; padding:0; }
+  ul#inventory li { display:flex; justify-content:space-between; gap:8px; padding:4px 0; border-top:1px solid var(--line); cursor:pointer; }
+  ul#inventory li:first-child { border-top:none; }
+  h2 { font-size:15px; margin:0 0 8px; }
+  aside { display:flex; flex-direction:column; gap:16px; }
+  code { font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Minecraft Block Identifier</h1>
+  <input type="file" id="file" accept="image/png,image/jpeg">
+  <button id="go" disabled>Analyze</button>
+  <span id="loading">Analyzing screenshot… this can take 10–30 seconds</span>
+  <label class="toggle"><input type="checkbox" id="unsureToggle"> Show unsure blocks</label>
+  <label class="toggle"><input type="checkbox" id="labelToggle"> Show labels</label>
+</header>
+<div id="error" role="alert"></div>
+<main>
+  <section class="panel">
+    <div id="placeholder" class="muted">Upload a PNG or JPG Minecraft screenshot, then press Analyze.</div>
+    <div id="stage" hidden><img id="shot" alt="Uploaded screenshot"></div>
+    <p id="meta" class="muted"></p>
+  </section>
+  <aside>
+    <div class="panel"><h2>Selected region</h2><div id="detail" class="muted">Click a box on the screenshot.</div></div>
+    <div class="panel"><h2>Inventory</h2><ul id="inventory"><li class="muted">No results yet.</li></ul></div>
+  </aside>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let result = null, selected = null;
+
+$("file").addEventListener("change", () => {
+  const f = $("file").files[0];
+  $("go").disabled = !f;
+  if (!f) return;
+  $("shot").src = URL.createObjectURL(f);
+  $("stage").hidden = false; $("placeholder").hidden = true;
+  clearResults();
+});
+$("unsureToggle").addEventListener("change", (e) => document.body.classList.toggle("show-unsure", e.target.checked));
+$("labelToggle").addEventListener("change", (e) => document.body.classList.toggle("show-labels", e.target.checked));
+$("go").addEventListener("click", run);
+
+function clearResults() {
+  result = null; selected = null;
+  document.querySelectorAll(".region").forEach((n) => n.remove());
+  $("detail").textContent = "Click a box on the screenshot.";
+  $("inventory").innerHTML = '<li class="muted">No results yet.</li>';
+  $("meta").textContent = ""; showError("");
+}
+
+function showError(msg) { $("error").textContent = msg; $("error").style.display = msg ? "block" : "none"; }
+
+async function run() {
+  const f = $("file").files[0];
+  if (!f) return;
+  clearResults();
+  $("go").disabled = true; $("loading").style.display = "inline";
+  try {
+    const body = new FormData(); body.append("file", f);
+    const resp = await fetch("/api/analyze", { method: "POST", body });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.detail || `Request failed (${resp.status})`);
+    result = data; render();
+  } catch (e) {
+    showError("Analysis failed: " + e.message);
+  } finally {
+    $("go").disabled = false; $("loading").style.display = "none";
+  }
+}
+
+function render() {
+  const stage = $("stage");
+  // Smaller boxes on top so overlapping regions stay clickable.
+  const regions = [...result.regions].sort((a, b) => area(b.box) - area(a.box));
+  regions.forEach((r, i) => {
+    const [x0, y0, x1, y1] = r.box;
+    const d = document.createElement("div");
+    d.className = "region" + (r.unsure ? " unsure" : "");
+    d.dataset.id = r.id;
+    Object.assign(d.style, { left: x0*100+"%", top: y0*100+"%", width: (x1-x0)*100+"%", height: (y1-y0)*100+"%", zIndex: 10+i });
+    d.title = "Click for details";
+    const tag = document.createElement("span"); tag.className = "tag";
+    tag.textContent = r.top3.length ? r.top3[0].block_id : "?";
+    d.appendChild(tag);
+    d.addEventListener("click", (ev) => { ev.stopPropagation(); select(r.id); });
+    stage.appendChild(d);
+  });
+  const nUnsure = result.regions.filter((r) => r.unsure).length;
+  $("meta").textContent = `${result.regions.length} regions, ${nUnsure} unsure · reference pictures: ${result.reference_mode}`
+    + (result.errors.length ? ` · ${result.errors.length} region(s) failed` : "");
+  const inv = $("inventory"); inv.innerHTML = "";
+  if (!result.inventory.length) inv.innerHTML = '<li class="muted">No blocks found.</li>';
+  result.inventory.forEach((it) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<code>${esc(it.block_id)}</code><span class="muted">${it.regions} region${it.regions > 1 ? "s" : ""}</span>`;
+    li.addEventListener("click", () => {
+      const r = result.regions.find((x) => x.top3.length && x.top3[0].block_id === it.block_id);
+      if (r) select(r.id);
+    });
+    inv.appendChild(li);
+  });
+}
+
+function select(id) {
+  selected = id;
+  document.querySelectorAll(".region").forEach((n) => n.classList.toggle("selected", Number(n.dataset.id) === id));
+  const r = result.regions.find((x) => x.id === id);
+  const guesses = r.top3.map((g) => `
+    <div class="guess">
+      <img src="/api/blocks/${encodeURIComponent(g.block_id)}.png" alt="${esc(g.block_id)}">
+      <div style="flex:1">
+        <code>${esc(g.block_id)}</code>
+        <div class="muted">${Math.round(g.confidence * 100)}% confidence</div>
+        <div class="bar"><span style="width:${Math.round(g.confidence*100)}%"></span></div>
+      </div>
+    </div>`).join("");
+  $("detail").classList.remove("muted");
+  $("detail").innerHTML = `
+    ${r.unsure ? '<span class="badge">unsure</span>' : ""}
+    <p class="muted" style="margin:6px 0">${esc(r.description)}</p>
+    ${guesses || '<p class="muted">No valid guesses.</p>'}
+    <p style="margin:8px 0 0"><strong>Why:</strong> ${esc(r.reason)}</p>`;
+}
+
+const area = (b) => (b[2]-b[0]) * (b[3]-b[1]);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+</script>
+</body>
+</html>

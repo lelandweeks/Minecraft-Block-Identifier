@@ -1,0 +1,104 @@
+"""Central configuration. Every value can be overridden by an environment variable.
+
+Local asset roots point at files that already exist on the developer's machine.
+They are read at runtime and never copied into this (public) repository.
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+# Defaults for this Mac. Override with the env vars named in Settings.load().
+DEFAULT_RENDERS_DIR = "/Users/leland/projects/blocks/apps/web/public/renders/block"
+DEFAULT_TEXTURES_DIR = "/Users/leland/projects/blocks/apps/web/public/textures/block"
+DEFAULT_GROUNDTRUTH_DIR = "/Users/leland/projects/mc-blk-intelli/data/test_screenshots"
+
+PLACEHOLDER_KEYS = {"", "your-key-here", "sk-ant-...", "changeme"}
+
+
+class ConfigError(RuntimeError):
+    """Raised with a human-readable message when configuration is unusable."""
+
+
+def _load_dotenv(path: Path) -> None:
+    """Minimal .env reader (KEY=VALUE lines). Real env vars win over the file."""
+    if not path.is_file():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip().strip('"').strip("'")
+        os.environ.setdefault(key, value)
+
+
+@dataclass(frozen=True)
+class Settings:
+    renders_dir: Path
+    textures_dir: Path
+    groundtruth_dir: Path
+    model_id: str
+    unsure_threshold: float
+    reference_mode: str  # "none" | "texture" | "render"
+    max_concurrency: int
+    max_references: int
+    spend_ceiling_usd: float
+    cache_dir: Path
+
+    @classmethod
+    def load(cls) -> "Settings":
+        _load_dotenv(REPO_ROOT / ".env")
+        env = os.environ.get
+        # Default "render" = eval condition C, best strict top-1 in eval/RESULTS.md (28.1% vs 27.1% B, 18.2% A).
+        mode = env("REFERENCE_MODE", "render")
+        if mode not in ("none", "texture", "render"):
+            raise ConfigError(f"REFERENCE_MODE must be none, texture or render (got {mode!r})")
+        return cls(
+            renders_dir=Path(env("BLOCK_RENDERS_DIR", DEFAULT_RENDERS_DIR)),
+            textures_dir=Path(env("BLOCK_TEXTURES_DIR", DEFAULT_TEXTURES_DIR)),
+            groundtruth_dir=Path(env("GROUNDTRUTH_DIR", DEFAULT_GROUNDTRUTH_DIR)),
+            model_id=env("MODEL_ID", "claude-haiku-5-5"),
+            unsure_threshold=float(env("UNSURE_THRESHOLD", "0.6")),
+            reference_mode=mode,
+            max_concurrency=int(env("MAX_CONCURRENCY", "6")),
+            max_references=int(env("MAX_REFERENCES", "12")),
+            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "8.0")),
+            cache_dir=Path(env("CACHE_DIR", str(REPO_ROOT / "cache"))),
+        )
+
+    def require_assets(self) -> None:
+        """Fail loudly if an asset folder is missing."""
+        for name, var, path in (
+            ("Block pictures (128x128 renders)", "BLOCK_RENDERS_DIR", self.renders_dir),
+            ("Flat 16x16 textures", "BLOCK_TEXTURES_DIR", self.textures_dir),
+        ):
+            if not path.is_dir():
+                raise ConfigError(
+                    f"{name} folder not found: {path}\n"
+                    f"Set {var} to the folder that holds <block_id>.png files."
+                )
+
+    def require_groundtruth(self) -> None:
+        if not self.groundtruth_dir.is_dir():
+            raise ConfigError(
+                f"Ground-truth folder not found: {self.groundtruth_dir}\n"
+                "Set GROUNDTRUTH_DIR to the folder with fixture_a3_groundtruth_0{1,2}.json."
+            )
+
+    @staticmethod
+    def api_key() -> str:
+        _load_dotenv(REPO_ROOT / ".env")
+        key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+        if key in PLACEHOLDER_KEYS or key.lower().startswith("your"):
+            raise ConfigError(
+                "ANTHROPIC_API_KEY is missing or still the placeholder. "
+                "Put a real key in .env (see .env.example)."
+            )
+        return key
+
+
+settings = Settings.load()
