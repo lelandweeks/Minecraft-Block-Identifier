@@ -172,7 +172,10 @@ def write() -> dict:
         if done:
             L += ["## Models with the combination (item 3)", "",
                   "Combination: " + (label(ks[0]).split(", ", 1)[1] if ", " in label(ks[0]) else "no change (baseline)")
-                  + ".", "", HEAD.format(""), "|---|---|---|---|---|---|---|"]
+                  + "." + (" With no change combined, the Sonnet row is the baseline run of item 2 and the Opus row "
+                           "is PR #4's Opus run of the same configuration (identical requests, answered from the disk "
+                           "cache: no new calls, one run each). Fable is new." if not cb else ""),
+                  "", HEAD.format(""), "|---|---|---|---|---|---|---|"]
             res["models"] = {}
             for k in done:
                 r = sc(payload, k, ts)

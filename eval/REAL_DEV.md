@@ -21,47 +21,47 @@ Changes that gained at least 2 boxes: none.
 
 ## Models with the combination (item 3)
 
-Combination: no change (baseline).
+Combination: no change (baseline). With no change combined, the Sonnet row is the baseline run of item 2 and the Opus row is PR #4's Opus run of the same configuration (identical requests, answered from the disk cache: no new calls, one run each). Fable is new.
 
 | Configuration | Material | Material top 3 | Shape | Exact | Errors | Cost per box |
 |---|---|---|---|---|---|---|
 | F Sonnet | 48.1% | 66.7% | 70.4% | **40.7%** (11) | 0 | $0.0106 |
 | F Opus | 51.9% | 70.4% | 81.5% | **44.4%** (12) | 0 | $0.0280 |
-| F Fable | not run | | | | | |
+| F Fable | 70.4% | 85.2% | 88.9% | **70.4%** (19) | 0 | $0.0383 |
 
 ### Per box
 
-| Box | True block | Sonnet | Opus |
-|---|---|---|---|
-| S1 #1 | polished_tuff_stairs | ✗ clay | ✗ clay |
-| S1 #2 | andesite | ✗ clay | ✗ stone |
-| S1 #3 | stripped_acacia_log | ✗ terracotta | ✓ |
-| S1 #4 | pale_oak_trapdoor | ✗ pale_oak_door | ✗ iron_trapdoor |
-| S1 #5 | cobblestone | ✗ clay | ✗ diorite |
-| S1 #6 | pale_oak_door | ✓ | ✓ |
-| S1 #7 | andesite_stairs | ✗ stone_stairs | ✗ smooth_quartz_stairs |
-| S1 #8 | pale_oak_hanging_sign | ✓ | ✓ |
-| S1 #9 | pale_oak_slab | ✓ | ✓ |
-| S1 #10 | polished_tuff_stairs | ✓ | ✗ mossy_cobblestone_stairs |
-| S1 #11 | pale_oak_fence_gate | ✗ white_carpet | ✗ pale_oak_fence |
-| S2 #1 | pale_oak_slab | ✗ smooth_quartz_slab | ✗ quartz_bricks |
-| S2 #2 | cobblestone_stairs | ✗ cobblestone | ✗ cobblestone |
-| S2 #3 | pale_oak_door | ✓ | ✓ |
-| S3 #1 | stripped_acacia_log | ✓ | ✗ stripped_acacia_wood |
-| S3 #2 | polished_tuff_stairs | ✓ | ✗ tuff_brick_stairs |
-| S3 #3 | polished_tuff_slab | ✗ oxidized_copper | ✗ gray_concrete |
-| S3 #4 | diorite_wall | ✗ clay | ✓ |
-| S3 #5 | pale_oak_trapdoor | ✗ purpur_pillar | ✗ iron_trapdoor |
-| S3 #6 | stone_bricks | ✓ | ✓ |
-| S3 #7 | cobblestone | ✗ clay | ✓ |
-| S4 #1 | barrel | ✓ | ✓ |
-| S4 #2 | blast_furnace | ✓ | ✓ |
-| S4 #3 | furnace | ✗ loom | ✓ |
-| S4 #4 | grindstone | ✗ pink_petals | ✗ jungle_planks |
-| S4 #5 | smoker | ✓ | ✓ |
-| S4 #6 | stripped_oak_log | ✗ brown_wool | ✗ brown_wool |
+| Box | True block | Sonnet | Opus | Fable |
+|---|---|---|---|---|
+| S1 #1 | polished_tuff_stairs | ✗ clay | ✗ clay | ✗ clay |
+| S1 #2 | andesite | ✗ clay | ✗ stone | ✓ |
+| S1 #3 | stripped_acacia_log | ✗ terracotta | ✓ | ✓ |
+| S1 #4 | pale_oak_trapdoor | ✗ pale_oak_door | ✗ iron_trapdoor | ✓ |
+| S1 #5 | cobblestone | ✗ clay | ✗ diorite | ✓ |
+| S1 #6 | pale_oak_door | ✓ | ✓ | ✓ |
+| S1 #7 | andesite_stairs | ✗ stone_stairs | ✗ smooth_quartz_stairs | ✗ smooth_quartz_stairs |
+| S1 #8 | pale_oak_hanging_sign | ✓ | ✓ | ✓ |
+| S1 #9 | pale_oak_slab | ✓ | ✓ | ✗ quartz_stairs |
+| S1 #10 | polished_tuff_stairs | ✓ | ✗ mossy_cobblestone_stairs | ✗ andesite_stairs |
+| S1 #11 | pale_oak_fence_gate | ✗ white_carpet | ✗ pale_oak_fence | ✓ |
+| S2 #1 | pale_oak_slab | ✗ smooth_quartz_slab | ✗ quartz_bricks | ✗ quartz_bricks |
+| S2 #2 | cobblestone_stairs | ✗ cobblestone | ✗ cobblestone | ✓ |
+| S2 #3 | pale_oak_door | ✓ | ✓ | ✓ |
+| S3 #1 | stripped_acacia_log | ✓ | ✗ stripped_acacia_wood | ✓ |
+| S3 #2 | polished_tuff_stairs | ✓ | ✗ tuff_brick_stairs | ✓ |
+| S3 #3 | polished_tuff_slab | ✗ oxidized_copper | ✗ gray_concrete | ✗ gray_concrete_slab |
+| S3 #4 | diorite_wall | ✗ clay | ✓ | ✓ |
+| S3 #5 | pale_oak_trapdoor | ✗ purpur_pillar | ✗ iron_trapdoor | ✗ iron_trapdoor |
+| S3 #6 | stone_bricks | ✓ | ✓ | ✓ |
+| S3 #7 | cobblestone | ✗ clay | ✓ | ✓ |
+| S4 #1 | barrel | ✓ | ✓ | ✓ |
+| S4 #2 | blast_furnace | ✓ | ✓ | ✓ |
+| S4 #3 | furnace | ✗ loom | ✓ | ✓ |
+| S4 #4 | grindstone | ✗ pink_petals | ✗ jungle_planks | ✓ |
+| S4 #5 | smoker | ✓ | ✓ | ✓ |
+| S4 #6 | stripped_oak_log | ✗ brown_wool | ✗ brown_wool | ✗ brown_wool |
 
-Best: **F Opus** (most exact, then cheaper).
+Best: **F Fable** (most exact, then cheaper).
 
 ## Every configuration and the default (item 6)
 
@@ -69,9 +69,10 @@ Rule (set by the user): best exact block on these 27 boxes among configurations 
 
 | Configuration | Material | Material top 3 | Shape | Exact | Errors | Cost per box |
 |---|---|---|---|---|---|---|
+| F Fable **(default)** | 70.4% | 85.2% | 88.9% | **70.4%** (19) | 0 | $0.0383 |
 | F Sonnet, screenshot context | 48.1% | 77.8% | 88.9% | **44.4%** (12) | 0 | $0.0117 |
 | F Opus | 51.9% | 70.4% | 81.5% | **44.4%** (12) | 0 | $0.0280 |
-| F Sonnet **(default)** | 48.1% | 66.7% | 70.4% | **40.7%** (11) | 0 | $0.0106 |
+| F Sonnet | 48.1% | 66.7% | 70.4% | **40.7%** (11) | 0 | $0.0106 |
 | F Sonnet, shape filter | 48.1% | 63.0% | 70.4% | **40.7%** (11) | 0 | $0.0107 |
 | F Sonnet, 20 options | 40.7% | 63.0% | 70.4% | **37.0%** (10) | 0 | $0.0118 |
 | F Sonnet, effort high | 40.7% | 55.6% | 70.4% | **33.3%** (9) | 0 | $0.0120 |
@@ -80,4 +81,4 @@ Rule (set by the user): best exact block on these 27 boxes among configurations 
 | H3 Haiku | 14.8% | 48.1% | 66.7% | **11.1%** (3) | 0 | $0.0004 |
 | H Haiku | 0.0% | 33.3% | 66.7% | **0.0%** (0) | 0 | $0.0003 |
 
-Best under the limit: 12 of 27. Within 1 box: F Sonnet; F Opus; F Sonnet, screenshot context; F Sonnet, shape filter. **Default: F Sonnet.**
+Best under the limit: 19 of 27. Within 1 box: F Fable. **Default: F Fable.**
