@@ -11,7 +11,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, UnidentifiedImageError
 
-from app import assets, fixture, lookup
+from app import assets, fixture, lookup, matlookup, pipeline
 from app.client import BudgetExceeded, ModelClient, ModelError
 from app.config import ConfigError, settings
 from app.verify import analyze, identify_crop
@@ -36,6 +36,10 @@ def _check_config() -> None:
     settings.require_assets()
     assets.block_ids()
     lookup.index()  # build or load cache/texture_features.npz now, not on the first click
+    if settings.app_method in ("F", "G"):
+        idx = matlookup.index("all")    # material faces (cache/material_faces_all.npz)
+        p = matlookup.PARAMS
+        idx.bank(p["sub"], p["dihedral"])
 
 
 @app.get("/")
@@ -94,12 +98,35 @@ async def _run(coro):
 async def identify_upload(file: UploadFile = File(...)) -> JSONResponse:
     """Identify one crop (the browser cuts it from the screenshot at full resolution)."""
     img = await _read_image(file)
-    client = get_client() if settings.app_method == "E" else None
-    result, cost = await _run(identify_crop(client, img))
+    method = settings.app_method if settings.app_method in ("D", "E") else "E"   # F/G use /api/identify_box
+    client = get_client() if method == "E" else None
+    result, cost = await _run(identify_crop(client, img, method=method))
     result["new_cost_usd"] = round(cost, 6)
     result["crop_size"] = list(img.size)
     if client:
         result["spend"] = client.spend.summary()
+    return JSONResponse(result)
+
+
+@app.post("/api/identify_box")
+async def identify_box(file: UploadFile = File(...), box: str = Form(...), method: str = Form("")) -> JSONResponse:
+    """Method F/G: material + shape. `file` = the screenshot region around the box (the browser sends
+    at least 3x the box size when the screenshot allows), `box` = JSON [x0, y0, x1, y1] inside it."""
+    img = await _read_image(file)
+    m = (method or settings.app_method).upper()
+    if m not in pipeline.MODELS:
+        raise HTTPException(400, f"identify_box runs method F or G, not {m!r}.")
+    try:
+        b = [float(v) for v in json.loads(box)]
+        assert len(b) == 4 and b[2] - b[0] >= 4 and b[3] - b[1] >= 4
+    except (ValueError, TypeError, AssertionError):
+        raise HTTPException(400, "box must be [x0, y0, x1, y1] with each side at least 4 pixels.")
+    b = [max(0, b[0]), max(0, b[1]), min(img.width, b[2]), min(img.height, b[3])]
+    client = get_client()
+    result, cost = await _run(pipeline.identify_box(client, img, b, pipeline.MODELS[m]))
+    result["new_cost_usd"] = round(cost["cost"], 6)
+    result["box_size"] = [round(b[2] - b[0]), round(b[3] - b[1])]
+    result["spend"] = client.spend.summary()
     return JSONResponse(result)
 
 

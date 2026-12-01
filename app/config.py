@@ -49,21 +49,24 @@ class Settings:
     unsure_threshold: float          # flag when the top confidence is below this
     lookup_distance_threshold: float  # E: flag when the best texture-lookup distance is above this
     lookup_distance_threshold_d: float  # D (lookup only): same, for the lookup-only method
-    app_method: str  # "E" (lookup + Haiku) | "D" (lookup only)
+    app_method: str  # "F" (material + shape, Haiku) | "G" (same, Sonnet) | "E" (old: lookup + Haiku) | "D" (lookup only)
+    unsure_material_conf: float  # F/G: flag when the material confidence is below this
+    unsure_shape_conf: float     # F/G: flag when the shape confidence is below this
+    unsure_disagree: bool        # F/G: flag when the lookup's top material differs from the model's
     click_crop_px: int  # default square crop side for a single click, in screenshot pixels
     max_concurrency: int
     max_references: int
     spend_ceiling_usd: float
+    model_ceilings: dict  # model id -> ceiling on that model's all-time spend
     cache_dir: Path
 
     @classmethod
     def load(cls) -> "Settings":
         _load_dotenv(REPO_ROOT / ".env")
         env = os.environ.get
-        # Default "E": better strict top-1 on fixture 02 than D (53.1% vs 36.5%, eval/RESULTS.md).
         method = env("APP_METHOD", "E").upper()
-        if method not in ("D", "E"):
-            raise ConfigError(f"APP_METHOD must be D or E (got {method!r})")
+        if method not in ("D", "E", "F", "G"):
+            raise ConfigError(f"APP_METHOD must be D, E, F or G (got {method!r})")
         return cls(
             renders_dir=Path(env("BLOCK_RENDERS_DIR", DEFAULT_RENDERS_DIR)),
             textures_dir=Path(env("BLOCK_TEXTURES_DIR", DEFAULT_TEXTURES_DIR)),
@@ -76,10 +79,17 @@ class Settings:
             lookup_distance_threshold=float(env("LOOKUP_DISTANCE_THRESHOLD", "267.35")),
             lookup_distance_threshold_d=float(env("LOOKUP_DISTANCE_THRESHOLD_D", "104.06")),
             app_method=method,
+            # Placeholders until eval/unsure_fg.py tunes them on fixture 01 (eval/UNSURE.md).
+            unsure_material_conf=float(env("UNSURE_MATERIAL_CONF", "0.5")),
+            unsure_shape_conf=float(env("UNSURE_SHAPE_CONF", "0.5")),
+            unsure_disagree=env("UNSURE_DISAGREE", "1") not in ("0", "false", "False"),
             click_crop_px=int(env("CLICK_CROP_PX", "64")),
             max_concurrency=int(env("MAX_CONCURRENCY", "6")),
             max_references=int(env("MAX_REFERENCES", "12")),
-            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "8.0")),
+            # PR #3 budget: $10 of new spend on top of the $0.2339 spent in PRs #1-#2, at most $4 of it on
+            # Claude Sonnet (no Sonnet calls before PR #3, so its all-time spend is its PR #3 spend).
+            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "10.2339")),
+            model_ceilings={"claude-sonnet-5-5": float(env("SONNET_CEILING_USD", "4.0"))},
             cache_dir=Path(env("CACHE_DIR", str(REPO_ROOT / "cache"))),
         )
 
