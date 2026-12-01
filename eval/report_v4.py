@@ -19,7 +19,9 @@ OUT_MD = REPO_ROOT / "eval" / "RESULTS_V4.md"
 SETS = {FIX1: "fixture 01", FIX2: "fixture 02", "shape_wall_plain": "plain wall", "shape_wall_night": "night wall"}
 METHODS = ("F", "H", "H3")
 LIGHTS = {"none": "no correction", "auto": "auto-exposure", "cal": "auto-exposure + 1 calibration click"}
-FINAL = {"examples": 1, "rot": 0, "mask": 1, "light": "auto"}   # the app's settings at the end of this PR
+# The app's current settings: mask, auto-exposure, shape examples; rotations as the lookup's default is set.
+FINAL = {"examples": 1, "rot": int(__import__("app.matlookup", fromlist=["PARAMS"]).PARAMS["dihedral"]), "mask": 1,
+         "light": "auto"}
 
 
 def _tiles() -> dict:
@@ -129,9 +131,10 @@ def write(payload: dict) -> dict:
     finals = [(m, k) for m, k in finals if k in summ]
     res = {"summary": summ}
     if finals:
-        L += ["## F, H and H3 at the final settings", "",
-              "Final settings: foreground mask, auto-exposure, shape examples, no rotations or mirroring in the pattern "
-              "score. Cost per box = what the calls cost when they were made, averaged over the set.", "",
+        L += ["## F, H and H3", "",
+              "Settings: foreground mask, auto-exposure, shape examples, rotations and mirroring in the pattern score "
+              f"{'on' if FINAL['rot'] else 'off'}. Cost per box = what the calls cost when they were made, averaged "
+              "over the set.", "",
               "| Set | Method | Material | Shape | Exact | Exact (look-identical) | Material calls | Cost per box |",
               "|---|---|---|---|---|---|---|---|"]
         for s in SETS:

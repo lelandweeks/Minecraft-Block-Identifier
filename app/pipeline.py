@@ -27,10 +27,15 @@ from app import assets, light, mask as fgmask, matlookup, shapes
 from app.client import ModelClient, ModelError, ToolResult, image_block
 from app.config import settings
 
-MODELS = {"F": "claude-haiku-5-5", "G": "claude-sonnet-5-5", "H": "claude-haiku-5-5", "H2": "claude-haiku-5-5"}
+MODELS = {"F": "claude-haiku-5-5", "G": "claude-sonnet-5-5", "H": "claude-haiku-5-5", "H2": "claude-haiku-5-5",
+          "H3": "claude-haiku-5-5"}
 # H:  material = the lookup's top material, shape = call 1's shape; no call 2.
 # H2: as H, but when the lookup's top two materials are close (distance gap < settings.h2_close), call 2
 #     decides between the lookup's top H2_OPTIONS materials.
+# H3: if call 1's shape is a full cube and the foreground mask says the block fills at least H3_FILL of the box,
+#     the masked lookup's top material decides (no call 2); otherwise call 2 decides among the lookup's top 10 plus
+#     call 1's 3 guesses (as F). H3_FILL = "most of the box", fixed before any H3 result was seen.
+H3_FILL = 0.75
 H2_OPTIONS = 5
 LOOKUP_K = 10
 MODEL_GUESSES = 3
@@ -325,6 +330,26 @@ def too_dark(m: fgmask.Mask) -> str:
     return f"too dark (block brightness {y:.0f} < {light.DARK_LUMA:g} after correction)" if y < light.DARK_LUMA else ""
 
 
+def unsure_reasons_h3(shape_conf: float | None, gap: float | None, lookup_decided: bool, lookup_top: str | None,
+                      model_top: str | None, material_conf: float | None, compose_reason: str = "",
+                      rule: dict | None = None) -> list[str]:
+    """H3 flag (tuned on fixture 01, eval/UNSURE_V4.md): low shape confidence; when the lookup decided, its top two
+    materials are close; when call 2 decided, it disagrees with the lookup or its confidence is low."""
+    r = rule or settings.unsure_fg["H3"]
+    out = [compose_reason] if compose_reason else []
+    if shape_conf is None or shape_conf < r["t_shape"]:
+        out.append(f"low shape confidence ({shape_conf or 0:.2f} < {r['t_shape']})")
+    if lookup_decided:
+        if gap is not None and gap < r["t_gap"]:
+            out.append(f"the texture lookup's top two materials are close (gap {gap:.3f} < {r['t_gap']})")
+    else:
+        if r["disagree"] and lookup_top and model_top and lookup_top != model_top:
+            out.append(f"the texture lookup prefers {lookup_top}")
+        if material_conf is None or material_conf < r["t_material"]:
+            out.append(f"low material confidence ({material_conf or 0:.2f} < {r['t_material']})")
+    return out
+
+
 async def identify_box(client: ModelClient, img: Image.Image, box: list[int], method: str = "F",
                        effort: str | None = None, close: float | None = None,
                        correction: light.Correction | None = None, mask: bool = True,
@@ -349,21 +374,23 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
     faces = {x["material"]: x["face"] for x in lk["top"]}
     gap = lookup_gap(lk)
     calls, r2, c2 = [r1], None, None
-    if method in ("F", "G"):
+    lookup_decides = method == "H3" and c1["shape"] in shapes.FULL and fg.fill >= H3_FILL
+    if method in ("F", "G") or (method == "H3" and not lookup_decides):
         options = option_set(lk_mats, [m["material"] for m in c1["materials"]])
+        c2, r2 = await call2(client, crop_up, options, faces, c1["shape"], model, effort)
+    elif method == "H3":
+        options = lk_mats[:H2_OPTIONS]
     else:
         options = lk_mats[:H2_OPTIONS]
         threshold = settings.h2_close if close is None else close
         if method == "H2" and gap is not None and gap < threshold:
             c2, r2 = await call2(client, crop_up, options, faces, c1["shape"], model, effort)
-    if method in ("F", "G"):
-        c2, r2 = await call2(client, crop_up, options, faces, c1["shape"], model, effort)
     if r2 is not None:
         calls.append(r2)
         if not c2["top3"]:
             raise ModelError("The material call returned no valid material.")
         materials_top3, reason_material = c2["top3"], c2["reason"]
-    else:   # H, or H2 with a clear lookup winner: the lookup decides
+    else:   # H, H2 with a clear lookup winner, or H3 on a full cube: the lookup decides
         materials_top3 = [{"material": x["material"], "confidence": None, "distance": x["distance"]} for x in lk["top"][:3]]
         reason_material = (f"Texture lookup: best match {lk_mats[0]} (distance {lk['top'][0]['distance']:.3f}"
                            + (f", next {lk_mats[1]} at +{gap:.3f}" if gap is not None else "") + "); no material call.")
@@ -373,6 +400,9 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
     if method in ("F", "G"):
         reasons = unsure_reasons(method, materials_top3[0]["confidence"], c1["shape_confidence"], lk_mats[0],
                                  lk["top"][0]["distance"], mat, comp["reason"])
+    elif method == "H3":
+        reasons = unsure_reasons_h3(c1["shape_confidence"], gap, r2 is None, lk_mats[0], mat,
+                                    materials_top3[0]["confidence"], comp["reason"])
     else:
         reasons = unsure_reasons_h(c1["shape_confidence"], gap, comp["reason"], method=method)
     if dark:

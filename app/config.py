@@ -63,12 +63,11 @@ class Settings:
     def load(cls) -> "Settings":
         _load_dotenv(REPO_ROOT / ".env")
         env = os.environ.get
-        # Default F, by the rule "best exact block averaged over the plain and night shape walls; within 2 cells,
-        # the cheaper wins": G 10.5 cells, F 10.0, H2 5.0, H 4.5 (of 36); F is within 2 of G and ~18x cheaper
-        # per box ($0.00055 vs $0.0100). eval/RESULTS_FG.md.
-        method = env("APP_METHOD", "F").upper()
-        if method not in ("D", "E", "F", "G", "H", "H2"):
-            raise ConfigError(f"APP_METHOD must be D, E, F, G, H or H2 (got {method!r})")
+        # Default H3, by the user's PR #4 rule "best exact block averaged over fixture 02 and the plain wall; within
+        # 2 points, the cheaper wins": H3 69.1%, H 65.6%, F 61.6% (eval/RESULTS_V4.md). Night wall not used.
+        method = env("APP_METHOD", "H3").upper()
+        if method not in ("D", "E", "F", "G", "H", "H2", "H3"):
+            raise ConfigError(f"APP_METHOD must be D, E, F, G, H, H2 or H3 (got {method!r})")
         return cls(
             renders_dir=Path(env("BLOCK_RENDERS_DIR", DEFAULT_RENDERS_DIR)),
             textures_dir=Path(env("BLOCK_TEXTURES_DIR", DEFAULT_TEXTURES_DIR)),
@@ -85,7 +84,9 @@ class Settings:
             unsure_fg={"F": {"t_material": 0.0, "t_shape": 0.0, "disagree": True, "t_dist": 0.2567},
                        "G": {"t_material": 0.55, "t_shape": 0.55, "disagree": True, "t_dist": 0.35015},
                        "H": {"t_shape": 0.4, "t_gap": 0.1248},
-                       "H2": {"t_shape": 0.4, "t_gap": 0.12935}},
+                       "H2": {"t_shape": 0.4, "t_gap": 0.12935},
+                       # Tuned on fixture 01 only by eval/unsure_v4.py (eval/UNSURE_V4.md).
+                       "H3": {"t_shape": 0.0, "t_gap": 0.1289, "disagree": False, "t_material": 0.65}},
             h2_close=float(env("H2_CLOSE", "0.0297")),   # tuned on fixture 01 by eval/h2_tune.py (eval/H2.md)
             click_crop_px=int(env("CLICK_CROP_PX", "64")),
             max_concurrency=int(env("MAX_CONCURRENCY", "6")),
