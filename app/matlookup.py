@@ -348,10 +348,11 @@ def masked_scores(crop: Image.Image, idx: MaterialIndex, p: dict) -> tuple[dict,
 
 
 def lookup_materials(crop: Image.Image, k: int = 10, shape: str | None = None, faces: str = "all",
-                     params: dict | None = None, mask: bool = True) -> dict:
+                     params: dict | None = None, mask: bool = True, shape_filter: bool = False) -> dict:
     """Top-k materials for a crop. Returns {"mode", "mask", "top": [{material, distance, face, face_label}]}.
     mask=True (default): foreground mask, the shape is not used. mask=False: the PR #3 lookup, where a shape that
-    is not a full cube switches to colour only over the whole box."""
+    is not a full cube switches to colour only over the whole box. shape_filter=True: when `shape` is one of
+    shapes.BUILDING_SHAPES, materials whose blocks are all shape "other" are not candidates."""
     p = {**PARAMS, **(params or {})}
     idx = index(faces)
     m = None
@@ -361,7 +362,11 @@ def lookup_materials(crop: Image.Image, k: int = 10, shape: str | None = None, f
         one = is_one_face(crop.size, shape)
         s = face_scores(crop, idx, p) if one else colour_only_scores(crop, idx, p)
         mode = "colour+pattern" if one else "colour only (box is not one face)"
-    top = rank_materials(s["score"], idx, k)
+    if shape_filter and shape in shapes.BUILDING_SHAPES:
+        drop = np.array([m in shapes.other_only() for m in idx.materials])[idx.material]
+        top = [t for t in rank_materials(np.where(drop, np.inf, s["score"]), idx, None) if np.isfinite(t[1])][:k]
+    else:
+        top = rank_materials(s["score"], idx, k)
     return {"mode": mode, "mask": m.to_json() if m else None,
             "top": [{"material": mm, "distance": round(d, 4), "face": idx.faces[i]["face"],
                      "face_label": idx.faces[i]["label"], "from_block": idx.faces[i]["block_id"]}
