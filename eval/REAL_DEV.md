@@ -63,6 +63,49 @@ Combination: no change (baseline). With no change combined, the Sonnet row is th
 
 Best: **F Fable** (most exact, then cheaper).
 
+## Vote of 3 (item 4)
+
+F Fable, asked 3 times per box (the same requests, independent answers; the palette is asked once). Majority material and majority shape; when all three differ, the first run's.
+
+| Configuration | Material | Material top 3 | Shape | Exact | Errors | Cost per box |
+|---|---|---|---|---|---|---|
+| single run (run 1) | 70.4% | 85.2% | 88.9% | **70.4%** (19) | 0 | $0.0383 |
+| vote of 3 | 66.7% | 85.2% | 88.9% | **66.7%** (18) | 0 | $0.1097 |
+| single run (run 2) | 70.4% | 85.2% | 92.6% | **66.7%** (18) | 0 | $0.0351 |
+| single run (run 3) | 66.7% | 85.2% | 81.5% | **63.0%** (17) | 0 | $0.0363 |
+
+Agreement on the final block: 3 of 3 19 boxes (16 right), 2 of 3 8 boxes (2 right), all different 0 boxes (0 right).
+
+| Box | True block | Run 1 | Run 2 | Run 3 | Vote | Agreement |
+|---|---|---|---|---|---|---|
+| S1 #1 | polished_tuff_stairs | ✗ clay | ✗ polished_andesite_stairs | ✗ clay | ✗ clay | 2 of 3 |
+| S1 #2 | andesite | ✓ | ✓ | ✓ | ✓ | 3 of 3 |
+| S1 #3 | stripped_acacia_log | ✓ | ✓ | ✓ | ✓ | 3 of 3 |
+| S1 #4 | pale_oak_trapdoor | ✓ | ✓ | ✓ | ✓ | 3 of 3 |
+| S1 #5 | cobblestone | ✓ | ✓ | ✗ cobblestone_wall | ✓ | 2 of 3 |
+| S1 #6 | pale_oak_door | ✓ | ✓ | ✓ | ✓ | 3 of 3 |
+| S1 #7 | andesite_stairs | ✗ smooth_quartz_stairs | ✗ quartz_stairs | ✗ quartz_stairs | ✗ quartz_stairs | 2 of 3 |
+| S1 #8 | pale_oak_hanging_sign | ✓ | ✓ | ✓ | ✓ | 3 of 3 |
+| S1 #9 | pale_oak_slab | ✗ quartz_stairs | ✗ pale_oak_stairs | ✗ quartz_stairs | ✗ quartz_stairs | 2 of 3 |
+| S1 #10 | polished_tuff_stairs | ✗ andesite_stairs | ✗ tuff_stairs | ✗ andesite_stairs | ✗ andesite_stairs | 2 of 3 |
+| S1 #11 | pale_oak_fence_gate | ✓ | ✓ | ✗ iron_trapdoor | ✓ | 2 of 3 |
+| S2 #1 | pale_oak_slab | ✗ quartz_bricks | ✗ quartz_bricks | ✗ quartz_bricks | ✗ quartz_bricks | 3 of 3 |
+| S2 #2 | cobblestone_stairs | ✓ | ✓ | ✓ | ✓ | 3 of 3 |
+| S2 #3 | pale_oak_door | ✓ | ✓ | ✓ | ✓ | 3 of 3 |
+| S3 #1 | stripped_acacia_log | ✓ | ✗ stripped_acacia_wood | ✗ stripped_acacia_wood | ✗ stripped_acacia_wood | 2 of 3 |
+| S3 #2 | polished_tuff_stairs | ✓ | ✓ | ✓ | ✓ | 3 of 3 |
+| S3 #3 | polished_tuff_slab | ✗ gray_concrete_slab | ✗ gray_concrete_slab | ✗ gray_concrete_slab | ✗ gray_concrete_slab | 3 of 3 |
+| S3 #4 | diorite_wall | ✓ | ✓ | ✓ | ✓ | 3 of 3 |
+| S3 #5 | pale_oak_trapdoor | ✗ iron_trapdoor | ✗ iron_trapdoor | ✓ | ✗ iron_trapdoor | 2 of 3 |
+| S3 #6 | stone_bricks | ✓ | ✓ | ✓ | ✓ | 3 of 3 |
+| S3 #7 | cobblestone | ✓ | ✓ | ✓ | ✓ | 3 of 3 |
+| S4 #1 | barrel | ✓ | ✓ | ✓ | ✓ | 3 of 3 |
+| S4 #2 | blast_furnace | ✓ | ✓ | ✓ | ✓ | 3 of 3 |
+| S4 #3 | furnace | ✓ | ✓ | ✓ | ✓ | 3 of 3 |
+| S4 #4 | grindstone | ✓ | ✓ | ✓ | ✓ | 3 of 3 |
+| S4 #5 | smoker | ✓ | ✓ | ✓ | ✓ | 3 of 3 |
+| S4 #6 | stripped_oak_log | ✗ brown_wool | ✗ brown_wool | ✗ brown_wool | ✗ brown_wool | 3 of 3 |
+
 ## Every configuration and the default (item 6)
 
 Rule (set by the user): best exact block on these 27 boxes among configurations costing under $0.25 per box; within 1 box of the best, the cheaper.
@@ -70,6 +113,7 @@ Rule (set by the user): best exact block on these 27 boxes among configurations 
 | Configuration | Material | Material top 3 | Shape | Exact | Errors | Cost per box |
 |---|---|---|---|---|---|---|
 | F Fable **(default)** | 70.4% | 85.2% | 88.9% | **70.4%** (19) | 0 | $0.0383 |
+| F Fable, vote of 3 | 66.7% | 85.2% | 88.9% | **66.7%** (18) | 0 | $0.1097 |
 | F Sonnet, screenshot context | 48.1% | 77.8% | 88.9% | **44.4%** (12) | 0 | $0.0117 |
 | F Opus | 51.9% | 70.4% | 81.5% | **44.4%** (12) | 0 | $0.0280 |
 | F Sonnet | 48.1% | 66.7% | 70.4% | **40.7%** (11) | 0 | $0.0106 |
@@ -81,4 +125,4 @@ Rule (set by the user): best exact block on these 27 boxes among configurations 
 | H3 Haiku | 14.8% | 48.1% | 66.7% | **11.1%** (3) | 0 | $0.0004 |
 | H Haiku | 0.0% | 33.3% | 66.7% | **0.0%** (0) | 0 | $0.0003 |
 
-Best under the limit: 19 of 27. Within 1 box: F Fable. **Default: F Fable.**
+Best under the limit: 19 of 27. Within 1 box: F Fable; F Fable, vote of 3. **Default: F Fable.**
