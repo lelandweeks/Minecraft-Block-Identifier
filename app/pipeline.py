@@ -23,7 +23,7 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageDraw
 
-from app import assets, matlookup, shapes
+from app import assets, light, mask as fgmask, matlookup, shapes
 from app.client import ModelClient, ModelError, ToolResult, image_block
 from app.config import settings
 
@@ -294,15 +294,28 @@ def unsure_reasons_h(shape_conf: float | None, gap: float | None, compose_reason
     return out
 
 
+def too_dark(m: fgmask.Mask) -> str:
+    """Unsure reason when the box's block pixels are still darker than light.DARK_LUMA after correction."""
+    y = light.block_luma(m)
+    return f"too dark (block brightness {y:.0f} < {light.DARK_LUMA:g} after correction)" if y < light.DARK_LUMA else ""
+
+
 async def identify_box(client: ModelClient, img: Image.Image, box: list[int], method: str = "F",
-                       effort: str | None = None, close: float | None = None) -> tuple[dict, dict]:
+                       effort: str | None = None, close: float | None = None,
+                       correction: light.Correction | None = None, mask: bool = True) -> tuple[dict, dict]:
     """Run method F, G, H or H2 on one box. Returns (result, {"cost": new spend, "usage": [...], ...}).
-    `close` overrides H2's closeness threshold (the eval uses infinity on fixture 01 to tune it)."""
+    `close` overrides H2's closeness threshold (the eval uses infinity on fixture 01 to tune it).
+    `correction` (app/light.py) is applied to the image before the lookup and before any image goes to the model;
+    it must have been computed from the whole screenshot. mask=False runs the PR #3 (unmasked) lookup."""
     model = MODELS[method]
+    corr = correction or light.Correction()
+    img = corr.apply(img)
     view, crop_up = make_views(img, box)
     tight = img.convert("RGB").crop(tuple(int(round(v)) for v in box))
+    fg = fgmask.foreground(tight)
+    dark = too_dark(fg)
     c1, r1 = await call1(client, view, crop_up, model, effort)
-    lk = matlookup.lookup_materials(tight, k=LOOKUP_K, shape=c1["shape"])
+    lk = matlookup.lookup_materials(tight, k=LOOKUP_K, shape=c1["shape"], mask=mask)
     lk_mats = [x["material"] for x in lk["top"]]
     if not lk_mats:
         raise ModelError("The texture lookup returned no material.")
@@ -335,6 +348,8 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
                                  lk["top"][0]["distance"], mat, comp["reason"])
     else:
         reasons = unsure_reasons_h(c1["shape_confidence"], gap, comp["reason"], method=method)
+    if dark:
+        reasons.append(dark)
     result = {
         "method": method, "model": model,
         "block_id": comp["block_id"], "exact": comp["exact"],
@@ -344,6 +359,7 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
         "model_guesses": c1["materials"], "options": sorted(options), "lookup_gap": gap,
         "lookup": lk, "matched_face": lk_entry["face_label"] if lk_entry else None,
         "unsure": bool(reasons), "unsure_reasons": reasons,
+        "correction": corr.to_json(), "block_luma": round(light.block_luma(fg), 2), "mask_fill": round(fg.fill, 3),
     }
     return result, {"cost": sum(_fresh(r) for r in calls), "usage": [r.usage for r in calls],
                     "cost_at_call": sum(r.cost_usd for r in calls), "cached": all(r.cached for r in calls)}

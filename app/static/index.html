@@ -68,6 +68,13 @@
   h2 { font-size:15px; margin:0 0 8px; }
   aside { display:flex; flex-direction:column; gap:16px; }
   code { font-size:13px; }
+  #light { display:none; margin:10px 20px 0; padding:8px 12px; border-radius:6px; background:#eef3fc; border:1px solid #c9d8f4;
+           font-size:14px; gap:10px; align-items:center; flex-wrap:wrap; }
+  #light.cal { background:#e9f6ee; border-color:#b9e0c7; }
+  body.calibrating #overlay { cursor:cell; }
+  body.calibrating #band { border-color:#c47f00; background:rgba(196,127,0,.15); }
+  .calform { display:flex; flex-direction:column; gap:8px; margin-top:8px; }
+  .calform input { font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:6px; }
 </style>
 </head>
 <body>
@@ -78,11 +85,14 @@
     <input type="range" id="size" min="16" max="256" step="8" value="64"> <span id="sizeVal">64 px</span></label>
   <button id="suggest" class="secondary" disabled title="Finds regions automatically; coarse on mixed walls">Suggest regions (experimental)</button>
   <button id="clear" class="secondary" disabled>Clear markers</button>
+  <button id="calibrate" class="secondary" disabled title="Mark one block whose ID you know; its colours correct every later box of this screenshot">Calibrate</button>
   <label class="toggle"><input type="checkbox" id="unsureToggle"> Show unsure blocks</label>
   <span id="status"></span>
 </header>
 <div id="hint">Drag a box around one block (or one visible face) to identify it. A single click identifies a square of the click size.</div>
 <div id="error" role="alert"></div>
+<div id="light" role="status"></div>
+<datalist id="blockIds"></datalist>
 <main>
   <section class="panel">
     <div id="placeholder" class="muted">Upload a PNG or JPG Minecraft screenshot. Then drag a box around one block
@@ -104,6 +114,10 @@ const DRAG_PX = 5;          // display pixels of movement before a press becomes
 const MIN_BOX = 4;          // screenshot pixels; smaller drags count as a click
 let cfg = { method: "E", click_crop_px: 64 };
 let markers = [], selected = null, nextId = 1, pending = 0, press = null;
+// Lighting correction for the WHOLE screenshot: the auto-exposure gain comes from /api/exposure (computed from the
+// full screenshot once per upload); calibration factors from /api/calibrate. Sent with every box.
+let correction = { gain: 1, factors: [1, 1, 1], calibrated_with: null }, exposureInfo = null;
+let calibrating = false, calBox = null;
 
 fetch("/api/config").then((r) => r.json()).then((c) => {
   cfg = c; $("size").value = c.click_crop_px; sizeLabel(); meta();
@@ -119,12 +133,22 @@ $("size").addEventListener("input", sizeLabel);
 $("unsureToggle").addEventListener("change", (e) => { document.body.classList.toggle("show-unsure", e.target.checked); renderInventory(); });
 $("clear").addEventListener("click", () => { markers.forEach((m) => m.el.remove()); markers = []; selected = null; renderAll(); });
 $("suggest").addEventListener("click", suggest);
+$("calibrate").addEventListener("click", () => setCalibrating(!calibrating));
+fetch("/api/block_ids").then((r) => r.json()).then((ids) => {
+  $("blockIds").innerHTML = ids.map((id) => `<option value="${id}">`).join("");
+}).catch(() => {});
 
 $("file").addEventListener("change", () => {
   const f = $("file").files[0];
   markers.forEach((m) => m.el.remove()); markers = []; selected = null; showError("");
   if (!f) return;
-  img.onload = () => { $("stage").hidden = false; $("placeholder").hidden = true; $("suggest").disabled = false; renderAll(); };
+  correction = { gain: 1, factors: [1, 1, 1], calibrated_with: null }; exposureInfo = null; setCalibrating(false);
+  img.onload = () => { $("stage").hidden = false; $("placeholder").hidden = true; $("suggest").disabled = false;
+    $("calibrate").disabled = false; renderAll(); };
+  const body = new FormData(); body.append("file", f);
+  fetch("/api/exposure", { method: "POST", body }).then((r) => r.ok ? r.json() : Promise.reject(r.status)).then((e) => {
+    exposureInfo = e; correction.gain = e.gain; renderLight();
+  }).catch(() => showError("Auto-exposure failed; boxes are identified without lighting correction."));
   img.onerror = () => showError("That file could not be shown as an image.");
   img.src = URL.createObjectURL(f);
 });
@@ -166,6 +190,7 @@ overlay.addEventListener("pointerup", (ev) => {
   press = null; $("band").style.display = "none";
   let box = wasDrag ? boxFrom(start, p) : null, kind = "box";
   if (!box || box[2] - box[0] < MIN_BOX || box[3] - box[1] < MIN_BOX) { box = squareAt(start); kind = "click"; }
+  if (calibrating) { calBox = box; place($("band"), box); renderCalibration(); return; }
   identify(box, kind);
 });
 function boxFrom(a, b) {
@@ -202,7 +227,7 @@ function cropBlob(box) {
   c.getContext("2d").drawImage(img, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
   return new Promise((res) => c.toBlob(res, "image/png"));
 }
-const isFG = () => ["F", "G", "H", "H2"].includes(cfg.method);
+const isFG = () => ["F", "G", "H", "H2", "H3"].includes(cfg.method);
 function contextBox(box) {   // 3x the box, clipped to the screenshot (the model sees the surroundings)
   const w = box[2] - box[0], h = box[3] - box[1];
   let x0 = Math.max(0, box[0] - w), y0 = Math.max(0, box[1] - h);
@@ -222,6 +247,7 @@ async function identify(box, kind) {
       const c = contextBox(box);
       body.append("file", await cropBlob(c), "context.png");
       body.append("box", JSON.stringify([box[0] - c[0], box[1] - c[1], box[2] - c[0], box[3] - c[1]]));
+      body.append("correction", JSON.stringify(correction));
       url = "/api/identify_box";
     } else body.append("file", blob, "crop.png");
     const resp = await fetch(url, { method: "POST", body });
@@ -259,6 +285,62 @@ async function suggest() {
   }
 }
 
+// ---------- lighting ----------
+function setCalibrating(on) {
+  calibrating = on; calBox = null;
+  document.body.classList.toggle("calibrating", on);
+  $("calibrate").textContent = on ? "Cancel calibration" : "Calibrate";
+  $("band").style.display = "none";
+  if (on) {
+    selected = null; markers.forEach(updateMarker);
+    const d = $("detail"); d.className = "";
+    d.innerHTML = "<p><strong>Calibrate:</strong> drag a box on one block whose ID you know (a full face works best).</p>";
+  } else renderDetail();
+}
+function renderCalibration() {
+  const d = $("detail"); d.className = "";
+  d.innerHTML = `<p><strong>Calibrate</strong> with this block (${calBox[2] - calBox[0]}×${calBox[3] - calBox[1]} px):</p>
+    <div class="calform"><input id="calId" list="blockIds" placeholder="Type to search block IDs" autocomplete="off">
+    <button id="calGo">Use as calibration</button></div>`;
+  $("calId").focus();
+  $("calGo").addEventListener("click", submitCalibration);
+  $("calId").addEventListener("keydown", (e) => { if (e.key === "Enter") submitCalibration(); });
+}
+async function submitCalibration() {
+  const id = $("calId").value.trim();
+  if (!id) return;
+  busy(+1, "Calibrating…");
+  try {
+    const body = new FormData();
+    body.append("file", await cropBlob(calBox), "calibration.png");
+    body.append("box", JSON.stringify([0, 0, calBox[2] - calBox[0], calBox[3] - calBox[1]]));
+    body.append("block_id", id);
+    body.append("gain", String(correction.gain));
+    const resp = await fetch("/api/calibrate", { method: "POST", body });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.detail || `Request failed (${resp.status})`);
+    correction = data.correction; showError(""); setCalibrating(false); renderLight();
+  } catch (e) {
+    showError("Calibration failed: " + e.message);
+  } finally { busy(-1); }
+}
+function renderLight() {
+  const el = $("light");
+  if (!exposureInfo && !correction.calibrated_with) { el.style.display = "none"; return; }
+  el.style.display = "flex";
+  el.className = correction.calibrated_with ? "cal" : "";
+  const g = correction.gain, f = correction.factors;
+  const auto = g > 1.0001 ? `Auto-exposure: whole screenshot brightened ×${g.toFixed(2)}`
+                          : "Auto-exposure: screenshot is bright enough, no change";
+  el.innerHTML = correction.calibrated_with
+    ? `<span><strong>Calibration active</strong> from <code>${esc(correction.calibrated_with)}</code>: ×${g.toFixed(2)}, then R ×${f[0].toFixed(2)}, G ×${f[1].toFixed(2)}, B ×${f[2].toFixed(2)} for every new box.</span>
+       <button class="secondary" id="calClear">Clear calibration</button>`
+    : `<span>${auto}.</span>`;
+  if (correction.calibrated_with) $("calClear").addEventListener("click", () => {
+    correction = { gain: correction.gain, factors: [1, 1, 1], calibrated_with: null }; renderLight();
+  });
+}
+
 // ---------- panels ----------
 function busy(d, msg) {
   pending += d;
@@ -270,7 +352,8 @@ function meta() {
   const done = markers.filter((m) => m.state === "done"), u = done.filter((m) => m.result.unsure).length;
   const how = { D: "texture lookup only", E: "old: texture lookup + Claude Haiku", F: "material + shape, Claude Haiku",
                 G: "material + shape, Claude Sonnet", H: "material from the lookup + shape from Claude Haiku",
-                H2: "lookup material (Haiku decides close calls) + shape from Claude Haiku" }[cfg.method] || cfg.method;
+                H2: "lookup material (Haiku decides close calls) + shape from Claude Haiku",
+                H3: "hybrid: lookup decides full cubes, Claude Haiku the rest" }[cfg.method] || cfg.method;
   $("meta").textContent = `${markers.length} marker${markers.length === 1 ? "" : "s"}, ${u} unsure · method ${cfg.method} (${how})`;
 }
 function renderAll() { $("clear").disabled = !markers.length; markers.forEach(updateMarker); renderDetail(); renderInventory(); meta(); }

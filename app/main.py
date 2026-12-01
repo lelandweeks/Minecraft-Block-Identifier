@@ -11,7 +11,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, UnidentifiedImageError
 
-from app import assets, fixture, lookup, markers, matlookup, pipeline
+from app import assets, fixture, light, lookup, markers, matlookup, pipeline
 from app.client import BudgetExceeded, ModelClient, ModelError
 from app.config import ConfigError, settings
 from app.verify import analyze, identify_crop
@@ -109,22 +109,67 @@ async def identify_upload(file: UploadFile = File(...)) -> JSONResponse:
     return JSONResponse(result)
 
 
-@app.post("/api/identify_box")
-async def identify_box(file: UploadFile = File(...), box: str = Form(...), method: str = Form("")) -> JSONResponse:
-    """Method F/G: material + shape. `file` = the screenshot region around the box (the browser sends
-    at least 3x the box size when the screenshot allows), `box` = JSON [x0, y0, x1, y1] inside it."""
-    img = await _read_image(file)
-    m = (method or settings.app_method).upper()
-    if m not in pipeline.MODELS:
-        raise HTTPException(400, f"identify_box runs method F, G, H or H2, not {m!r}.")
+def _box(img: Image.Image, box: str) -> list[float]:
     try:
         b = [float(v) for v in json.loads(box)]
         assert len(b) == 4 and b[2] - b[0] >= 4 and b[3] - b[1] >= 4
     except (ValueError, TypeError, AssertionError):
         raise HTTPException(400, "box must be [x0, y0, x1, y1] with each side at least 4 pixels.")
-    b = [max(0, b[0]), max(0, b[1]), min(img.width, b[2]), min(img.height, b[3])]
+    return [max(0, b[0]), max(0, b[1]), min(img.width, b[2]), min(img.height, b[3])]
+
+
+def _correction(raw: str) -> light.Correction:
+    try:
+        return light.Correction.from_json(json.loads(raw) if raw else None)
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(400, "correction must be {gain, factors: [r, g, b]} within the allowed range.")
+
+
+@app.post("/api/exposure")
+async def exposure(file: UploadFile = File(...)) -> dict:
+    """Auto-exposure for the WHOLE screenshot (app/light.py): the page sends the full screenshot once after upload
+    and then sends the returned gain with every box, so every box of a screenshot gets the same gain."""
+    img = await _read_image(file)
+    return {"gain": round(light.exposure_gain(img), 4), "bright_end": round(light.bright_end(img), 1),
+            "target": light.TARGET, "percentile": light.PERCENTILE, "dark_luma": light.DARK_LUMA}
+
+
+@app.post("/api/calibrate")
+async def calibrate(file: UploadFile = File(...), box: str = Form(...), block_id: str = Form(...),
+                    gain: float = Form(1.0)) -> dict:
+    """One-click calibration: `file` = a region of the screenshot, `box` = the marked block inside it, `block_id` =
+    its true block. Returns per-channel factors for the whole screenshot (applied on top of the auto gain)."""
+    img = await _read_image(file)
+    if not assets.is_valid(block_id):
+        raise HTTPException(400, f"Unknown block ID {block_id!r}.")
+    if not 1.0 <= gain <= light.GAIN_MAX:
+        raise HTTPException(400, "gain out of range")
+    b = _box(img, box)
+    try:
+        corr = light.calibration(img, b, block_id, gain=gain)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"correction": corr.to_json()}
+
+
+@app.get("/api/block_ids")
+def block_ids() -> list[str]:
+    return list(assets.block_ids())
+
+
+@app.post("/api/identify_box")
+async def identify_box(file: UploadFile = File(...), box: str = Form(...), method: str = Form(""),
+                       correction: str = Form("")) -> JSONResponse:
+    """Method F/G/H/H2/H3: material + shape. `file` = the screenshot region around the box (the browser sends
+    at least 3x the box size when the screenshot allows), `box` = JSON [x0, y0, x1, y1] inside it, `correction` =
+    JSON {gain, factors} computed for the whole screenshot (/api/exposure, /api/calibrate)."""
+    img = await _read_image(file)
+    m = (method or settings.app_method).upper()
+    if m not in pipeline.MODELS:
+        raise HTTPException(400, f"identify_box runs method {', '.join(pipeline.MODELS)}, not {m!r}.")
+    b = _box(img, box)
     client = get_client()
-    result, cost = await _run(pipeline.identify_box(client, img, b, m))
+    result, cost = await _run(pipeline.identify_box(client, img, b, m, correction=_correction(correction)))
     result["new_cost_usd"] = round(cost["cost"], 6)
     result["box_size"] = [round(b[2] - b[0]), round(b[3] - b[1])]
     result["spend"] = client.spend.summary()
@@ -202,3 +247,4 @@ async def fixture_save(file: UploadFile = File(...), clicks: str = Form(...), na
     out.write_text(json.dumps(payload, indent=1) + "\n")
     return {"path": str(out.relative_to(fixture.REPO_ROOT)), "n_cells": len(payload["cells"]),
             "screenshot": payload["screenshot"]}
+
