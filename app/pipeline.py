@@ -576,13 +576,16 @@ def _majority(values: list, same=lambda a, b: a == b):
 
 def vote(results: list[dict], rule: dict | None = None) -> dict:
     """Majority material and majority shape over independent runs of the same box; final block = their compose().
-    Agreement = how many runs gave exactly that final block. Material top 3 = mean confidence over the runs (a run
-    that did not list a material counts 0), the voted material first."""
+    Agreement = how many runs gave both the voted material and the voted shape (block_agreement: how many gave
+    exactly the final block ID). Material top 3 = mean confidence over the runs (a run that did not list a material
+    counts 0), the voted material first. rule {"kind": "agreement"} (the user's rule for the PR #5 default): unsure
+    exactly when not every run agrees on both material and shape."""
     n = len(results)
     mat = _majority([r["material"] for r in results])
     shape = _majority([r["shape"] for r in results])
     comp = shapes.compose(mat, shape)
-    agree = sum(r["block_id"] == comp["block_id"] for r in results)
+    agree = sum(r["material"] == mat and r["shape"] == shape for r in results)
+    block_agree = sum(r["block_id"] == comp["block_id"] for r in results)
     conf: dict[str, float] = {}
     for r in results:
         for m in r["materials_top3"]:
@@ -591,9 +594,13 @@ def vote(results: list[dict], rule: dict | None = None) -> dict:
     sc = [r["shape_confidence"] for r in results if r["shape"] == shape]
     out = {**results[0], "block_id": comp["block_id"], "exact": comp["exact"], "material": mat, "shape": shape,
            "materials_top3": [{"material": m, "confidence": round(conf[m], 4), "distance": None} for m in top],
-           "shape_confidence": sum(sc) / len(sc), "votes": n, "agreement": agree,
+           "shape_confidence": sum(sc) / len(sc), "votes": n, "agreement": agree, "block_agreement": block_agree,
            "runs": [{"block_id": r["block_id"], "material": r["material"], "shape": r["shape"]} for r in results]}
-    if rule and rule.get("kind") == "real":
+    if rule and rule.get("kind") == "agreement":
+        reasons = [] if agree == n else [
+            f"only {agree} of {n} runs agree on material and shape" if agree > 1
+            else f"the {n} runs disagree on material or shape"]
+    elif rule and rule.get("kind") == "real":
         reasons = unsure_reasons_real(rule, out["materials_top3"][0]["confidence"], out["shape_confidence"],
                                       material_gap(out["materials_top3"]), results[0].get("in_palette"), agree, n,
                                       comp["reason"])

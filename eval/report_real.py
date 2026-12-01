@@ -27,6 +27,7 @@ MODELS3 = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2")
 GAIN_MIN = 2
 VOTES = 3
 COST_MAX = 0.25
+AGREEMENT_RULE = {"kind": "agreement"}   # the user's flag for the voted default: not all runs agree on material + shape
 
 
 def load() -> dict:
@@ -72,13 +73,36 @@ def voted_store(payload: dict, k0: str, ts: list[dict], n: int = VOTES) -> tuple
         recs = [{"material": r["material"], "shape": r["shape"], "block_id": r["block_id"],
                  "materials_top3": [{"material": m[0], "confidence": m[1]} for m in r["materials_top3"]],
                  "shape_confidence": r["shape_confidence"], "unsure_reasons": []} for r in runs]
-        v = vote(recs)
+        v = vote(recs, AGREEMENT_RULE)
         out[key(t)] = {"block_id": v["block_id"], "material": v["material"], "shape": v["shape"],
                        "materials_top3": [[m["material"], m["confidence"], None] for m in v["materials_top3"]],
-                       "shape_confidence": v["shape_confidence"], "agreement": v["agreement"], "votes": len(runs),
+                       "shape_confidence": v["shape_confidence"], "agreement": v["agreement"],
+                       "block_agreement": v["block_agreement"], "votes": len(runs),
                        "run_blocks": [r["block_id"] for r in runs], "unsure": v["unsure"],
                        "material_call": True, "cost_at_call": sum(r.get("cost_at_call", 0.0) for r in runs)}
     return out, palette_cost(payload, k0, ts)
+
+
+def agreement_counts(ts: list[dict], vs: dict, field: str = "agreement") -> dict:
+    out = {}
+    for a, lbl in ((3, "3 of 3"), (2, "2 of 3"), (1, "all different")):
+        sel = [t for t in ts if vs[key(t)].get(field) == a]
+        out[lbl] = {"boxes": len(sel), "right": sum(right(t, vs[key(t)]) for t in sel)}
+    return out
+
+
+def agreement_text(ts: list[dict], vs: dict, field: str, what: str) -> str:
+    c = agreement_counts(ts, vs, field)
+    return f"Agreement on {what}: " + ", ".join(
+        f"{lbl} {v['boxes']} boxes ({v['right']} right, {v['boxes'] - v['right']} wrong)" for lbl, v in c.items()) + "."
+
+
+def flag_text(ts: list[dict], vs: dict) -> str:
+    wrong = [t for t in ts if not right(t, vs[key(t)])]
+    flagged = [t for t in ts if vs[key(t)].get("unsure") or "error" in vs[key(t)]]
+    caught = [t for t in wrong if t in flagged]
+    return (f"Agreement flag (flagged when the 3 runs do not all agree on material and shape): {len(flagged)} of "
+            f"{len(ts)} boxes flagged, {len(caught)} of {len(wrong)} wrong answers caught.")
 
 
 def best_of(payload: dict, keys: list[str], ts: list[dict]) -> str | None:
@@ -209,13 +233,13 @@ def write() -> dict:
                 c = parse_key(best)
                 ki = cond_key(c["method"], c["model"], c["light"], **{**{x: c[x] for x in DEFAULTS}, "s": i})
                 L.append(row(f"single run (run {i + 1})", sc(payload, ki, ts)))
-            agree = [vs[key(t)].get("agreement", 0) for t in ts]
-            cnt = {3: agree.count(3), 2: agree.count(2), 1: agree.count(1)}
-            ok_by = {a: sum(right(t, vs[key(t)]) for t in ts if vs[key(t)].get("agreement") == a) for a in (3, 2, 1)}
-            res["vote"]["agreement"] = {"3 of 3": cnt[3], "2 of 3": cnt[2], "all different": cnt[1]}
-            L += ["", "Agreement on the final block: " + ", ".join(
-                f"{lbl} {cnt[a]} boxes ({ok_by[a]} right)" for a, lbl in ((3, "3 of 3"), (2, "2 of 3"), (1, "all different")))
-                + ".", "", "| Box | True block | Run 1 | Run 2 | Run 3 | Vote | Agreement |", "|---|---|---|---|---|---|---|"]
+            res["vote"]["agreement"] = agreement_counts(ts, vs)
+            L += ["", agreement_text(ts, vs, "block_agreement", "the final block ID (as first reported in item 4)"),
+                  "", agreement_text(ts, vs, "agreement", "both material and shape (the user's flag for the voted "
+                                     "default, decided after item 6 and before the held-out test)"), "",
+                  flag_text(ts, vs), "",
+                  "| Box | True block | Run 1 | Run 2 | Run 3 | Vote | Agreement (material and shape) |",
+                  "|---|---|---|---|---|---|---|"]
             for t in ts:
                 r = vs[key(t)]
                 if "error" in r:

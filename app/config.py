@@ -74,10 +74,11 @@ class Settings:
     def load(cls) -> "Settings":
         _load_dotenv(REPO_ROOT / ".env")
         env = os.environ.get
-        # Default (PR #5, item 6): F with Claude Fable, effort medium, one run, no palette hint, no whole-screenshot
-        # context, 13 options, no shape filter. The user's rule: best exact block on the 27 real-build development
-        # boxes among configurations under $0.25 per box; within 1 box, the cheaper (eval/REAL_DEV.md): F + Fable 19
-        # of 27 at $0.038 per box; the vote of 3 got 18 at $0.110; Opus 12, Sonnet 11 (the PR #4 default).
+        # Default (PR #5): F with Claude Fable, effort medium, 3 votes (majority material and majority shape), no
+        # palette hint, no whole-screenshot context, 13 options, no shape filter. Item 6's rule (best exact on the 27
+        # development boxes under $0.25 per box, within 1 box the cheaper) picked one run (19 of 27, $0.038 per box;
+        # the vote got 18 at $0.110); the user then chose 3 votes, before the held-out test, for the agreement flag
+        # (unsure when the 3 runs do not all agree on material and shape; eval/REAL_DEV.md).
         # APP_MODEL replaces the method's own model (app/pipeline.py MODELS) for whatever APP_METHOD is set; an
         # empty APP_MODEL means the method's own model (Claude Haiku for F, H, H2, H3).
         method = env("APP_METHOD", "F").upper()
@@ -113,8 +114,10 @@ class Settings:
                        # flagging 7 voted: under the 75% target, see eval/UNSURE_REAL.md).
                        "F@claude-fable-5-2": {"kind": "real", "t_material": 0.0, "t_shape": 0.55, "t_gap": 0.15,
                                               "palette": False, "agree": 0},
-                       "F@claude-fable-5-2@votes": {"kind": "real", "t_material": 0.0, "t_shape": 0.55, "t_gap": 0.05,
-                                                    "palette": False, "agree": 0}},
+                       # F with Fable, votes: the user's decision before the held-out test: unsure exactly when the
+                       # runs do not all agree on both material and shape (no confidence signals). On the 27
+                       # development boxes 3-of-3 agreement was right on 16 of 19 boxes, 2-of-3 on 2 of 8.
+                       "F@claude-fable-5-2@votes": {"kind": "agreement"}},
             h2_close=float(env("H2_CLOSE", "0.0297")),   # tuned on fixture 01 by eval/h2_tune.py (eval/H2.md)
             click_crop_px=int(env("CLICK_CROP_PX", "64")),
             max_concurrency=int(env("MAX_CONCURRENCY", "6")),
@@ -136,7 +139,7 @@ class Settings:
             app_context=env("APP_CONTEXT", "0") == "1",
             app_options=int(env("APP_OPTIONS", "13")),
             app_shape_filter=env("APP_SHAPE_FILTER", "0") == "1",
-            app_votes=int(env("APP_VOTES", "1")),
+            app_votes=int(env("APP_VOTES", "3")),
             cache_dir=Path(env("CACHE_DIR", str(REPO_ROOT / "cache"))),
         )
 

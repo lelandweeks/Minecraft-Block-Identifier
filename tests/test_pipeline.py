@@ -167,3 +167,15 @@ def test_top3_blocks_compose_each_material_with_the_shape():
     out = top3_blocks(r)
     assert [x["block_id"] for x in out] == ["tuff_brick_stairs", "stone_brick_stairs", "stone_stairs"]
     assert out[0]["confidence"] == 0.4
+
+
+def test_agreement_rule_flags_unless_all_runs_agree_on_material_and_shape():
+    def r(mat, shape):
+        return {"material": mat, "shape": shape, "block_id": pipeline.shapes.compose(mat, shape)["block_id"],
+                "materials_top3": [{"material": mat, "confidence": 0.9}], "shape_confidence": 0.9,
+                "unsure_reasons": ["low shape confidence (0.10 < 0.55)"]}
+    rule = {"kind": "agreement"}
+    v = pipeline.vote([r("stone", "cube")] * 3, rule)
+    assert v["agreement"] == 3 and not v["unsure"] and v["unsure_reasons"] == []      # confidences are ignored
+    v = pipeline.vote([r("oak_log", "cube"), r("oak_log", "pillar"), r("oak_log", "cube")], rule)
+    assert v["agreement"] == 2 and v["block_agreement"] == 3 and v["unsure"]           # same block, shapes differ

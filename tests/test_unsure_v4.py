@@ -22,8 +22,8 @@ def test_h3_reasons_depend_on_who_decided():
 def test_real_rules_match_eval_unsure_real():
     tuned = json.loads((REPO_ROOT / "eval" / "unsure_real.json").read_text())
     assert settings.unsure_fg["F@claude-fable-5-2"] == tuned["single run"]["rule_all"]
-    assert settings.unsure_fg["F@claude-fable-5-2@votes"] == tuned["vote of 3"]["rule_all"]
-    assert unsure_rule("F", "claude-fable-5-2", votes=3) == tuned["vote of 3"]["rule_all"]
+    # Voted: the user's agreement rule replaced the tuned one (kept in eval/unsure_real.json as measured).
+    assert unsure_rule("F", "claude-fable-5-2", votes=3) == {"kind": "agreement"}
 
 
 def test_real_reasons_fire_on_enabled_signals_only():
@@ -40,7 +40,8 @@ def test_default_is_the_item_6_winner():
     from eval.real_sets import dev_boxes
     rule = default_rule(candidates(load(), dev_boxes()))
     assert rule["winner"] == "F|claude-fable-5-2|light=auto"
+    # The user then chose 3 votes with the agreement flag (before the held-out test).
     assert (settings.app_method, settings.app_model, settings.app_effort, settings.app_votes) == \
-        ("F", "claude-fable-5-2", "medium", 1)
+        ("F", "claude-fable-5-2", "medium", 3)
     assert not settings.app_palette_hint and not settings.app_context and settings.app_options == 13
     assert not settings.app_shape_filter

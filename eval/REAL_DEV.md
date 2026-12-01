@@ -74,9 +74,13 @@ F Fable, asked 3 times per box (the same requests, independent answers; the pale
 | single run (run 2) | 70.4% | 85.2% | 92.6% | **66.7%** (18) | 0 | $0.0351 |
 | single run (run 3) | 66.7% | 85.2% | 81.5% | **63.0%** (17) | 0 | $0.0363 |
 
-Agreement on the final block: 3 of 3 19 boxes (16 right), 2 of 3 8 boxes (2 right), all different 0 boxes (0 right).
+Agreement on the final block ID (as first reported in item 4): 3 of 3 19 boxes (16 right, 3 wrong), 2 of 3 8 boxes (2 right, 6 wrong), all different 0 boxes (0 right, 0 wrong).
 
-| Box | True block | Run 1 | Run 2 | Run 3 | Vote | Agreement |
+Agreement on both material and shape (the user's flag for the voted default, decided after item 6 and before the held-out test): 3 of 3 19 boxes (16 right, 3 wrong), 2 of 3 8 boxes (2 right, 6 wrong), all different 0 boxes (0 right, 0 wrong).
+
+Agreement flag (flagged when the 3 runs do not all agree on material and shape): 8 of 27 boxes flagged, 6 of 9 wrong answers caught.
+
+| Box | True block | Run 1 | Run 2 | Run 3 | Vote | Agreement (material and shape) |
 |---|---|---|---|---|---|---|
 | S1 #1 | polished_tuff_stairs | ✗ clay | ✗ polished_andesite_stairs | ✗ clay | ✗ clay | 2 of 3 |
 | S1 #2 | andesite | ✓ | ✓ | ✓ | ✓ | 3 of 3 |
