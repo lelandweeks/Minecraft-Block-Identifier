@@ -3,23 +3,26 @@ import math
 
 from app.config import REPO_ROOT, settings
 from app.pipeline import unsure_reasons
-from eval.unsure_fg import FIX1, FIX2, flag, rows
+from eval.unsure_fg import FIX1, FIX2, SETS, flag, flag_h, rows
 
 
 def test_config_matches_tuned_rule():
     tuned = json.loads((REPO_ROOT / "eval" / "unsure_fg.json").read_text())
     for c, u in tuned.items():
-        assert settings.unsure_fg[c] == {**u["chosen"], "t_dist": u["chosen"]["t_dist"]}, c
+        assert settings.unsure_fg[c] == u["chosen"], c
 
 
 def test_app_rule_flags_the_same_tiles_as_the_tuning_script():
     store = json.loads((REPO_ROOT / "eval" / "results_fg.json").read_text())["by_condition"]
-    for c, st in store.items():
-        r = settings.unsure_fg[c]
-        p = (r["t_material"], r["t_shape"], r["disagree"], math.inf if r["t_dist"] is None else r["t_dist"])
-        for fx in (FIX1, FIX2):
-            want = [flag(x, *p) for x in rows(c, st, fx)]
-            got = [st[k]["unsure"] for k in st if k.startswith(fx + "|")]
+    for c in ("F", "G", "H", "H2"):
+        st, r = store[c], settings.unsure_fg[c]
+        if c in ("F", "G"):
+            p, fn = (r["t_material"], r["t_shape"], r["disagree"], math.inf if r["t_dist"] is None else r["t_dist"]), flag
+        else:
+            p, fn = (r["t_shape"], r["t_gap"]), flag_h
+        for fx in SETS:
+            want = [fn(x, *p) for x in rows(c, st, fx)]
+            got = [st[k]["unsure"] for k in st if k.startswith(fx + "|") and "error" not in st[k]]
             assert sorted(want) == sorted(got), (c, fx)
 
 

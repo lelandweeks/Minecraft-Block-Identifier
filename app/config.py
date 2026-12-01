@@ -63,8 +63,9 @@ class Settings:
     def load(cls) -> "Settings":
         _load_dotenv(REPO_ROOT / ".env")
         env = os.environ.get
-        # Default F (material + shape, Haiku): exact block 62.0% vs E 49.0% on 192 tiles, ~$0.001 per box.
-        # G (Sonnet) scores 78.1% at ~$0.01 per box (eval/RESULTS_FG.md).
+        # Default F, by the rule "best exact block averaged over the plain and night shape walls; within 2 cells,
+        # the cheaper wins": G 10.5 cells, F 10.0, H2 5.0, H 4.5 (of 36); F is within 2 of G and ~18x cheaper
+        # per box ($0.00055 vs $0.0100). eval/RESULTS_FG.md.
         method = env("APP_METHOD", "F").upper()
         if method not in ("D", "E", "F", "G", "H", "H2"):
             raise ConfigError(f"APP_METHOD must be D, E, F, G, H or H2 (got {method!r})")
@@ -83,8 +84,8 @@ class Settings:
             # Tuned on fixture 01 only by eval/unsure_fg.py (eval/UNSURE.md). A threshold of 0 = signal off.
             unsure_fg={"F": {"t_material": 0.0, "t_shape": 0.0, "disagree": True, "t_dist": 0.2567},
                        "G": {"t_material": 0.55, "t_shape": 0.55, "disagree": True, "t_dist": 0.35015},
-                       # H/H2: off until eval/unsure_fg.py tunes them.
-                       "H": {"t_shape": 0.0, "t_gap": 0.0}, "H2": {"t_shape": 0.0, "t_gap": 0.0}},
+                       "H": {"t_shape": 0.4, "t_gap": 0.1248},
+                       "H2": {"t_shape": 0.4, "t_gap": 0.12935}},
             h2_close=float(env("H2_CLOSE", "0.0297")),   # tuned on fixture 01 by eval/h2_tune.py (eval/H2.md)
             click_crop_px=int(env("CLICK_CROP_PX", "64")),
             max_concurrency=int(env("MAX_CONCURRENCY", "6")),
