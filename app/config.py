@@ -62,7 +62,8 @@ class Settings:
     app_ledger: Path      # the web app's own ledger
     app_ceiling_usd: float
     app_effort: str       # effort for every call of the app's method
-    app_palette: bool     # palette pass: one call per screenshot, its block list is a hint to every box
+    app_palette: bool     # palette pass: one call per screenshot when it is uploaded, shown in a panel
+    app_palette_hint: bool  # also give the palette to every box's calls as a hint (item 2b of PR #5)
     app_context: bool     # whole screenshot (downscaled, box outlined) in the shape call
     app_options: int      # material options shown to call 2 (lookup top n-3 + the model's 3 guesses)
     app_shape_filter: bool  # drop lookup candidates whose shape is "other" when the box's shape is a building shape
@@ -73,10 +74,10 @@ class Settings:
     def load(cls) -> "Settings":
         _load_dotenv(REPO_ROOT / ".env")
         env = os.environ.get
-        # Default F with Claude Sonnet, by the user's rule for the real-build test (eval/REAL.md): best exact block on
-        # the 27 hand-labelled Crimson Hearth boxes; within 1 box, the cheaper wins. F with Opus 12 of 27, F with
-        # Sonnet 11 (within 1 box, about 1/3 of Opus's cost per box), F with Haiku 5, H3 3, H 0.
-        # (Before that test, the fixture-02 + plain-wall rule had picked H: eval/RESULTS_V4.md.)
+        # Default (PR #5, item 6): F with Claude Fable, effort medium, one run, no palette hint, no whole-screenshot
+        # context, 13 options, no shape filter. The user's rule: best exact block on the 27 real-build development
+        # boxes among configurations under $0.25 per box; within 1 box, the cheaper (eval/REAL_DEV.md): F + Fable 19
+        # of 27 at $0.038 per box; the vote of 3 got 18 at $0.110; Opus 12, Sonnet 11 (the PR #4 default).
         # APP_MODEL replaces the method's own model (app/pipeline.py MODELS) for whatever APP_METHOD is set; an
         # empty APP_MODEL means the method's own model (Claude Haiku for F, H, H2, H3).
         method = env("APP_METHOD", "F").upper()
@@ -94,7 +95,7 @@ class Settings:
             lookup_distance_threshold=float(env("LOOKUP_DISTANCE_THRESHOLD", "267.35")),
             lookup_distance_threshold_d=float(env("LOOKUP_DISTANCE_THRESHOLD_D", "104.06")),
             app_method=method,
-            app_model=env("APP_MODEL", "claude-sonnet-5-5").strip(),
+            app_model=env("APP_MODEL", "claude-fable-5-2").strip(),
             # Tuned on fixture 01 only by eval/unsure_fg.py (eval/UNSURE.md). A threshold of 0 = signal off.
             unsure_fg={"F": {"t_material": 0.0, "t_shape": 0.0, "disagree": True, "t_dist": 0.2567},
                        "G": {"t_material": 0.55, "t_shape": 0.55, "disagree": True, "t_dist": 0.35015},
@@ -128,7 +129,10 @@ class Settings:
             app_ledger=Path(env("APP_LEDGER", str(REPO_ROOT / "cache" / "app_spend.json"))),
             app_ceiling_usd=float(env("APP_CEILING_USD", "15")),
             app_effort=env("APP_EFFORT", "medium"),
-            app_palette=env("APP_PALETTE", "0") == "1",
+            # The palette pass runs on upload and is shown (about $0.04 per screenshot with Fable); giving it to the
+            # box calls as a hint cost Sonnet 4 of 27 boxes (eval/REAL_DEV.md), so the hint is off.
+            app_palette=env("APP_PALETTE", "1") == "1",
+            app_palette_hint=env("APP_PALETTE_HINT", "0") == "1",
             app_context=env("APP_CONTEXT", "0") == "1",
             app_options=int(env("APP_OPTIONS", "13")),
             app_shape_filter=env("APP_SHAPE_FILTER", "0") == "1",

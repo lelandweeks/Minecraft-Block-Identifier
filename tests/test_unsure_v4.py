@@ -33,3 +33,14 @@ def test_real_reasons_fire_on_enabled_signals_only():
     assert unsure_reasons_real(rule, 0.9, 0.5, 0.5)[0].startswith("low shape confidence")
     assert unsure_reasons_real(rule, 0.9, 0.9, 0.1)[0].startswith("the top two materials are close")
     assert unsure_reasons_real({**rule, "agree": 3}, 0.9, 0.9, 0.5, agreement=2, votes=3) == ["only 2 of 3 runs agree"]
+
+
+def test_default_is_the_item_6_winner():
+    from eval.report_real import default_rule, load, candidates
+    from eval.real_sets import dev_boxes
+    rule = default_rule(candidates(load(), dev_boxes()))
+    assert rule["winner"] == "F|claude-fable-5-2|light=auto"
+    assert (settings.app_method, settings.app_model, settings.app_effort, settings.app_votes) == \
+        ("F", "claude-fable-5-2", "medium", 1)
+    assert not settings.app_palette_hint and not settings.app_context and settings.app_options == 13
+    assert not settings.app_shape_filter
