@@ -50,9 +50,7 @@ class Settings:
     lookup_distance_threshold: float  # E: flag when the best texture-lookup distance is above this
     lookup_distance_threshold_d: float  # D (lookup only): same, for the lookup-only method
     app_method: str  # "F" (material + shape, Haiku) | "G" (same, Sonnet) | "E" (old: lookup + Haiku) | "D" (lookup only)
-    unsure_material_conf: float  # F/G: flag when the material confidence is below this
-    unsure_shape_conf: float     # F/G: flag when the shape confidence is below this
-    unsure_disagree: bool        # F/G: flag when the lookup's top material differs from the model's
+    unsure_fg: dict  # F/G unsure rule per method: t_material, t_shape, disagree, t_dist (see eval/UNSURE.md)
     click_crop_px: int  # default square crop side for a single click, in screenshot pixels
     max_concurrency: int
     max_references: int
@@ -79,10 +77,9 @@ class Settings:
             lookup_distance_threshold=float(env("LOOKUP_DISTANCE_THRESHOLD", "267.35")),
             lookup_distance_threshold_d=float(env("LOOKUP_DISTANCE_THRESHOLD_D", "104.06")),
             app_method=method,
-            # Placeholders until eval/unsure_fg.py tunes them on fixture 01 (eval/UNSURE.md).
-            unsure_material_conf=float(env("UNSURE_MATERIAL_CONF", "0.5")),
-            unsure_shape_conf=float(env("UNSURE_SHAPE_CONF", "0.5")),
-            unsure_disagree=env("UNSURE_DISAGREE", "1") not in ("0", "false", "False"),
+            # Tuned on fixture 01 only by eval/unsure_fg.py (eval/UNSURE.md). A threshold of 0 = signal off.
+            unsure_fg={"F": {"t_material": 0.0, "t_shape": 0.0, "disagree": True, "t_dist": 0.2567},
+                       "G": {"t_material": 0.55, "t_shape": 0.55, "disagree": True, "t_dist": 0.35015}},
             click_crop_px=int(env("CLICK_CROP_PX", "64")),
             max_concurrency=int(env("MAX_CONCURRENCY", "6")),
             max_references=int(env("MAX_REFERENCES", "12")),

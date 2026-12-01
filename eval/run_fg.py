@@ -174,7 +174,22 @@ def save_store(store: dict, extra: dict | None = None) -> None:
 
 # ---------- report ----------
 
+def refresh_unsure(store_all: dict) -> None:
+    """Recompute each stored tile's unsure flag with the app's current (tuned) rule."""
+    from app.pipeline import unsure_reasons
+    for c, st in store_all.items():
+        for r in st.values():
+            if "error" in r:
+                continue
+            lk = r["lookup_top10"][0] if r["lookup_top10"] else [None, None]
+            comp = shapes.compose(r["material"], r["shape"])
+            r["unsure_reasons"] = unsure_reasons(c, r["materials_top3"][0]["confidence"] if r["materials_top3"] else None,
+                                                 r["shape_confidence"], lk[0], lk[1], r["material"], comp["reason"])
+            r["unsure"] = bool(r["unsure_reasons"])
+
+
 def report(store_all: dict) -> dict:
+    refresh_unsure(store_all)
     de = json.loads((REPO_ROOT / "eval" / "results_de.json").read_text())
     gt = gt_tiles()
     walls = wall_tiles()

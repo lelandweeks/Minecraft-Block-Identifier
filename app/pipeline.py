@@ -246,22 +246,22 @@ async def call2(client: ModelClient, crop: Image.Image, options: list[str], face
 
 # ---------- unsure ----------
 
-def unsure_reasons(material_conf: float | None, shape_conf: float | None, lookup_top: str | None,
-                   model_top: str | None, compose_reason: str = "", t_material: float | None = None,
-                   t_shape: float | None = None, use_disagree: bool | None = None) -> list[str]:
-    """Why this answer is unsure (empty = sure). Thresholds tuned on fixture 01 (eval/UNSURE.md)."""
-    tm = settings.unsure_material_conf if t_material is None else t_material
-    ts = settings.unsure_shape_conf if t_shape is None else t_shape
-    ud = settings.unsure_disagree if use_disagree is None else use_disagree
+def unsure_reasons(method: str, material_conf: float | None, shape_conf: float | None, lookup_top: str | None,
+                   lookup_dist: float | None, model_top: str | None, compose_reason: str = "",
+                   rule: dict | None = None) -> list[str]:
+    """Why this answer is unsure (empty = sure). Per-method rule tuned on fixture 01 (eval/UNSURE.md)."""
+    r = rule or settings.unsure_fg[method]
     out = []
     if compose_reason:
         out.append(compose_reason)
-    if material_conf is None or material_conf < tm:
-        out.append(f"low material confidence ({0 if material_conf is None else material_conf:.2f} < {tm})")
-    if shape_conf is None or shape_conf < ts:
-        out.append(f"low shape confidence ({0 if shape_conf is None else shape_conf:.2f} < {ts})")
-    if ud and lookup_top and model_top and lookup_top != model_top:
-        out.append(f"texture lookup prefers {lookup_top}")
+    if material_conf is None or material_conf < r["t_material"]:
+        out.append(f"low material confidence ({material_conf or 0:.2f} < {r['t_material']})")
+    if shape_conf is None or shape_conf < r["t_shape"]:
+        out.append(f"low shape confidence ({shape_conf or 0:.2f} < {r['t_shape']})")
+    if r["disagree"] and lookup_top and model_top and lookup_top != model_top:
+        out.append(f"the texture lookup prefers {lookup_top}")
+    if r.get("t_dist") is not None and lookup_dist is not None and lookup_dist > r["t_dist"]:
+        out.append(f"no close texture match (lookup distance {lookup_dist:.3f} > {r['t_dist']})")
     return out
 
 
@@ -287,10 +287,12 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], mo
     mat = c2["top3"][0]["material"]
     comp = shapes.compose(mat, c1["shape"])
     lk_entry = next((x for x in lk["top"] if x["material"] == mat), None)
-    reasons = unsure_reasons(c2["top3"][0]["confidence"], c1["shape_confidence"], lk_mats[0] if lk_mats else None,
+    method = next((k for k, v in MODELS.items() if v == model), "F")
+    reasons = unsure_reasons(method, c2["top3"][0]["confidence"], c1["shape_confidence"],
+                             lk_mats[0] if lk_mats else None, lk["top"][0]["distance"] if lk["top"] else None,
                              mat, comp["reason"])
     result = {
-        "method": next((k for k, v in MODELS.items() if v == model), model), "model": model,
+        "method": method, "model": model,
         "block_id": comp["block_id"], "exact": comp["exact"],
         "material": mat, "materials_top3": c2["top3"],
         "shape": c1["shape"], "shape_confidence": c1["shape_confidence"],
