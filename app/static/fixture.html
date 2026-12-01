@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shape wall fixture</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg:#f6f6f4; --panel:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#dcdcd6; --box:#2f6fdf; --mark:#e0198f; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:12px 20px; border-bottom:1px solid var(--line); background:var(--panel); display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; }
+  h1 { font-size:18px; margin:0 8px 0 0; }
+  a { color:var(--box); }
+  button { font:inherit; padding:5px 12px; border-radius:6px; border:1px solid var(--box); background:var(--box); color:#fff; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--box); }
+  button:disabled { opacity:.5; cursor:default; }
+  input[type=text] { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:6px; width:200px; }
+  main { padding:16px 20px; display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:16px; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; }
+  #stage { position:relative; display:inline-block; max-width:100%; user-select:none; touch-action:none; }
+  #shot { display:block; max-width:100%; height:auto; pointer-events:none; }
+  svg { position:absolute; inset:0; width:100%; height:100%; cursor:crosshair; }
+  .quad { fill:rgba(47,111,223,.12); stroke:#2f6fdf; vector-effect:non-scaling-stroke; stroke-width:1.5; }
+  .bbox { fill:none; stroke:#ffd400; stroke-dasharray:4 3; vector-effect:non-scaling-stroke; stroke-width:1; }
+  .lbl { font:600 11px system-ui; fill:#fff; paint-order:stroke; stroke:#000; stroke-width:3px; pointer-events:none; }
+  .pt { fill:var(--mark); stroke:#fff; vector-effect:non-scaling-stroke; stroke-width:2; cursor:move; }
+  .muted { color:var(--muted); font-size:13px; }
+  ol { margin:6px 0 0; padding-left:20px; }
+  ol li.done { color:var(--muted); text-decoration:line-through; }
+  ol li.next { font-weight:600; color:var(--mark); }
+  #msg { margin-top:10px; }
+  .err { color:#8a1c1c; }
+  .ok { color:#17653a; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Shape wall fixture</h1>
+  <input type="file" id="file" accept="image/png,image/jpeg">
+  <button id="undo" class="secondary" disabled>Undo last marker</button>
+  <button id="reset" class="secondary" disabled>Reset</button>
+  <label class="muted"><input type="checkbox" id="showBbox" checked> show saved boxes</label>
+  <a href="/">← identifier</a>
+</header>
+<main>
+  <section class="panel">
+    <div id="placeholder" class="muted">Upload a screenshot of the shape test wall (eval/shape_wall.py).</div>
+    <div id="stage" hidden><img id="shot" alt="Shape wall screenshot"><svg id="svg"></svg></div>
+  </section>
+  <aside class="panel">
+    <strong>Click the centre of each magenta marker, in this order:</strong>
+    <ol id="order"></ol>
+    <p class="muted">Drag a placed point to adjust it. Blue = each cell's front face mapped by the perspective
+      transform; yellow dashes = the box that will be saved (bounding box of the face). Check that each label
+      sits on its block before saving.</p>
+    <p><label>Fixture name<br><input type="text" id="name" placeholder="shape_wall_plain"></label></p>
+    <button id="save" disabled>Save fixture to samples/</button>
+    <div id="msg"></div>
+  </aside>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+let order = ["top-left", "top-right", "bottom-right", "bottom-left"];
+let pts = [], cells = [], drag = -1;
+const img = $("shot"), svg = $("svg");
+
+fetch("/api/fixture/layout").then((r) => r.json()).then((l) => { order = l.marker_click_order; renderOrder(); });
+
+$("file").addEventListener("change", () => {
+  const f = $("file").files[0]; if (!f) return;
+  pts = []; cells = []; msg("");
+  $("name").value = f.name.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_\-]/g, "_");
+  img.onload = () => { $("stage").hidden = false; $("placeholder").hidden = true;
+    svg.setAttribute("viewBox", `0 0 ${img.naturalWidth} ${img.naturalHeight}`); render(); };
+  img.src = URL.createObjectURL(f);
+});
+$("undo").addEventListener("click", () => { pts.pop(); cells = []; render(); });
+$("reset").addEventListener("click", () => { pts = []; cells = []; render(); });
+$("showBbox").addEventListener("change", render);
+$("save").addEventListener("click", save);
+
+function toImg(ev) {
+  const r = svg.getBoundingClientRect();
+  return [(ev.clientX - r.left) * img.naturalWidth / r.width, (ev.clientY - r.top) * img.naturalHeight / r.height];
+}
+svg.addEventListener("pointerdown", (ev) => {
+  const p = toImg(ev);
+  const r = svg.getBoundingClientRect(), tol = 12 * img.naturalWidth / r.width;
+  const hit = pts.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < tol);
+  if (hit >= 0) { drag = hit; svg.setPointerCapture(ev.pointerId); return; }
+  if (pts.length < 4) { pts.push(p); afterChange(); }
+});
+svg.addEventListener("pointermove", (ev) => { if (drag >= 0) { pts[drag] = toImg(ev); render(); } });
+svg.addEventListener("pointerup", () => { if (drag >= 0) { drag = -1; afterChange(); } });
+
+async function afterChange() {
+  cells = [];
+  if (pts.length === 4) {
+    const resp = await fetch("/api/fixture/preview", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ clicks: clicks(), width: img.naturalWidth, height: img.naturalHeight }) });
+    const data = await resp.json();
+    if (!resp.ok) { msg(data.detail || "Preview failed", "err"); } else cells = data.cells;
+  }
+  render();
+}
+const clicks = () => Object.fromEntries(order.map((n, i) => [n, pts[i]]));
+
+function el(tag, attrs, text) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text) e.textContent = text; return e; }
+function render() {
+  svg.innerHTML = "";
+  const r = svg.getBoundingClientRect(), k = r.width ? img.naturalWidth / r.width : 1;
+  for (const c of cells) {
+    svg.appendChild(el("polygon", { class: "quad", points: c.quad.map((p) => p.join(",")).join(" ") }));
+    if ($("showBbox").checked) { const [x0, y0, x1, y1] = c.box;
+      svg.appendChild(el("rect", { class: "bbox", x: x0, y: y0, width: x1 - x0, height: y1 - y0 })); }
+    const cx = c.quad.reduce((s, p) => s + p[0], 0) / 4, cy = c.quad[0][1];
+    const t = el("text", { class: "lbl", x: cx, y: cy - 3 * k, "text-anchor": "middle", "font-size": 11 * k }, c.block_id);
+    t.style.fontSize = `${11 * k}px`; svg.appendChild(t);
+  }
+  pts.forEach((p, i) => {
+    svg.appendChild(el("circle", { class: "pt", cx: p[0], cy: p[1], r: 6 * k }));
+    const t = el("text", { class: "lbl", x: p[0] + 9 * k, y: p[1] - 9 * k }, order[i]); t.style.fontSize = `${12 * k}px`; svg.appendChild(t);
+  });
+  $("undo").disabled = !pts.length; $("reset").disabled = !pts.length;
+  $("save").disabled = cells.length === 0;
+  renderOrder();
+}
+function renderOrder() {
+  $("order").innerHTML = order.map((n, i) => `<li class="${i < pts.length ? "done" : i === pts.length ? "next" : ""}">${n}</li>`).join("");
+}
+async function save() {
+  const body = new FormData();
+  body.append("file", $("file").files[0]);
+  body.append("clicks", JSON.stringify(clicks()));
+  body.append("name", $("name").value || "shape_wall");
+  const resp = await fetch("/api/fixture/save", { method: "POST", body });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) msg(data.detail || `Save failed (${resp.status})`, "err");
+  else msg(`Saved ${data.path} (${data.n_cells} cells, screenshot ${data.screenshot}).`, "ok");
+}
+function msg(t, cls = "") { $("msg").className = cls; $("msg").textContent = t; }
+window.addEventListener("resize", render);
+</script>
+</body>
+</html>

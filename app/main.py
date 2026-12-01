@@ -2,14 +2,16 @@
 automatic region finder. Serves the static page."""
 from __future__ import annotations
 
+import hashlib
 import io
+import json
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, UnidentifiedImageError
 
-from app import assets, lookup
+from app import assets, fixture, lookup
 from app.client import BudgetExceeded, ModelClient, ModelError
 from app.config import ConfigError, settings
 from app.verify import analyze, identify_crop
@@ -59,9 +61,12 @@ def block_picture(block_id: str) -> FileResponse:
 
 
 async def _read_image(file: UploadFile) -> Image.Image:
-    if file.content_type not in ALLOWED_TYPES:
+    return await _read_image_bytes(await file.read(), file.content_type)
+
+
+async def _read_image_bytes(data: bytes, content_type: str | None) -> Image.Image:
+    if content_type not in ALLOWED_TYPES:
         raise HTTPException(400, "Please upload a PNG or JPG image.")
-    data = await file.read()
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(400, "File is larger than 20 MB.")
     try:
@@ -105,3 +110,54 @@ async def analyze_upload(file: UploadFile = File(...)) -> JSONResponse:
     result = await _run(analyze(get_client(), img))
     result["spend"] = get_client().spend.summary()
     return JSONResponse(result)
+
+
+# ---------- shape-wall fixture page ----------
+
+@app.get("/fixture")
+def fixture_page() -> FileResponse:
+    return FileResponse(STATIC / "fixture.html")
+
+
+@app.get("/api/fixture/layout")
+def fixture_layout() -> dict:
+    lay = fixture.layout()
+    return {"marker_click_order": lay["marker_click_order"], "n_cells": lay["n_cells"]}
+
+
+def _clicks(raw: dict) -> dict[str, list[float]]:
+    order = fixture.layout()["marker_click_order"]
+    try:
+        return {n: [float(raw[n][0]), float(raw[n][1])] for n in order}
+    except (KeyError, TypeError, ValueError, IndexError):
+        raise HTTPException(400, f"Need one [x, y] click for each marker: {', '.join(order)}.")
+
+
+@app.post("/api/fixture/preview")
+def fixture_preview(payload: dict = Body(...)) -> dict:
+    clicks = _clicks(payload.get("clicks") or {})
+    return {"cells": fixture.cell_boxes(clicks, int(payload["width"]), int(payload["height"]))}
+
+
+@app.post("/api/fixture/save")
+async def fixture_save(file: UploadFile = File(...), clicks: str = Form(...), name: str = Form(...)) -> dict:
+    """Write samples/fixture_<name>.json. The screenshot is referenced in samples/ (git-ignored): reused if
+    an identical file with the uploaded name is already there, otherwise written next to the fixture."""
+    data = await file.read()
+    img = await _read_image_bytes(data, file.content_type)
+    try:
+        out = fixture.fixture_path(name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    fixture.SAMPLES_DIR.mkdir(exist_ok=True)
+    fname = Path(file.filename or f"{name}.png").name
+    shot = fixture.SAMPLES_DIR / fname
+    if not (shot.is_file() and hashlib.sha256(shot.read_bytes()).digest() == hashlib.sha256(data).digest()):
+        if shot.is_file():
+            shot = fixture.SAMPLES_DIR / f"{name}_screenshot{Path(fname).suffix or '.png'}"
+        shot.write_bytes(data)
+    payload = fixture.fixture_payload(str(shot.relative_to(fixture.REPO_ROOT)), _clicks(json.loads(clicks)),
+                                      img.width, img.height)
+    out.write_text(json.dumps(payload, indent=1) + "\n")
+    return {"path": str(out.relative_to(fixture.REPO_ROOT)), "n_cells": len(payload["cells"]),
+            "screenshot": payload["screenshot"]}
