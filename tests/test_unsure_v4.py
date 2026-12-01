@@ -17,3 +17,19 @@ def test_h3_reasons_depend_on_who_decided():
     assert unsure_reasons_h3(0.9, 0.05, True, "stone", "stone", None, rule=rule)[0].startswith("the texture lookup's top two")
     assert unsure_reasons_h3(0.9, 0.05, False, "stone", "andesite", 0.9, rule=rule) == []
     assert unsure_reasons_h3(0.9, 0.5, False, "stone", "andesite", 0.5, rule=rule)[0].startswith("low material confidence")
+
+
+def test_real_rules_match_eval_unsure_real():
+    tuned = json.loads((REPO_ROOT / "eval" / "unsure_real.json").read_text())
+    assert settings.unsure_fg["F@claude-fable-5-2"] == tuned["single run"]["rule_all"]
+    assert settings.unsure_fg["F@claude-fable-5-2@votes"] == tuned["vote of 3"]["rule_all"]
+    assert unsure_rule("F", "claude-fable-5-2", votes=3) == tuned["vote of 3"]["rule_all"]
+
+
+def test_real_reasons_fire_on_enabled_signals_only():
+    from app.pipeline import unsure_reasons_real
+    rule = {"kind": "real", "t_material": 0.0, "t_shape": 0.55, "t_gap": 0.15, "palette": False, "agree": 0}
+    assert unsure_reasons_real(rule, 0.1, 0.9, 0.5) == []                       # material confidence is off
+    assert unsure_reasons_real(rule, 0.9, 0.5, 0.5)[0].startswith("low shape confidence")
+    assert unsure_reasons_real(rule, 0.9, 0.9, 0.1)[0].startswith("the top two materials are close")
+    assert unsure_reasons_real({**rule, "agree": 3}, 0.9, 0.9, 0.5, agreement=2, votes=3) == ["only 2 of 3 runs agree"]

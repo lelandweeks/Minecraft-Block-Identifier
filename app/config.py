@@ -106,7 +106,14 @@ class Settings:
                        "H3": {"t_shape": 0.0, "t_gap": 0.1116, "disagree": False, "t_material": 0.65},
                        # A rule for one method + model ("<method>@<model>") wins over the method's rule. F with Sonnet
                        # is PR #3's G (same calls), so it uses G's rule. F with Opus has no tuned rule: F's (Haiku).
-                       "F@claude-sonnet-5-5": {"t_material": 0.55, "t_shape": 0.55, "disagree": True, "t_dist": 0.35015}},
+                       "F@claude-sonnet-5-5": {"t_material": 0.55, "t_shape": 0.55, "disagree": True, "t_dist": 0.35015},
+                       # F with Fable: tuned on the 27 real-build development boxes by eval/unsure_real.py (all 27;
+                       # leave-one-screenshot-out caught 4 of 8 wrong answers flagging 6 boxes single, 6 of 9
+                       # flagging 7 voted: under the 75% target, see eval/UNSURE_REAL.md).
+                       "F@claude-fable-5-2": {"kind": "real", "t_material": 0.0, "t_shape": 0.55, "t_gap": 0.15,
+                                              "palette": False, "agree": 0},
+                       "F@claude-fable-5-2@votes": {"kind": "real", "t_material": 0.0, "t_shape": 0.55, "t_gap": 0.05,
+                                                    "palette": False, "agree": 0}},
             h2_close=float(env("H2_CLOSE", "0.0297")),   # tuned on fixture 01 by eval/h2_tune.py (eval/H2.md)
             click_crop_px=int(env("CLICK_CROP_PX", "64")),
             max_concurrency=int(env("MAX_CONCURRENCY", "6")),

@@ -366,9 +366,37 @@ async def call2(client: ModelClient, crop: Image.Image, options: list[str], face
 
 # ---------- unsure ----------
 
-def unsure_rule(method: str, model: str | None = None) -> dict:
-    """The unsure rule for a method run with a given model: "<method>@<model>" if configured, else the method's."""
+def unsure_rule(method: str, model: str | None = None, votes: int = 1) -> dict:
+    """The unsure rule for a method run with a given model: "<method>@<model>@votes" (votes > 1) or "<method>@<model>"
+    if configured, else the method's."""
+    if votes > 1 and f"{method}@{model}@votes" in settings.unsure_fg:
+        return settings.unsure_fg[f"{method}@{model}@votes"]
     return settings.unsure_fg.get(f"{method}@{model}") or settings.unsure_fg[method]
+
+
+def material_gap(top3: list[dict]) -> float:
+    """Top material's confidence minus the second's (0 when missing)."""
+    c = [(m.get("confidence") or 0.0) for m in top3[:2]]
+    return c[0] - (c[1] if len(c) > 1 else 0.0) if c else 0.0
+
+
+def unsure_reasons_real(rule: dict, material_conf: float | None, shape_conf: float | None, gap: float,
+                        in_palette: bool | None = None, agreement: int | None = None, votes: int = 1,
+                        compose_reason: str = "") -> list[str]:
+    """PR #5 rule, tuned with leave-one-screenshot-out on the 27 real-build development boxes (eval/UNSURE_REAL.md):
+    any enabled signal fires. A threshold of 0 / False = signal off."""
+    out = [compose_reason] if compose_reason else []
+    if rule["t_material"] and (material_conf or 0.0) < rule["t_material"]:
+        out.append(f"low material confidence ({material_conf or 0:.2f} < {rule['t_material']})")
+    if rule["t_shape"] and (shape_conf or 0.0) < rule["t_shape"]:
+        out.append(f"low shape confidence ({shape_conf or 0:.2f} < {rule['t_shape']})")
+    if rule["t_gap"] and gap < rule["t_gap"]:
+        out.append(f"the top two materials are close (confidence gap {gap:.2f} < {rule['t_gap']})")
+    if rule.get("palette") and in_palette is False:
+        out.append("the material is not in this screenshot's palette")
+    if rule.get("agree") and agreement is not None and votes > 1 and agreement < rule["agree"]:
+        out.append(f"only {agreement} of {votes} runs agree" if agreement > 1 else f"the {votes} runs disagree")
+    return out
 
 
 def unsure_reasons(method: str, material_conf: float | None, shape_conf: float | None, lookup_top: str | None,
@@ -446,7 +474,7 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
                        examples: bool = True, rot: bool | None = None,
                        model: str | None = None, palette: list[dict] | None = None, context: bool = False,
                        n_options: int = N_OPTIONS, shape_filter: bool = False,
-                       sample: int = 0) -> tuple[dict, dict]:
+                       sample: int = 0, palette_signal: list[str] | None = None) -> tuple[dict, dict]:
     """Run method F, G, H or H2 on one box. Returns (result, {"cost": new spend, "usage": [...], ...}).
     `close` overrides H2's closeness threshold (the eval uses infinity on fixture 01 to tune it).
     `correction` (app/light.py) is applied to the image before the lookup and before any image goes to the model;
@@ -456,7 +484,8 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
     (MODELS[method]) in every call; the app passes settings.app_model.
     PR #5 options: `palette` (from palette_pass on the same corrected screenshot) is given to both calls as a hint;
     `context` adds the whole screenshot to call 1; `n_options` material options in call 2 (lookup top n-3 + the
-    model's 3); `shape_filter` (matlookup); `sample` > 0 = another independent answer (votes)."""
+    model's 3); `shape_filter` (matlookup); `sample` > 0 = another independent answer (votes); `palette_signal` =
+    the screenshot's palette block IDs, used only by an unsure rule with "palette": true (never sent to the model)."""
     model = model or MODELS[method]
     rule = unsure_rule(method, model)
     corr = correction or light.Correction()
@@ -501,7 +530,13 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
     mat = materials_top3[0]["material"]
     comp = shapes.compose(mat, c1["shape"])
     lk_entry = next((x for x in lk["top"] if x["material"] == mat), None)
-    if method in ("F", "G"):
+    if rule.get("kind") == "real":
+        pal_mats = {shapes.material_of(b) for b in (palette_signal or [])}
+        reasons = unsure_reasons_real(rule, materials_top3[0]["confidence"], c1["shape_confidence"],
+                                      material_gap(materials_top3), (mat in pal_mats) if palette_signal else None,
+                                      compose_reason=comp["reason"])
+        dark = ""   # the real-build rule was tuned without the too-dark flag
+    elif method in ("F", "G"):
         reasons = unsure_reasons(method, materials_top3[0]["confidence"], c1["shape_confidence"], lk_mats[0],
                                  lk["top"][0]["distance"], mat, comp["reason"], rule=rule)
     elif method == "H3":
@@ -520,6 +555,7 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
         "model_guesses": c1["materials"], "options": sorted(options), "lookup_gap": gap,
         "lookup": lk, "matched_face": lk_entry["face_label"] if lk_entry else None,
         "unsure": bool(reasons), "unsure_reasons": reasons,
+        "in_palette": (mat in {shapes.material_of(b) for b in palette_signal}) if palette_signal else None,
         "correction": corr.to_json(), "block_luma": round(light.block_luma(fg), 2), "mask_fill": round(fg.fill, 3),
     }
     return result, {"cost": sum(_fresh(r) for r in calls), "usage": [r.usage for r in calls],
@@ -538,7 +574,7 @@ def _majority(values: list, same=lambda a, b: a == b):
     return best
 
 
-def vote(results: list[dict]) -> dict:
+def vote(results: list[dict], rule: dict | None = None) -> dict:
     """Majority material and majority shape over independent runs of the same box; final block = their compose().
     Agreement = how many runs gave exactly that final block. Material top 3 = mean confidence over the runs (a run
     that did not list a material counts 0), the voted material first."""
@@ -557,10 +593,15 @@ def vote(results: list[dict]) -> dict:
            "materials_top3": [{"material": m, "confidence": round(conf[m], 4), "distance": None} for m in top],
            "shape_confidence": sum(sc) / len(sc), "votes": n, "agreement": agree,
            "runs": [{"block_id": r["block_id"], "material": r["material"], "shape": r["shape"]} for r in results]}
-    reasons = [x for x in results[0]["unsure_reasons"] if not x.startswith("no ")] + (
-        [comp["reason"]] if comp["reason"] else [])
-    if agree < n:
-        reasons.append(f"only {agree} of {n} runs agree" if agree > 1 else f"the {n} runs disagree")
+    if rule and rule.get("kind") == "real":
+        reasons = unsure_reasons_real(rule, out["materials_top3"][0]["confidence"], out["shape_confidence"],
+                                      material_gap(out["materials_top3"]), results[0].get("in_palette"), agree, n,
+                                      comp["reason"])
+    else:
+        reasons = [x for x in results[0]["unsure_reasons"] if not x.startswith("no ")] + (
+            [comp["reason"]] if comp["reason"] else [])
+        if agree < n:
+            reasons.append(f"only {agree} of {n} runs agree" if agree > 1 else f"the {n} runs disagree")
     out["unsure_reasons"], out["unsure"] = reasons, bool(reasons)
     return out
 
@@ -575,7 +616,7 @@ async def identify_box_voted(client: ModelClient, img: Image.Image, box: list[in
     import asyncio
     rest = await asyncio.gather(*(identify_box(client, img, box, method, sample=i, **kw) for i in range(1, votes)))
     runs = [first, *rest]
-    res = vote([r for r, _ in runs])
+    res = vote([r for r, _ in runs], unsure_rule(method, kw.get("model") or MODELS[method], votes))
     cost = {"cost": sum(c["cost"] for _, c in runs), "usage": [u for _, c in runs for u in c["usage"]],
             "cost_at_call": sum(c["cost_at_call"] for _, c in runs), "cached": all(c["cached"] for _, c in runs)}
     return res, cost
