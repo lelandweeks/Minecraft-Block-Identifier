@@ -15,6 +15,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_RENDERS_DIR = "/Users/leland/projects/blocks/apps/web/public/renders/block"
 DEFAULT_TEXTURES_DIR = "/Users/leland/projects/blocks/apps/web/public/textures/block"
 DEFAULT_GROUNDTRUTH_DIR = "/Users/leland/projects/mc-blk-intelli/data/test_screenshots"
+DEFAULT_FACE_TEXTURES_DIR = "/Users/leland/projects/blocks/apps/web/public/textures/face"
+DEFAULT_BLOCKS_JSON = "/Users/leland/projects/blocks/packages/palette-data/src/generated/blocks.json"
 
 PLACEHOLDER_KEYS = {"", "your-key-here", "sk-ant-...", "changeme"}
 
@@ -41,6 +43,8 @@ class Settings:
     renders_dir: Path
     textures_dir: Path
     groundtruth_dir: Path
+    face_textures_dir: Path  # every face texture (<face name>.png): oak_log_top, furnace_front, ...
+    blocks_json: Path        # which faces each block has (palette-data blocks.json)
     model_id: str
     unsure_threshold: float          # flag when the top confidence is below this
     lookup_distance_threshold: float  # E: flag when the best texture-lookup distance is above this
@@ -64,6 +68,8 @@ class Settings:
             renders_dir=Path(env("BLOCK_RENDERS_DIR", DEFAULT_RENDERS_DIR)),
             textures_dir=Path(env("BLOCK_TEXTURES_DIR", DEFAULT_TEXTURES_DIR)),
             groundtruth_dir=Path(env("GROUNDTRUTH_DIR", DEFAULT_GROUNDTRUTH_DIR)),
+            face_textures_dir=Path(env("FACE_TEXTURES_DIR", DEFAULT_FACE_TEXTURES_DIR)),
+            blocks_json=Path(env("BLOCKS_JSON", DEFAULT_BLOCKS_JSON)),
             model_id=env("MODEL_ID", "claude-haiku-5-5"),
             # Both tuned on fixture 01 only (eval/unsure.py; numbers in eval/RESULTS.md).
             unsure_threshold=float(env("UNSURE_THRESHOLD", "0.55")),
@@ -88,6 +94,14 @@ class Settings:
                     f"{name} folder not found: {path}\n"
                     f"Set {var} to the folder that holds <block_id>.png files."
                 )
+
+    def require_faces(self) -> None:
+        if not self.face_textures_dir.is_dir():
+            raise ConfigError(f"Face texture folder not found: {self.face_textures_dir}\n"
+                              "Set FACE_TEXTURES_DIR to the folder that holds <face name>.png files.")
+        if not self.blocks_json.is_file():
+            raise ConfigError(f"blocks.json not found: {self.blocks_json}\n"
+                              "Set BLOCKS_JSON to palette-data's generated blocks.json (it lists each block's faces).")
 
     def require_groundtruth(self) -> None:
         if not self.groundtruth_dir.is_dir():

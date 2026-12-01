@@ -1,0 +1,729 @@
+{
+ "rows": [
+  {
+   "name": "old per-pixel Lab (gain 1.25, shift +/-1 texel, 16x16 box resize)",
+   "cause": "baseline",
+   "fixture_01": {
+    "strict@1": 0.14583333333333334,
+    "strict@5": 0.34375,
+    "texture@1": 0.15625,
+    "texture@5": 0.4270833333333333
+   },
+   "fixture_02": {
+    "strict@1": 0.2604166666666667,
+    "strict@5": 0.4895833333333333,
+    "texture@1": 0.2604166666666667,
+    "texture@5": 0.5
+   }
+  },
+  {
+   "name": "NCC margin 0 texel, shift <= 0 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.010416666666666666,
+    "strict@5": 0.041666666666666664,
+    "texture@1": 0.010416666666666666,
+    "texture@5": 0.041666666666666664
+   },
+   "fixture_02": {
+    "strict@1": 0.0,
+    "strict@5": 0.010416666666666666,
+    "texture@1": 0.0,
+    "texture@5": 0.010416666666666666
+   }
+  },
+  {
+   "name": "NCC margin 0 texel, shift <= 1 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.09375,
+    "strict@5": 0.15625,
+    "texture@1": 0.10416666666666667,
+    "texture@5": 0.16666666666666666
+   },
+   "fixture_02": {
+    "strict@1": 0.052083333333333336,
+    "strict@5": 0.07291666666666667,
+    "texture@1": 0.0625,
+    "texture@5": 0.08333333333333333
+   }
+  },
+  {
+   "name": "NCC margin 0 texel, shift <= 2 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.2604166666666667,
+    "strict@5": 0.3020833333333333,
+    "texture@1": 0.3125,
+    "texture@5": 0.375
+   },
+   "fixture_02": {
+    "strict@1": 0.1875,
+    "strict@5": 0.19791666666666666,
+    "texture@1": 0.19791666666666666,
+    "texture@5": 0.20833333333333334
+   }
+  },
+  {
+   "name": "NCC margin 0 texel, shift <= 3 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.3020833333333333,
+    "strict@5": 0.3854166666666667,
+    "texture@1": 0.3854166666666667,
+    "texture@5": 0.46875
+   },
+   "fixture_02": {
+    "strict@1": 0.22916666666666666,
+    "strict@5": 0.25,
+    "texture@1": 0.23958333333333334,
+    "texture@5": 0.2604166666666667
+   }
+  },
+  {
+   "name": "NCC margin 0 texel, shift <= 8 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.2916666666666667,
+    "strict@5": 0.3645833333333333,
+    "texture@1": 0.3541666666666667,
+    "texture@5": 0.4375
+   },
+   "fixture_02": {
+    "strict@1": 0.23958333333333334,
+    "strict@5": 0.2604166666666667,
+    "texture@1": 0.25,
+    "texture@5": 0.2708333333333333
+   }
+  },
+  {
+   "name": "NCC margin 1 texel, shift <= 0 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.041666666666666664,
+    "strict@5": 0.052083333333333336,
+    "texture@1": 0.041666666666666664,
+    "texture@5": 0.052083333333333336
+   },
+   "fixture_02": {
+    "strict@1": 0.010416666666666666,
+    "strict@5": 0.020833333333333332,
+    "texture@1": 0.020833333333333332,
+    "texture@5": 0.03125
+   }
+  },
+  {
+   "name": "NCC margin 1 texel, shift <= 1 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.11458333333333333,
+    "strict@5": 0.14583333333333334,
+    "texture@1": 0.125,
+    "texture@5": 0.16666666666666666
+   },
+   "fixture_02": {
+    "strict@1": 0.09375,
+    "strict@5": 0.125,
+    "texture@1": 0.10416666666666667,
+    "texture@5": 0.13541666666666666
+   }
+  },
+  {
+   "name": "NCC margin 1 texel, shift <= 2 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.3333333333333333,
+    "strict@5": 0.40625,
+    "texture@1": 0.40625,
+    "texture@5": 0.4791666666666667
+   },
+   "fixture_02": {
+    "strict@1": 0.2708333333333333,
+    "strict@5": 0.3020833333333333,
+    "texture@1": 0.28125,
+    "texture@5": 0.3125
+   }
+  },
+  {
+   "name": "NCC margin 1 texel, shift <= 3 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.40625,
+    "strict@5": 0.4895833333333333,
+    "texture@1": 0.4895833333333333,
+    "texture@5": 0.5833333333333334
+   },
+   "fixture_02": {
+    "strict@1": 0.3125,
+    "strict@5": 0.40625,
+    "texture@1": 0.3229166666666667,
+    "texture@5": 0.4166666666666667
+   }
+  },
+  {
+   "name": "NCC margin 1 texel, shift <= 8 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.3854166666666667,
+    "strict@5": 0.4791666666666667,
+    "texture@1": 0.46875,
+    "texture@5": 0.5625
+   },
+   "fixture_02": {
+    "strict@1": 0.3333333333333333,
+    "strict@5": 0.4166666666666667,
+    "texture@1": 0.34375,
+    "texture@5": 0.4270833333333333
+   }
+  },
+  {
+   "name": "NCC margin 2 texel, shift <= 0 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.041666666666666664,
+    "strict@5": 0.0625,
+    "texture@1": 0.041666666666666664,
+    "texture@5": 0.0625
+   },
+   "fixture_02": {
+    "strict@1": 0.010416666666666666,
+    "strict@5": 0.010416666666666666,
+    "texture@1": 0.020833333333333332,
+    "texture@5": 0.020833333333333332
+   }
+  },
+  {
+   "name": "NCC margin 2 texel, shift <= 1 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.14583333333333334,
+    "strict@5": 0.22916666666666666,
+    "texture@1": 0.15625,
+    "texture@5": 0.2604166666666667
+   },
+   "fixture_02": {
+    "strict@1": 0.125,
+    "strict@5": 0.20833333333333334,
+    "texture@1": 0.13541666666666666,
+    "texture@5": 0.21875
+   }
+  },
+  {
+   "name": "NCC margin 2 texel, shift <= 2 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.5104166666666666,
+    "strict@5": 0.6041666666666666,
+    "texture@1": 0.5833333333333334,
+    "texture@5": 0.6875
+   },
+   "fixture_02": {
+    "strict@1": 0.4375,
+    "strict@5": 0.5104166666666666,
+    "texture@1": 0.4479166666666667,
+    "texture@5": 0.5208333333333334
+   }
+  },
+  {
+   "name": "NCC margin 2 texel, shift <= 3 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.6145833333333334,
+    "strict@5": 0.6770833333333334,
+    "texture@1": 0.71875,
+    "texture@5": 0.7916666666666666
+   },
+   "fixture_02": {
+    "strict@1": 0.5520833333333334,
+    "strict@5": 0.6145833333333334,
+    "texture@1": 0.5625,
+    "texture@5": 0.625
+   }
+  },
+  {
+   "name": "NCC margin 2 texel, shift <= 8 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.625,
+    "strict@5": 0.65625,
+    "texture@1": 0.7395833333333334,
+    "texture@5": 0.7916666666666666
+   },
+   "fixture_02": {
+    "strict@1": 0.5520833333333334,
+    "strict@5": 0.6145833333333334,
+    "texture@1": 0.5625,
+    "texture@5": 0.625
+   }
+  },
+  {
+   "name": "NCC margin 3 texel, shift <= 0 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.052083333333333336,
+    "strict@5": 0.08333333333333333,
+    "texture@1": 0.052083333333333336,
+    "texture@5": 0.08333333333333333
+   },
+   "fixture_02": {
+    "strict@1": 0.0,
+    "strict@5": 0.010416666666666666,
+    "texture@1": 0.010416666666666666,
+    "texture@5": 0.020833333333333332
+   }
+  },
+  {
+   "name": "NCC margin 3 texel, shift <= 1 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.16666666666666666,
+    "strict@5": 0.23958333333333334,
+    "texture@1": 0.17708333333333334,
+    "texture@5": 0.2708333333333333
+   },
+   "fixture_02": {
+    "strict@1": 0.125,
+    "strict@5": 0.1875,
+    "texture@1": 0.14583333333333334,
+    "texture@5": 0.20833333333333334
+   }
+  },
+  {
+   "name": "NCC margin 3 texel, shift <= 2 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.5833333333333334,
+    "strict@5": 0.6770833333333334,
+    "texture@1": 0.6666666666666666,
+    "texture@5": 0.78125
+   },
+   "fixture_02": {
+    "strict@1": 0.5208333333333334,
+    "strict@5": 0.6770833333333334,
+    "texture@1": 0.53125,
+    "texture@5": 0.6979166666666666
+   }
+  },
+  {
+   "name": "NCC margin 3 texel, shift <= 3 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.6875,
+    "strict@5": 0.71875,
+    "texture@1": 0.8125,
+    "texture@5": 0.8541666666666666
+   },
+   "fixture_02": {
+    "strict@1": 0.7083333333333334,
+    "strict@5": 0.7604166666666666,
+    "texture@1": 0.71875,
+    "texture@5": 0.7708333333333334
+   }
+  },
+  {
+   "name": "NCC margin 3 texel, shift <= 8 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.6145833333333334,
+    "strict@5": 0.71875,
+    "texture@1": 0.71875,
+    "texture@5": 0.8541666666666666
+   },
+   "fixture_02": {
+    "strict@1": 0.5625,
+    "strict@5": 0.7916666666666666,
+    "texture@1": 0.5729166666666666,
+    "texture@5": 0.8020833333333334
+   }
+  },
+  {
+   "name": "NCC margin 4 texel, shift <= 0 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.03125,
+    "strict@5": 0.0625,
+    "texture@1": 0.03125,
+    "texture@5": 0.0625
+   },
+   "fixture_02": {
+    "strict@1": 0.0,
+    "strict@5": 0.010416666666666666,
+    "texture@1": 0.010416666666666666,
+    "texture@5": 0.03125
+   }
+  },
+  {
+   "name": "NCC margin 4 texel, shift <= 1 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.16666666666666666,
+    "strict@5": 0.25,
+    "texture@1": 0.17708333333333334,
+    "texture@5": 0.2708333333333333
+   },
+   "fixture_02": {
+    "strict@1": 0.125,
+    "strict@5": 0.14583333333333334,
+    "texture@1": 0.14583333333333334,
+    "texture@5": 0.16666666666666666
+   }
+  },
+  {
+   "name": "NCC margin 4 texel, shift <= 2 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.5104166666666666,
+    "strict@5": 0.6354166666666666,
+    "texture@1": 0.6041666666666666,
+    "texture@5": 0.7395833333333334
+   },
+   "fixture_02": {
+    "strict@1": 0.5625,
+    "strict@5": 0.6770833333333334,
+    "texture@1": 0.5833333333333334,
+    "texture@5": 0.6979166666666666
+   }
+  },
+  {
+   "name": "NCC margin 4 texel, shift <= 3 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.6770833333333334,
+    "strict@5": 0.7083333333333334,
+    "texture@1": 0.8020833333333334,
+    "texture@5": 0.84375
+   },
+   "fixture_02": {
+    "strict@1": 0.7708333333333334,
+    "strict@5": 0.8229166666666666,
+    "texture@1": 0.7916666666666666,
+    "texture@5": 0.84375
+   }
+  },
+  {
+   "name": "NCC margin 4 texel, shift <= 8 texel, no rotation",
+   "cause": "offset",
+   "fixture_01": {
+    "strict@1": 0.6770833333333334,
+    "strict@5": 0.7083333333333334,
+    "texture@1": 0.8020833333333334,
+    "texture@5": 0.84375
+   },
+   "fixture_02": {
+    "strict@1": 0.8125,
+    "strict@5": 0.8645833333333334,
+    "texture@1": 0.8333333333333334,
+    "texture@5": 0.8854166666666666
+   }
+  },
+  {
+   "name": "NCC margin 1, shift <= 2, 4 rotations x mirror",
+   "cause": "rotation",
+   "fixture_01": {
+    "strict@1": 0.3333333333333333,
+    "strict@5": 0.3645833333333333,
+    "texture@1": 0.3958333333333333,
+    "texture@5": 0.4270833333333333
+   },
+   "fixture_02": {
+    "strict@1": 0.2708333333333333,
+    "strict@5": 0.3229166666666667,
+    "texture@1": 0.28125,
+    "texture@5": 0.3333333333333333
+   }
+  },
+  {
+   "name": "NCC margin 1, shift <= 8, 4 rotations x mirror",
+   "cause": "rotation",
+   "fixture_01": {
+    "strict@1": 0.3958333333333333,
+    "strict@5": 0.4895833333333333,
+    "texture@1": 0.4895833333333333,
+    "texture@5": 0.5833333333333334
+   },
+   "fixture_02": {
+    "strict@1": 0.34375,
+    "strict@5": 0.3958333333333333,
+    "texture@1": 0.3541666666666667,
+    "texture@5": 0.40625
+   }
+  },
+  {
+   "name": "NCC margin 2, shift <= 3, 4 rotations x mirror",
+   "cause": "rotation",
+   "fixture_01": {
+    "strict@1": 0.625,
+    "strict@5": 0.6770833333333334,
+    "texture@1": 0.7395833333333334,
+    "texture@5": 0.7916666666666666
+   },
+   "fixture_02": {
+    "strict@1": 0.5416666666666666,
+    "strict@5": 0.6145833333333334,
+    "texture@1": 0.5520833333333334,
+    "texture@5": 0.625
+   }
+  },
+  {
+   "name": "NCC margin 3, shift <= 3, 4 rotations x mirror",
+   "cause": "rotation",
+   "fixture_01": {
+    "strict@1": 0.7083333333333334,
+    "strict@5": 0.71875,
+    "texture@1": 0.8541666666666666,
+    "texture@5": 0.875
+   },
+   "fixture_02": {
+    "strict@1": 0.7083333333333334,
+    "strict@5": 0.78125,
+    "texture@1": 0.71875,
+    "texture@5": 0.7916666666666666
+   }
+  },
+  {
+   "name": "NCC margin 1, shift <= 2, no rotation, resize box, 2 px/texel",
+   "cause": "resize",
+   "fixture_01": {
+    "strict@1": 0.3541666666666667,
+    "strict@5": 0.4166666666666667,
+    "texture@1": 0.4270833333333333,
+    "texture@5": 0.4895833333333333
+   },
+   "fixture_02": {
+    "strict@1": 0.2604166666666667,
+    "strict@5": 0.3020833333333333,
+    "texture@1": 0.2708333333333333,
+    "texture@5": 0.3125
+   }
+  },
+  {
+   "name": "NCC margin 1, shift <= 2, no rotation, resize box, 4 px/texel",
+   "cause": "resize",
+   "fixture_01": {
+    "strict@1": 0.3333333333333333,
+    "strict@5": 0.40625,
+    "texture@1": 0.40625,
+    "texture@5": 0.4791666666666667
+   },
+   "fixture_02": {
+    "strict@1": 0.2708333333333333,
+    "strict@5": 0.3020833333333333,
+    "texture@1": 0.28125,
+    "texture@5": 0.3125
+   }
+  },
+  {
+   "name": "NCC margin 1, shift <= 2, no rotation, resize bilinear, 2 px/texel",
+   "cause": "resize",
+   "fixture_01": {
+    "strict@1": 0.34375,
+    "strict@5": 0.40625,
+    "texture@1": 0.4166666666666667,
+    "texture@5": 0.4791666666666667
+   },
+   "fixture_02": {
+    "strict@1": 0.25,
+    "strict@5": 0.2916666666666667,
+    "texture@1": 0.2604166666666667,
+    "texture@5": 0.3020833333333333
+   }
+  },
+  {
+   "name": "NCC margin 1, shift <= 2, no rotation, resize bilinear, 4 px/texel",
+   "cause": "resize",
+   "fixture_01": {
+    "strict@1": 0.34375,
+    "strict@5": 0.3854166666666667,
+    "texture@1": 0.4166666666666667,
+    "texture@5": 0.4583333333333333
+   },
+   "fixture_02": {
+    "strict@1": 0.2708333333333333,
+    "strict@5": 0.3020833333333333,
+    "texture@1": 0.28125,
+    "texture@5": 0.3125
+   }
+  },
+  {
+   "name": "NCC margin 1, shift <= 2, no rotation, resize lanczos, 2 px/texel",
+   "cause": "resize",
+   "fixture_01": {
+    "strict@1": 0.3645833333333333,
+    "strict@5": 0.4375,
+    "texture@1": 0.4375,
+    "texture@5": 0.5104166666666666
+   },
+   "fixture_02": {
+    "strict@1": 0.25,
+    "strict@5": 0.3020833333333333,
+    "texture@1": 0.2604166666666667,
+    "texture@5": 0.3125
+   }
+  },
+  {
+   "name": "NCC margin 1, shift <= 2, no rotation, resize lanczos, 4 px/texel",
+   "cause": "resize",
+   "fixture_01": {
+    "strict@1": 0.34375,
+    "strict@5": 0.40625,
+    "texture@1": 0.4166666666666667,
+    "texture@5": 0.4791666666666667
+   },
+   "fixture_02": {
+    "strict@1": 0.2708333333333333,
+    "strict@5": 0.3229166666666667,
+    "texture@1": 0.28125,
+    "texture@5": 0.3333333333333333
+   }
+  },
+  {
+   "name": "NCC margin 1, shift <= 2, no rotation, resize nearest, 2 px/texel",
+   "cause": "resize",
+   "fixture_01": {
+    "strict@1": 0.3541666666666667,
+    "strict@5": 0.4270833333333333,
+    "texture@1": 0.40625,
+    "texture@5": 0.4895833333333333
+   },
+   "fixture_02": {
+    "strict@1": 0.25,
+    "strict@5": 0.3020833333333333,
+    "texture@1": 0.2604166666666667,
+    "texture@5": 0.3125
+   }
+  },
+  {
+   "name": "NCC margin 1, shift <= 2, no rotation, resize nearest, 4 px/texel",
+   "cause": "resize",
+   "fixture_01": {
+    "strict@1": 0.3125,
+    "strict@5": 0.3854166666666667,
+    "texture@1": 0.375,
+    "texture@5": 0.4583333333333333
+   },
+   "fixture_02": {
+    "strict@1": 0.2604166666666667,
+    "strict@5": 0.3125,
+    "texture@1": 0.2708333333333333,
+    "texture@5": 0.3229166666666667
+   }
+  }
+ ],
+ "true_texture_best_shift_fixture01": {
+  "+2.25,-0.75": 13,
+  "+2.25,-0.5": 4,
+  "+2,-0.5": 4,
+  "+2,-1": 3,
+  "+2.5,-0.5": 3,
+  "+2.5,-0.25": 3,
+  "+1.75,-1": 2,
+  "+0.75,+0.25": 2,
+  "+2.25,+0": 2,
+  "+2.25,-0.25": 2,
+  "+2.5,-0.75": 2,
+  "+1.25,-0.75": 1,
+  "+1,-0.5": 1,
+  "+0.75,-0.25": 1,
+  "+0.5,+0.75": 1,
+  "+0.25,+1.5": 1,
+  "+2,-0.75": 1,
+  "+1.75,-0.75": 1,
+  "-7.5,-0.5": 1,
+  "-6,+1.25": 1,
+  "-5.25,+2.75": 1,
+  "-7,+7.25": 1,
+  "+1.75,-0.5": 1,
+  "+1.75,-0.25": 1,
+  "-6.25,+8": 1,
+  "+1.5,+0.5": 1,
+  "+1.5,+1.25": 1,
+  "+2.5,+0": 1,
+  "+2,+0.5": 1,
+  "+1.75,+1.25": 1,
+  "+1.75,+1.75": 1,
+  "+2.25,+1.5": 1,
+  "+2.75,+0.5": 1,
+  "+2.75,+1": 1,
+  "+1.5,+0.75": 1,
+  "+1.75,+0.25": 1,
+  "+1.75,+0": 1,
+  "+2.75,-0.25": 1,
+  "+2.75,+0": 1,
+  "+3,+0.5": 1,
+  "+3,+0.75": 1
+ },
+ "true_texture_best_symmetry_fixture01": {
+  "rot0": 63,
+  "rot0+mirror": 2,
+  "rot180+mirror": 2,
+  "rot270": 2,
+  "rot180": 1
+ },
+ "true_texture_ncc_fixture01_median": 0.6423396170139313,
+ "truth_blocks_with_several_faces": [
+  "acacia_log",
+  "bamboo_block",
+  "basalt",
+  "birch_log",
+  "blackstone",
+  "bookshelf",
+  "cartography_table",
+  "cherry_log",
+  "crafting_table",
+  "crimson_stem",
+  "dark_oak_log",
+  "deepslate",
+  "dispenser",
+  "dropper",
+  "fletching_table",
+  "hay_block",
+  "infested_deepslate",
+  "jack_o_lantern",
+  "jukebox",
+  "jungle_log",
+  "loom",
+  "mangrove_log",
+  "melon",
+  "oak_log",
+  "observer",
+  "pale_oak_log",
+  "pumpkin",
+  "purpur_pillar",
+  "red_sandstone",
+  "sandstone",
+  "smithing_table",
+  "spruce_log",
+  "warped_stem"
+ ],
+ "face_check": {
+  "several faces: selected (side) face wins": 29,
+  "several faces: another face wins": 8
+ },
+ "face_examples": [
+  "01 observer: observer_front beats observer_side (0.98 vs 0.37)",
+  "01 infested_deepslate: deepslate_top beats deepslate (0.25 vs 0.20)",
+  "01 crimson_stem: crimson_stem_top beats crimson_stem (0.30 vs 0.29)",
+  "02 deepslate: deepslate_top beats deepslate (0.29 vs 0.22)",
+  "02 purpur_pillar: purpur_pillar_top beats purpur_pillar_side (0.35 vs 0.33)",
+  "02 crafting_table: crafting_table_side beats crafting_table_front (0.93 vs 0.62)",
+  "02 cartography_table: cartography_table_side1 beats cartography_table_side3 (0.68 vs 0.37)",
+  "02 jack_o_lantern: jack_o_lantern beats pumpkin_side (0.37 vs 0.31)"
+ ],
+ "truth_blocks_not_a_full_face": {
+  "oak_slab": 1,
+  "petrified_oak_slab": 1,
+  "stone_stairs": 1,
+  "cobblestone_stairs": 1,
+  "brick_stairs": 1,
+  "sandstone_stairs": 1,
+  "oak_stairs": 1,
+  "dark_oak_stairs": 1,
+  "deepslate_tile_stairs": 1,
+  "blackstone_stairs": 1,
+  "polished_blackstone_brick_stairs": 1,
+  "nether_brick_stairs": 1,
+  "red_nether_brick_stairs": 1,
+  "prismarine_stairs": 1
+ },
+ "seconds": 494.6
+}
