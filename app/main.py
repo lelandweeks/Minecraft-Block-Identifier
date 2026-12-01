@@ -11,7 +11,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, UnidentifiedImageError
 
-from app import assets, fixture, light, lookup, markers, matlookup, pipeline, realfix
+from app import assets, fixture, light, lookup, markers, matlookup, pipeline, realfix, shapes
 from app.client import PRICES, BudgetExceeded, ModelClient, ModelError
 from app.config import ConfigError, settings
 from app.verify import analyze, identify_crop
@@ -25,10 +25,27 @@ _client: ModelClient | None = None
 
 
 def get_client() -> ModelClient:
+    """The app's client: its own spend ledger and cap (APP_LEDGER, APP_CEILING_USD), separate from the evals'."""
     global _client
     if _client is None:
-        _client = ModelClient()  # raises ConfigError if the API key is missing
+        _client = ModelClient(ledger="app")  # raises ConfigError if the API key is missing
     return _client
+
+
+def spend_info() -> dict:
+    """The app's spend against its cap (read from the ledger file, so it is right even before the first call)."""
+    from app.client import SpendTracker
+    tr = _client.spend if _client else SpendTracker(settings.app_ledger, settings.app_ceiling_usd)
+    d = tr.read()
+    return {"usd": round(d["total_usd"], 4), "cap_usd": tr.ceiling, "calls": d["calls"],
+            "cap_reached": d["total_usd"] >= tr.ceiling,
+            "by_model": {k: round(v["usd"], 4) for k, v in d.get("by_model", {}).items()}}
+
+
+def _cap_message(e: BudgetExceeded) -> str:
+    i = spend_info()
+    return (f"The app's spending cap is reached: ${i['usd']:.2f} of ${i['cap_usd']:.2f}. No more model calls will "
+            "be made. To continue, raise APP_CEILING_USD in .env and restart the server.")
 
 
 @app.on_event("startup")
@@ -49,12 +66,24 @@ def index() -> FileResponse:
     return FileResponse(STATIC / "index.html")
 
 
+def app_model() -> str:
+    fg = settings.app_method in pipeline.MODELS
+    return (settings.app_model or pipeline.MODELS[settings.app_method]) if fg else settings.model_id
+
+
+@app.get("/api/spend")
+def spend() -> dict:
+    return spend_info()
+
+
 @app.get("/api/config")
 def config() -> dict:
     fg = settings.app_method in pipeline.MODELS
-    model = (settings.app_model or pipeline.MODELS[settings.app_method]) if fg else settings.model_id
-    return {"model": model, "method": settings.app_method,
-            "unsure_fg": pipeline.unsure_rule(settings.app_method, model) if fg else None,
+    model = app_model()
+    return {"model": model, "method": settings.app_method, "effort": settings.app_effort,
+            "votes": settings.app_votes, "palette": settings.app_palette, "palette_hint": settings.app_palette_hint,
+            "context": settings.app_context, "options": settings.app_options, "shape_filter": settings.app_shape_filter,
+            "unsure_fg": pipeline.unsure_rule(settings.app_method, model, settings.app_votes) if fg else None,
             "unsure_threshold": settings.unsure_threshold,
             "lookup_distance_threshold": (settings.lookup_distance_threshold_d if settings.app_method == "D"
                                           else settings.lookup_distance_threshold),
@@ -94,7 +123,7 @@ async def _run(coro):
     except ConfigError as e:
         raise HTTPException(500, str(e))
     except BudgetExceeded as e:
-        raise HTTPException(429, str(e))
+        raise HTTPException(429, _cap_message(e))
     except ModelError as e:
         raise HTTPException(502, f"Model call failed: {e}")
 
@@ -161,24 +190,96 @@ def block_ids() -> list[str]:
     return list(assets.block_ids())
 
 
+# ---------- screenshots: uploaded once, kept in memory by content hash ----------
+
+_shots: dict[str, dict] = {}
+MAX_SHOTS = 20
+
+
+async def _palette(shot: dict) -> None:
+    """Palette pass once per screenshot (settings.app_palette), on the auto-exposed screenshot."""
+    if not settings.app_palette or "palette" in shot:
+        return
+    img = light.Correction(shot["gain"]).apply(shot["img"])
+    try:
+        pal, res = await pipeline.palette_pass(get_client(), img, app_model(), settings.app_effort)
+        shot["palette"], shot["palette_cost"] = pal, res.cost_usd if not res.cached else 0.0
+    except BudgetExceeded as e:
+        shot["palette"], shot["palette_error"] = [], _cap_message(e)
+    except (ModelError, ConfigError) as e:
+        shot["palette"], shot["palette_error"] = [], f"Palette pass failed: {e}"
+
+
+@app.post("/api/screenshot")
+async def screenshot(file: UploadFile = File(...)) -> dict:
+    """Upload the whole screenshot once. Returns its id, the auto-exposure for the whole screenshot (app/light.py)
+    and, when the palette pass is on, the blocks the build likely uses. Every box is then sent as (id, box)."""
+    data = await file.read()
+    img = (await _read_image_bytes(data, file.content_type)).convert("RGB")
+    sid = hashlib.sha256(data).hexdigest()[:16]
+    if sid not in _shots:
+        if len(_shots) >= MAX_SHOTS:
+            _shots.pop(next(iter(_shots)))
+        _shots[sid] = {"img": img, "gain": light.exposure_gain(img)}
+    shot = _shots[sid]
+    await _palette(shot)
+    return {"id": sid, "size": list(img.size), "gain": round(shot["gain"], 4),
+            "bright_end": round(light.bright_end(img), 1), "target": light.TARGET, "dark_luma": light.DARK_LUMA,
+            "palette": shot.get("palette"), "palette_error": shot.get("palette_error"),
+            "palette_cost_usd": round(shot.get("palette_cost", 0.0), 6), "spend": spend_info()}
+
+
 @app.post("/api/identify_box")
-async def identify_box(file: UploadFile = File(...), box: str = Form(...), method: str = Form(""),
-                       correction: str = Form("")) -> JSONResponse:
-    """Method F/G/H/H2/H3: material + shape. `file` = the screenshot region around the box (the browser sends
-    at least 3x the box size when the screenshot allows), `box` = JSON [x0, y0, x1, y1] inside it, `correction` =
-    JSON {gain, factors} computed for the whole screenshot (/api/exposure, /api/calibrate)."""
-    img = await _read_image(file)
+async def identify_box(box: str = Form(...), screenshot_id: str = Form(""), file: UploadFile | None = File(None),
+                       method: str = Form(""), correction: str = Form("")) -> JSONResponse:
+    """Method F/G/H/H2/H3: material + shape, with the app's settings (model, effort, votes, palette hint, whole-
+    screenshot context, options, shape filter). Preferred: `screenshot_id` from /api/screenshot and `box` = JSON
+    [x0, y0, x1, y1] in the whole screenshot. Older form: `file` = a region of the screenshot and `box` inside it
+    (no whole-screenshot context, no palette). `correction` = JSON {gain, factors, calibrated_with}; without a
+    calibration the server uses its own auto-exposure gain for the whole screenshot."""
     m = (method or settings.app_method).upper()
     if m not in pipeline.MODELS:
         raise HTTPException(400, f"identify_box runs method {', '.join(pipeline.MODELS)}, not {m!r}.")
+    shot = _shots.get(screenshot_id) if screenshot_id else None
+    if screenshot_id and shot is None:
+        raise HTTPException(410, "The server no longer has this screenshot; upload it again.")
+    if shot is not None:
+        img = shot["img"]
+        corr = _correction(correction)
+        if not corr.calibrated_with:
+            corr = light.Correction(shot["gain"])
+    elif file is not None:
+        img, corr = await _read_image(file), _correction(correction)
+    else:
+        raise HTTPException(400, "Send screenshot_id (from /api/screenshot) or a file.")
     b = _box(img, box)
     client = get_client()
-    result, cost = await _run(pipeline.identify_box(client, img, b, m, correction=_correction(correction),
-                                                         model=settings.app_model or None))
+    pal = (shot or {}).get("palette") or None
+    result, cost = await _run(pipeline.identify_box_voted(
+        client, img, b, m, votes=settings.app_votes, effort=settings.app_effort, correction=corr,
+        model=settings.app_model or None, palette=pal if settings.app_palette_hint else None,
+        context=settings.app_context and shot is not None, n_options=settings.app_options,
+        shape_filter=settings.app_shape_filter, palette_signal=[x["block_id"] for x in pal] if pal else None))
     result["new_cost_usd"] = round(cost["cost"], 6)
     result["box_size"] = [round(b[2] - b[0]), round(b[3] - b[1])]
     result["spend"] = client.spend.summary()
+    result["app_spend"] = spend_info()
+    result["top3_blocks"] = top3_blocks(result)
     return JSONResponse(result)
+
+
+def top3_blocks(r: dict) -> list[dict]:
+    """The 3 most likely final blocks: each of the material top 3 with the shape (votes: the voted shape).
+    Confidence = material confidence x shape confidence."""
+    out = []
+    for mm in r["materials_top3"]:
+        comp = shapes.compose(mm["material"], r["shape"])
+        if any(o["block_id"] == comp["block_id"] for o in out):
+            continue
+        c = mm.get("confidence")
+        out.append({"block_id": comp["block_id"], "material": mm["material"], "shape": r["shape"], "exact": comp["exact"],
+                    "confidence": None if c is None else round(c * (r.get("shape_confidence") or 0.0), 4)})
+    return out[:3]
 
 
 @app.post("/api/analyze")

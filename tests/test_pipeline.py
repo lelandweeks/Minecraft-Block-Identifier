@@ -157,3 +157,13 @@ def test_pr5_options_change_the_request_and_defaults_do_not():
     texts = [b.get("text", "") for b in opt.sent[1][1][0]["content"]]
     assert any(t.startswith("Blocks likely in this build") and "a hint, not a restriction" in t for t in texts)
     assert len(res["options"]) > 13 and len(res["options"]) <= 20
+
+
+def test_top3_blocks_compose_each_material_with_the_shape():
+    from app.main import top3_blocks
+    r = {"shape": "stairs", "shape_confidence": 0.5,
+         "materials_top3": [{"material": "tuff_bricks", "confidence": 0.8}, {"material": "stone_bricks", "confidence": 0.4},
+                            {"material": "stone", "confidence": 0.2}]}
+    out = top3_blocks(r)
+    assert [x["block_id"] for x in out] == ["tuff_brick_stairs", "stone_brick_stairs", "stone_stairs"]
+    assert out[0]["confidence"] == 0.4
