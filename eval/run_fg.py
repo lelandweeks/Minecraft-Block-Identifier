@@ -104,12 +104,11 @@ async def run(client: ModelClient, tiles: list[dict], cond: str, store: dict) ->
         except ModelError as e:
             store[k] = {"error": str(e), "cost": 0.0, "cost_at_call": 0.0, "usage": []}
             return
+        # Numbers and block IDs only (PR #4): no reason sentences, face labels or unsure-reason texts.
         store[k] = {**{x: res[x] for x in ("block_id", "exact", "material", "materials_top3", "shape",
-                                            "shape_confidence", "reason_shape", "reason_material", "model_guesses",
-                                            "options", "matched_face", "unsure", "unsure_reasons", "material_call",
+                                            "shape_confidence", "model_guesses", "options", "unsure", "material_call",
                                             "lookup_gap")},
-                    "lookup_mode": res["lookup"]["mode"],
-                    "lookup_top10": [[x["material"], x["distance"], x["face_label"]] for x in res["lookup"]["top"]],
+                    "lookup_top10": [[x["material"], x["distance"]] for x in res["lookup"]["top"]],
                     "cost": cost["cost"], "cost_at_call": cost["cost_at_call"], "usage": cost["usage"]}
     todo = [t for t in tiles if tkey(t) not in store]
     if todo:   # one call first, so the system-prompt cache is written once, not by every concurrent call
@@ -184,24 +183,27 @@ def save_store(store: dict, extra: dict | None = None) -> None:
 # ---------- report ----------
 
 def refresh_unsure(store_all: dict) -> None:
-    """Recompute each stored tile's unsure flag with the app's current (tuned) rule."""
-    from app.config import settings as cfg
+    """Recompute each stored tile's unsure flag with the rule PR #3 tuned for it (eval/unsure_fg.json). Only the flag
+    is stored; the reasons are not (PR #4 keeps result files to numbers and block IDs)."""
     from app.pipeline import unsure_reasons, unsure_reasons_h
+    rules = json.loads((REPO_ROOT / "eval" / "unsure_fg.json").read_text())
     for c, st in store_all.items():
-        if c not in CONDS or c not in cfg.unsure_fg:
+        if c not in CONDS or c not in rules:
             continue
+        rule = rules[c]["chosen"]
         for r in st.values():
             if "error" in r:
                 continue
             lk = r["lookup_top10"][0] if r["lookup_top10"] else [None, None]
             comp = shapes.compose(r["material"], r["shape"])
             if c in ("F", "G"):
-                r["unsure_reasons"] = unsure_reasons(c, r["materials_top3"][0]["confidence"] if r["materials_top3"] else None,
-                                                     r["shape_confidence"], lk[0], lk[1], r["material"], comp["reason"])
+                reasons = unsure_reasons(c, r["materials_top3"][0]["confidence"] if r["materials_top3"] else None,
+                                         r["shape_confidence"], lk[0], lk[1], r["material"], comp["reason"],
+                                         rule={**rule, "t_dist": rule["t_dist"]})
             else:
                 gap = r["lookup_top10"][1][1] - r["lookup_top10"][0][1] if len(r["lookup_top10"]) > 1 else None
-                r["unsure_reasons"] = unsure_reasons_h(r["shape_confidence"], gap, comp["reason"], method=c)
-            r["unsure"] = bool(r["unsure_reasons"])
+                reasons = unsure_reasons_h(r["shape_confidence"], gap, comp["reason"], rule=rule, method=c)
+            r["unsure"] = bool(reasons)
 
 
 def report(store_all: dict) -> dict:

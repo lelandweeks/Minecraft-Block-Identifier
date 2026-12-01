@@ -21,12 +21,15 @@ from app.config import Settings, settings
 PRICES = {
     "claude-haiku-5-5": (0.10, 0.125, 0.01, 0.50),   # prompts <= 100k tokens; every rate x5 above
     "claude-sonnet-5-5": (2.00, 2.50, 0.10, 10.00),  # no long-prompt surcharge
+    # Checked 2026-12-01 (Claude API docs, models overview): Opus 5.5 is $4 / $20, cache reads $0.20, 5-minute
+    # cache writes 1.25x input; same 1M context at one price.
+    "claude-opus-5-5": (4.00, 5.00, 0.20, 20.00),
 }
 LONG_PROMPT_TOKENS = 100_000
 LONG_PROMPT_MULTIPLIER = {"claude-haiku-5-5": 5.0}
 # Models that reject a forced tool_choice ({"type": "tool"}) with a 400: they get tool_choice "auto",
 # strict: true and an instruction to call the tool; a reply without the tool call is an error.
-NO_FORCED_TOOL = {"claude-sonnet-5-5"}
+NO_FORCED_TOOL = {"claude-sonnet-5-5", "claude-opus-5-5"}
 MAX_PROMPT_ESTIMATE = 90_000  # refuse to send anything estimated near the 100k line
 
 MAX_IMAGE_SIDE = 1568

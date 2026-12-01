@@ -29,8 +29,9 @@ W_GRID = (0.0, 0.2, 0.35, 0.5, 0.65, 0.8, 1.0)
 MARGINS = (1.0, 2.0, 3.0, 4.0)
 SHIFTS = (2.0, 3.0)
 DIHEDRAL = (False, True)
-# The spec asks the pattern score to try the 4 rotations and mirroring, so selection only considers settings
-# with them on; "no rotations/mirror" stays in the ablation rows.
+# PR #3's spec asked the pattern score to try the 4 rotations and mirroring, so this (PR #3) tuning only considered
+# settings with them on; "no rotations/mirror" stays in the ablation rows. PR #4 turned them off in the app
+# (app/matlookup.py PARAMS; check in eval/RESULTS_V4.md). LOOKUP_MATERIAL.md is the PR #3 record.
 REQUIRE_DIHEDRAL = True
 OUT_MD = REPO_ROOT / "eval" / "LOOKUP_MATERIAL.md"
 OUT_JSON = REPO_ROOT / "eval" / "material_lookup_results.json"

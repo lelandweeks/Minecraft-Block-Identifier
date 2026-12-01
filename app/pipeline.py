@@ -23,14 +23,19 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageDraw
 
-from app import assets, matlookup, shapes
+from app import assets, light, mask as fgmask, matlookup, shapes
 from app.client import ModelClient, ModelError, ToolResult, image_block
 from app.config import settings
 
-MODELS = {"F": "claude-haiku-5-5", "G": "claude-sonnet-5-5", "H": "claude-haiku-5-5", "H2": "claude-haiku-5-5"}
+MODELS = {"F": "claude-haiku-5-5", "G": "claude-sonnet-5-5", "H": "claude-haiku-5-5", "H2": "claude-haiku-5-5",
+          "H3": "claude-haiku-5-5"}
 # H:  material = the lookup's top material, shape = call 1's shape; no call 2.
 # H2: as H, but when the lookup's top two materials are close (distance gap < settings.h2_close), call 2
 #     decides between the lookup's top H2_OPTIONS materials.
+# H3: if call 1's shape is a full cube and the foreground mask says the block fills at least H3_FILL of the box,
+#     the masked lookup's top material decides (no call 2); otherwise call 2 decides among the lookup's top 10 plus
+#     call 1's 3 guesses (as F). H3_FILL = "most of the box", fixed before any H3 result was seen.
+H3_FILL = 0.75
 H2_OPTIONS = 5
 LOOKUP_K = 10
 MODEL_GUESSES = 3
@@ -52,6 +57,16 @@ SHAPE_HELP = """Shapes (pick exactly one):
 - pane: glass pane or iron/copper bars: a thin vertical sheet
 - pillar: a log, wood, stem, basalt, quartz pillar or other block with distinct end and side faces
 - other: anything else (signs, buttons, plants, carpets, rails, chests, beds, lanterns, ...)"""
+
+# Item 3: one labelled example picture per shape (the local 128x128 block pictures, never committed), sent at
+# the start of call 1's user message and cached with it. The guidance sentence addresses the two shape errors
+# measured on the PR #3 shape wall (open trapdoors called cube, fence posts called pillar).
+SHAPE_EXAMPLES = (("cube", "stone"), ("stairs", "oak_stairs"), ("slab", "oak_slab"), ("wall", "cobblestone_wall"),
+                  ("fence", "oak_fence"), ("fence_gate", "oak_fence_gate"), ("trapdoor", "oak_trapdoor"),
+                  ("door", "oak_door"), ("pane", "glass_pane"), ("pillar", "oak_log"), ("other", "lantern"))
+SHAPE_GUIDANCE = ("Two common mistakes to avoid: an open trapdoor seen face-on is a thin panel standing upright, so "
+                  "answer trapdoor and not cube even when it fills the box, and a fence post is a thin post about a "
+                  "quarter of a block wide, much thinner than a pillar, which is a full block.")
 
 MATERIAL_HELP = """A material is the base block whose texture a block uses, named by that base block's ID:
 oak_stairs, oak_slab, oak_fence, oak_trapdoor, oak_door -> oak_planks; tuff_brick_stairs -> tuff_bricks;
@@ -212,9 +227,24 @@ def option_set(lookup_mats: list[str], model_mats: list[str], cap: int = MAX_OPT
 
 # ---------- calls ----------
 
+@lru_cache(maxsize=1)
+def shape_examples() -> tuple[dict, ...]:
+    """Content blocks: one labelled example picture per shape, then the guidance sentence (cache breakpoint)."""
+    out: list[dict] = [{"type": "text", "text": "Examples of each shape (one example block each; the materials vary in "
+                                                "real screenshots):"}]
+    for shape, block in SHAPE_EXAMPLES:
+        pic = assets.reference_image(block, "render")
+        if pic is None:
+            raise ModelError(f"Shape example picture missing: {block}.png in BLOCK_RENDERS_DIR")
+        out += [{"type": "text", "text": f"Example of shape '{shape}' ({block}):"}, image_block(pic)]
+    out.append({"type": "text", "text": SHAPE_GUIDANCE, "cache_control": {"type": "ephemeral"}})
+    return tuple(out)
+
+
 async def call1(client: ModelClient, view: Image.Image, crop: Image.Image, model: str,
-                effort: str | None = None) -> tuple[dict, ToolResult]:
-    content = [{"type": "text", "text": "Context view (block outlined in red):"}, image_block(view),
+                effort: str | None = None, examples: bool = True) -> tuple[dict, ToolResult]:
+    content = [*(shape_examples() if examples else ()),
+               {"type": "text", "text": "Context view (block outlined in red):"}, image_block(view),
                {"type": "text", "text": "Close-up of the boxed area:"}, image_block(crop),
                {"type": "text", "text": "What shape is the outlined block, and what material is it made of?"}]
     res = await client.call_tool(system=_system_call1(), messages=[{"role": "user", "content": content}],
@@ -250,6 +280,11 @@ async def call2(client: ModelClient, crop: Image.Image, options: list[str], face
 
 
 # ---------- unsure ----------
+
+def unsure_rule(method: str, model: str | None = None) -> dict:
+    """The unsure rule for a method run with a given model: "<method>@<model>" if configured, else the method's."""
+    return settings.unsure_fg.get(f"{method}@{model}") or settings.unsure_fg[method]
+
 
 def unsure_reasons(method: str, material_conf: float | None, shape_conf: float | None, lookup_top: str | None,
                    lookup_dist: float | None, model_top: str | None, compose_reason: str = "",
@@ -294,36 +329,78 @@ def unsure_reasons_h(shape_conf: float | None, gap: float | None, compose_reason
     return out
 
 
+def too_dark(m: fgmask.Mask) -> str:
+    """Unsure reason when the box's block pixels are still darker than light.DARK_LUMA after correction."""
+    y = light.block_luma(m)
+    return f"too dark (block brightness {y:.0f} < {light.DARK_LUMA:g} after correction)" if y < light.DARK_LUMA else ""
+
+
+def unsure_reasons_h3(shape_conf: float | None, gap: float | None, lookup_decided: bool, lookup_top: str | None,
+                      model_top: str | None, material_conf: float | None, compose_reason: str = "",
+                      rule: dict | None = None) -> list[str]:
+    """H3 flag (tuned on fixture 01, eval/UNSURE_V4.md): low shape confidence; when the lookup decided, its top two
+    materials are close; when call 2 decided, it disagrees with the lookup or its confidence is low."""
+    r = rule or settings.unsure_fg["H3"]
+    out = [compose_reason] if compose_reason else []
+    if shape_conf is None or shape_conf < r["t_shape"]:
+        out.append(f"low shape confidence ({shape_conf or 0:.2f} < {r['t_shape']})")
+    if lookup_decided:
+        if gap is not None and gap < r["t_gap"]:
+            out.append(f"the texture lookup's top two materials are close (gap {gap:.3f} < {r['t_gap']})")
+    else:
+        if r["disagree"] and lookup_top and model_top and lookup_top != model_top:
+            out.append(f"the texture lookup prefers {lookup_top}")
+        if material_conf is None or material_conf < r["t_material"]:
+            out.append(f"low material confidence ({material_conf or 0:.2f} < {r['t_material']})")
+    return out
+
+
 async def identify_box(client: ModelClient, img: Image.Image, box: list[int], method: str = "F",
-                       effort: str | None = None, close: float | None = None) -> tuple[dict, dict]:
+                       effort: str | None = None, close: float | None = None,
+                       correction: light.Correction | None = None, mask: bool = True,
+                       examples: bool = True, rot: bool | None = None,
+                       model: str | None = None) -> tuple[dict, dict]:
     """Run method F, G, H or H2 on one box. Returns (result, {"cost": new spend, "usage": [...], ...}).
-    `close` overrides H2's closeness threshold (the eval uses infinity on fixture 01 to tune it)."""
-    model = MODELS[method]
+    `close` overrides H2's closeness threshold (the eval uses infinity on fixture 01 to tune it).
+    `correction` (app/light.py) is applied to the image before the lookup and before any image goes to the model;
+    it must have been computed from the whole screenshot. mask=False runs the PR #3 (unmasked) lookup.
+    examples=False leaves out call 1's labelled shape examples (the PR #3 call 1). rot sets whether the pattern score
+    tries rotations and mirror images (None = matlookup.PARAMS). `model` replaces the method's own model
+    (MODELS[method]) in every call; the app passes settings.app_model."""
+    model = model or MODELS[method]
+    rule = unsure_rule(method, model)
+    corr = correction or light.Correction()
+    img = corr.apply(img)
     view, crop_up = make_views(img, box)
     tight = img.convert("RGB").crop(tuple(int(round(v)) for v in box))
-    c1, r1 = await call1(client, view, crop_up, model, effort)
-    lk = matlookup.lookup_materials(tight, k=LOOKUP_K, shape=c1["shape"])
+    fg = fgmask.foreground(tight)
+    dark = too_dark(fg)
+    c1, r1 = await call1(client, view, crop_up, model, effort, examples)
+    lk = matlookup.lookup_materials(tight, k=LOOKUP_K, shape=c1["shape"], mask=mask,
+                                    params=None if rot is None else {"dihedral": rot})
     lk_mats = [x["material"] for x in lk["top"]]
     if not lk_mats:
         raise ModelError("The texture lookup returned no material.")
     faces = {x["material"]: x["face"] for x in lk["top"]}
     gap = lookup_gap(lk)
     calls, r2, c2 = [r1], None, None
-    if method in ("F", "G"):
+    lookup_decides = method == "H3" and c1["shape"] in shapes.FULL and fg.fill >= H3_FILL
+    if method in ("F", "G") or (method == "H3" and not lookup_decides):
         options = option_set(lk_mats, [m["material"] for m in c1["materials"]])
+        c2, r2 = await call2(client, crop_up, options, faces, c1["shape"], model, effort)
+    elif method == "H3":
+        options = lk_mats[:H2_OPTIONS]
     else:
         options = lk_mats[:H2_OPTIONS]
         threshold = settings.h2_close if close is None else close
         if method == "H2" and gap is not None and gap < threshold:
             c2, r2 = await call2(client, crop_up, options, faces, c1["shape"], model, effort)
-    if method in ("F", "G"):
-        c2, r2 = await call2(client, crop_up, options, faces, c1["shape"], model, effort)
     if r2 is not None:
         calls.append(r2)
         if not c2["top3"]:
             raise ModelError("The material call returned no valid material.")
         materials_top3, reason_material = c2["top3"], c2["reason"]
-    else:   # H, or H2 with a clear lookup winner: the lookup decides
+    else:   # H, H2 with a clear lookup winner, or H3 on a full cube: the lookup decides
         materials_top3 = [{"material": x["material"], "confidence": None, "distance": x["distance"]} for x in lk["top"][:3]]
         reason_material = (f"Texture lookup: best match {lk_mats[0]} (distance {lk['top'][0]['distance']:.3f}"
                            + (f", next {lk_mats[1]} at +{gap:.3f}" if gap is not None else "") + "); no material call.")
@@ -332,9 +409,14 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
     lk_entry = next((x for x in lk["top"] if x["material"] == mat), None)
     if method in ("F", "G"):
         reasons = unsure_reasons(method, materials_top3[0]["confidence"], c1["shape_confidence"], lk_mats[0],
-                                 lk["top"][0]["distance"], mat, comp["reason"])
+                                 lk["top"][0]["distance"], mat, comp["reason"], rule=rule)
+    elif method == "H3":
+        reasons = unsure_reasons_h3(c1["shape_confidence"], gap, r2 is None, lk_mats[0], mat,
+                                    materials_top3[0]["confidence"], comp["reason"], rule=rule)
     else:
-        reasons = unsure_reasons_h(c1["shape_confidence"], gap, comp["reason"], method=method)
+        reasons = unsure_reasons_h(c1["shape_confidence"], gap, comp["reason"], rule=rule, method=method)
+    if dark:
+        reasons.append(dark)
     result = {
         "method": method, "model": model,
         "block_id": comp["block_id"], "exact": comp["exact"],
@@ -344,6 +426,7 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
         "model_guesses": c1["materials"], "options": sorted(options), "lookup_gap": gap,
         "lookup": lk, "matched_face": lk_entry["face_label"] if lk_entry else None,
         "unsure": bool(reasons), "unsure_reasons": reasons,
+        "correction": corr.to_json(), "block_luma": round(light.block_luma(fg), 2), "mask_fill": round(fg.fill, 3),
     }
     return result, {"cost": sum(_fresh(r) for r in calls), "usage": [r.usage for r in calls],
                     "cost_at_call": sum(r.cost_usd for r in calls), "cached": all(r.cached for r in calls)}

@@ -6,16 +6,20 @@ from app.pipeline import unsure_reasons
 from eval.unsure_fg import FIX1, FIX2, SETS, flag, flag_h, rows
 
 
+PR3_RULES = json.loads((REPO_ROOT / "eval" / "unsure_fg.json").read_text())
+RETUNED_PR4 = set(json.loads((REPO_ROOT / "eval" / "unsure_v4.json").read_text()))
+
+
 def test_config_matches_tuned_rule():
-    tuned = json.loads((REPO_ROOT / "eval" / "unsure_fg.json").read_text())
-    for c, u in tuned.items():
-        assert settings.unsure_fg[c] == u["chosen"], c
+    for c, u in PR3_RULES.items():
+        if c not in RETUNED_PR4:          # H was retuned in PR #4 (tests/test_unsure_v4.py)
+            assert settings.unsure_fg[c] == u["chosen"], c
 
 
-def test_app_rule_flags_the_same_tiles_as_the_tuning_script():
+def test_stored_pr3_flags_match_the_pr3_rules():
     store = json.loads((REPO_ROOT / "eval" / "results_fg.json").read_text())["by_condition"]
     for c in ("F", "G", "H", "H2"):
-        st, r = store[c], settings.unsure_fg[c]
+        st, r = store[c], PR3_RULES[c]["chosen"]
         if c in ("F", "G"):
             p, fn = (r["t_material"], r["t_shape"], r["disagree"], math.inf if r["t_dist"] is None else r["t_dist"]), flag
         else:

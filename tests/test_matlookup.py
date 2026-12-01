@@ -48,8 +48,11 @@ def test_not_one_face_falls_back_to_colour_only():
     wide = Image.fromarray(np.tile(_face("tuff_bricks", 0.8), (1, 3, 1))).resize((300, 100), Image.NEAREST)
     r = matlookup.lookup_materials(wide, k=5)
     assert r["mode"].startswith("colour only")
-    assert matlookup.lookup_materials(_crop(_face("tuff_bricks")), k=1, shape="stairs")["mode"].startswith("colour only")
-    assert matlookup.lookup_materials(_crop(_face("tuff_bricks")), k=1, shape="pillar")["mode"] == "colour+pattern"
+    # Unmasked (PR #3) lookup: a shape that is not a full cube switches to colour only.
+    assert matlookup.lookup_materials(_crop(_face("tuff_bricks")), k=1, shape="stairs", mask=False)["mode"].startswith("colour only")
+    assert matlookup.lookup_materials(_crop(_face("tuff_bricks")), k=1, shape="pillar", mask=False)["mode"] == "colour+pattern"
+    # Masked lookup (default): the shape is not used; a full face keeps colour + pattern.
+    assert matlookup.lookup_materials(_crop(_face("tuff_bricks")), k=1, shape="stairs")["mode"] == "colour+pattern"
 
 
 def test_identical_textures_collapse_to_their_owner():
