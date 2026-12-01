@@ -263,7 +263,10 @@ def write() -> dict:
             mark = " **(default)**" if k == rule["winner"] else (" (over the cost limit)" if k in rule["excluded_over_cost"] else "")
             L.append(row(name(k) + mark, cands[k]))
         L += ["", f"Best under the limit: {rule['best_exact']} of {n}. Within 1 box: "
-              + "; ".join(name(k) for k in rule["within_1_box"]) + f". **Default: {name(rule['winner'])}.**", ""]
+              + "; ".join(name(k) for k in rule["within_1_box"]) + f". **Default: {name(rule['winner'])}.**", "",
+              "Then, before the held-out test, the user changed the default to the vote of 3 (`APP_VOTES=3`) with "
+              "the agreement flag: unsure exactly when the 3 runs do not all agree on both material and shape "
+              "(item 4's numbers above); the confidence-based rule of item 5 is not used for it.", ""]
     OUT_MD.write_text("\n".join(L))
     payload["summary_pr5"] = res
     OUT["dev"].write_text(json.dumps(payload, separators=(",", ":")))

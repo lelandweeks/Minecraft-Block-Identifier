@@ -130,3 +130,5 @@ Rule (set by the user): best exact block on these 27 boxes among configurations 
 | H Haiku | 0.0% | 33.3% | 66.7% | **0.0%** (0) | 0 | $0.0003 |
 
 Best under the limit: 19 of 27. Within 1 box: F Fable; F Fable, vote of 3. **Default: F Fable.**
+
+Then, before the held-out test, the user changed the default to the vote of 3 (`APP_VOTES=3`) with the agreement flag: unsure exactly when the 3 runs do not all agree on both material and shape (item 4's numbers above); the confidence-based rule of item 5 is not used for it.

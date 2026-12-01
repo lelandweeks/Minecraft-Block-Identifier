@@ -1,70 +1,189 @@
 # Minecraft Block Identifier
 
 Class project demo. Upload a Minecraft screenshot, drag a box around one block, and get the block
-as **material + shape** (for example `tuff_bricks` + `stairs` = `tuff_brick_stairs`), with
-confidences, a picture of the block, the reasons and an unsure flag. A separate eval measures accuracy
-against hand-labelled ground truth.
+as **material + shape** (for example `tuff_bricks` + `stairs` = `tuff_brick_stairs`): the 3 most likely
+blocks with pictures and confidences, the reasons, and an unsure flag. A separate eval measures
+accuracy against hand-labelled ground truth.
 
-Default: method **F** with **Claude Sonnet** (`APP_METHOD=F`, `APP_MODEL=claude-sonnet-5-5`), chosen on
-27 hand-labelled boxes from a real build (below). Both are settings: change them in `.env` or the
-environment, no code edits.
+Default: method **F** with **Claude Fable** (`claude-fable-5-2`), effort `medium`, **3 runs per box**,
+majority answer. Every piece is a setting ([Settings](#settings)); no code edits needed.
 
-## How a block is chosen (method F, the default)
+## Held-out result
 
-1. **Lighting, once per screenshot** (`app/light.py`). **Auto-exposure:** one gain for the whole
-   screenshot (99th-percentile luminance brought to 240, gain 1-4, never per box), applied before the
-   lookup and before any image goes to the model. **Calibrate (optional):** press Calibrate, box a
-   block you know and pick its ID; the page computes per-channel factors that map that block onto its
-   texture's mean colour and applies them to every later box of the screenshot. A banner shows the
-   gain and "Calibration active ... Clear calibration".
+**The default got 15 of 31 held-out boxes exactly right (48.4%).** The 31 boxes are on 3 screenshots
+of a real build (Crimson Hearth, a shader-lit house) that no choice in this project was made on. They
+were labelled by hand on `/score`. The three configurations below were fixed before any held-out result
+was seen, and nothing was changed afterwards. Each configuration ran once (the vote: three runs).
+Per-box table: [eval/HELDOUT.md](eval/HELDOUT.md).
+
+| Configuration | Material | Material top 3 | Shape | Exact block | Cost per box |
+|---|---|---|---|---|---|
+| **New default: F, Claude Fable, 3 votes** | 51.6% | 71.0% | 74.2% | **48.4%** (15 of 31) | $0.1105 |
+| F, Claude Fable, one run | 51.6% | 74.2% | 74.2% | **48.4%** (15 of 31) | $0.0382 |
+| Old default (PR #4): F, Claude Sonnet, one run | 38.7% | 45.2% | 67.7% | **35.5%** (11 of 31) | $0.0105 |
+
+**Unsure flag of the default:** a box is flagged when its 3 runs do not all agree on both material
+and shape. On the held-out boxes it flagged **4 of 31 boxes and caught 3 of the 16 wrong answers
+(19%)**.
+
+| Runs agreeing (material and shape) | Boxes | Right | Wrong |
+|---|---|---|---|
+| 3 of 3 | 27 | 14 | 13 |
+| 2 of 3 | 3 | 0 | 3 |
+| all different | 1 | 1 | 0 |
+
+In plain terms:
+- **Fable beats Sonnet** by 4 boxes.
+- **Voting added nothing to accuracy:** 15 of 31 with or without it, at about 3x the cost.
+- **Most wrong answers were the same in all three runs**, so agreement is a weak warning:
+  - pale-oak trapdoors → `iron_trapdoor`;
+  - `andesite` → `purpur_block`;
+  - `cobblestone` → `pink_concrete_powder` under the shader's light;
+  - `red_sandstone` → `red_sandstone_wall`.
+
+## What the numbers mean
+
+- **Small sample.** On 31 boxes, one box is 3.2 points. The held-out boxes are from the same build as
+  the development boxes (other views of the same house), so this is not a measure on other builds,
+  texture packs or lighting.
+- **Every choice was made on 27 development boxes** (4 other screenshots of the same build). These
+  include the model, the settings, the vote and the unsure rule. On those 27 boxes:
+  - Fable got 19 (70.4%); on the held-out boxes 15 of 31 (48.4%);
+  - the vote got 18 (66.7%);
+  - the vote's flag caught 6 of 9 wrong answers.
+
+  The drop shows how optimistic numbers are when they are measured on the boxes they were chosen on.
+- **Cost per box of the default: $0.1105** on the held-out boxes (3 runs; $0.1097 on the development
+  boxes). The app also runs one palette pass per uploaded screenshot, about $0.04 with Fable (4
+  development screenshots: $0.040-0.044 each).
+  - With the app's $15 cap, that is about 130 boxes.
+  - `APP_VOTES=1` gives the same held-out accuracy at $0.038 per box, without the agreement flag.
+
+### Development set (27 boxes, 4 screenshots)
+
+One run each. Full tables and per-box answers: [eval/REAL_DEV.md](eval/REAL_DEV.md).
+
+**Single changes to the PR #4 default (F with Claude Sonnet).** A change was kept only if it gained
+2 or more boxes; none did, so item 3 used the PR #4 configuration unchanged.
+
+| Change | Material | Material top 3 | Shape | Exact | Δ | Cost per box |
+|---|---|---|---|---|---|---|
+| none (baseline, F Sonnet) | 48.1% | 66.7% | 70.4% | **40.7%** (11) | | $0.0106 |
+| effort high | 40.7% | 55.6% | 70.4% | **33.3%** (9) | -2 | $0.0120 |
+| palette pass given as a hint | 29.6% | 59.3% | 70.4% | **25.9%** (7) | -4 | $0.0132 |
+| whole screenshot in the shape call | 48.1% | 77.8% | 88.9% | **44.4%** (12) | +1 | $0.0117 |
+| 20 material options instead of 13 | 40.7% | 63.0% | 70.4% | **37.0%** (10) | -1 | $0.0118 |
+| lookup candidates filtered by shape | 48.1% | 63.0% | 70.4% | **40.7%** (11) | 0 | $0.0107 |
+
+The shape filter drops materials whose blocks are all shape "other" (beds, banners, wire, chains,
+signs, plants) when the box's shape is cube, stairs, slab, wall, fence or pillar. With no model
+calls, it raises the lookup's top-1 material from 0 to 3 of 27. Both shape walls are unchanged
+([eval/SHAPE_FILTER.md](eval/SHAPE_FILTER.md)).
+
+**Models** (F, the PR #4 configuration):
+
+| Model | Material | Material top 3 | Shape | Exact | Cost per box |
+|---|---|---|---|---|---|
+| Claude Sonnet | 48.1% | 66.7% | 70.4% | **40.7%** (11) | $0.0106 |
+| Claude Opus | 51.9% | 70.4% | 81.5% | **44.4%** (12) | $0.0280 |
+| **Claude Fable** | 70.4% | 85.2% | 88.9% | **70.4%** (19) | $0.0383 |
+
+**Vote of 3 (Fable):**
+- the three single runs got 19, 18 and 17; the majority vote got 18, at $0.1097 per box;
+- 3 of 3 agreed on 19 boxes, 16 of them right;
+- 2 of 3 agreed on 8 boxes, 2 of them right.
+
+**Choosing the default.** Your rule: best exact block among configurations under $0.25 per box;
+within 1 box, the cheaper. It picked **F with Fable, one run** (19). You then chose the vote of 3
+(18, within 1 box) before the held-out test, for its agreement flag, and accepted that the flag
+misses the 75% target by one box on these 27 (6 of 9).
+
+**Unsure flag** ([eval/UNSURE_REAL.md](eval/UNSURE_REAL.md)). Signals tried:
+- material confidence;
+- shape confidence;
+- top-two material gap;
+- whether the screenshot's palette contains the answer;
+- vote agreement.
+
+Tuned leave-one-screenshot-out (tune on 3 screenshots, test on the 4th):
+- one run: 4 of 8 wrong answers caught with 6 flags;
+- the vote: 6 of 9 caught with 7 flags.
+
+Neither reached 75%, so nothing beat "flag everything" on the held-out folds. The default uses the
+agreement-only flag you chose instead.
+
+### Effort settings for Claude Sonnet before this round
+
+Before PR #5, **the app and the eval ran Claude Sonnet at different effort settings**.
+- **The evals** sent effort `medium` on every call (`eval/run_fg.py`, `eval/run_real.py`).
+- **The app** sent no effort, so Sonnet used its own default, which is **`high`** for
+  `claude-sonnet-5-5`. Claude Haiku 5.5 and Claude Opus 5.5 default to `medium`, so their numbers
+  are not affected.
+
+Numbers this affects (all measured at `medium`, none matching what the app actually ran):
+- **PR #4's real-build result for its default, F with Sonnet** (11 of 27, $0.0106 per box, its unsure
+  flag numbers; [eval/REAL.md](eval/REAL.md) and the PR #4 README). The closest measurement of the PR #4 app
+  as it ran is this round's "effort high" row: **9 of 27, $0.0120 per box**.
+- **PR #3's method G** (F with Sonnet on both calls) on the fixtures and shape walls, and its F with
+  Sonnet unsure rule ([eval/RESULTS_FG.md](eval/RESULTS_FG.md), [eval/UNSURE.md](eval/UNSURE.md)).
+  They apply to the app only when `APP_METHOD=G` or `APP_MODEL=claude-sonnet-5-5` was set.
+- **The "old default" row of the held-out table** is the eval's configuration (`medium`), not the
+  PR #4 app's `high`.
+
+The app now sends `APP_EFFORT` (default `medium`) on every call, so app and eval match.
+
+## How a block is chosen (the default)
+
+1. **Upload, once per screenshot.** The page sends the whole screenshot to the server once.
+   - **Auto-exposure** (`app/light.py`): one gain for the whole screenshot (99th-percentile luminance
+     brought to 240, gain 1-4, never per box), applied before the lookup and before any image goes to
+     the model.
+   - **Palette pass** (`APP_PALETTE=1`): one Fable call lists up to 25 blocks the build likely uses.
+     The list is shown in the collapsible "Blocks in this build" panel. It is not given to the box
+     calls (`APP_PALETTE_HINT=0`): as a hint it cost Sonnet 4 of 27 boxes.
+   - **Calibrate (optional):** box a block you know and pick its ID. Per-channel factors then
+     correct every later box of the screenshot. The result panel says which block the calibration
+     was set from.
 2. **You draw a box** around one block or one visible face. (A single click identifies a square of
-   the click-size slider instead.) The page sends the screenshot region 3x the box size.
-3. **Call 1, shape and first guesses.** A cached block first shows **one labelled example picture per
-   shape** (11 shapes, from the 128x128 block pictures) and one guidance sentence (an open trapdoor
-   seen face-on is a thin panel; a fence post is thinner than a pillar). Then the model sees a context
-   view (3x the box, box outlined in red) and the box enlarged with nearest-neighbour, and answers
-   with a **shape** from the fixed list, a confidence, up to **3 material guesses** and one sentence.
-4. **Foreground mask** (`app/mask.py`, no API call). The box's pixels are clustered by colour in Lab
-   (k-means, 3 groups, groups closer than ΔE 15 merged). The **block** is the group that dominates the
-   centre; the **background** is any other group whose edge-touching patches cover at least 10% of the
-   box. No colour is hard-coded.
-5. **Texture lookup** (`app/matlookup.py`, no API call). Every material (808) is indexed with every
-   distinct face texture of itself and its shape variants. Each face is scored by **colour** (Lab mean
-   + histogram) **on block pixels only**, plus **pattern** (normalised cross-correlation, shifts up to
-   3 texels, a 4-texel margin ignored) only where the contiguous block region is large enough. No
-   rotations or mirror images. A material's distance is its best face.
-6. **Call 2, material.** The model sees the box again plus the options: the lookup's top 10 and its
-   own 3 guesses (de-duplicated, at most 13). Each option is shown as its flat face texture and its
-   128x128 block picture. It returns the top 3 materials with confidences and one sentence.
+   the click-size slider instead.)
+3. **Call 1, shape and first guesses.** A cached block first shows one labelled example picture per
+   shape (11 shapes). Then the model sees a context view (3x the box, box outlined in red) and the box
+   enlarged, and answers with a **shape**, a confidence, up to **3 material guesses** and one sentence.
+4. **Foreground mask** (`app/mask.py`, no API call): the box's pixels are clustered by colour in Lab.
+   The block is the group that dominates the centre; edge-touching groups are background.
+5. **Texture lookup** (`app/matlookup.py`, no API call): every material (808) is scored by colour on
+   block pixels, plus pattern where the block region is large enough.
+6. **Call 2, material.** The model sees the box again plus 13 options: the lookup's top 10 and its own
+   3 guesses, each as its face texture and its block picture. It returns the top 3 materials with
+   confidences and one sentence.
 7. **Final block = material + shape** (`app/shapes.py compose`). If that combination does not exist,
-   the material's base block is returned and marked unsure: "no fence exists for tuff_bricks".
-8. **Unsure flag**: the lookup and the model disagree, the lookup's best match is farther than
-   0.35015, the material or shape confidence is below 0.55, the combination does not exist, or the
-   block pixels are **too dark** (luminance below 21 after correction). This is PR #3's rule for F
-   with Sonnet ([eval/UNSURE.md](eval/UNSURE.md)), **not retuned** for the PR #4 pipeline.
+   the material's base block is returned and marked unsure.
+8. **Steps 3-7 run 3 times** (the same requests, independent answers; `APP_VOTES`). The majority
+   material and the majority shape give the final block (on a three-way tie, the first run's). The
+   result panel shows:
+   - the 3 most likely final blocks (each of the material top 3 with the voted shape; confidence =
+     material x shape);
+   - "3 of 3 runs agree";
+   - then the material and shape detail.
+9. **Unsure flag:** the 3 runs do not all agree on both material and shape. With `APP_VOTES=1`, Fable
+   uses the rule tuned on the 27 boxes instead: shape confidence < 0.55 or top-two material gap
+   < 0.15.
 
 ### Methods and models
 
-`APP_METHOD` picks the method, `APP_MODEL` the model for every call of it (empty = the method's own
-model, Claude Haiku). `G` is the old name for F with Sonnet.
+`APP_METHOD` picks the method and `APP_MODEL` the model for every call of it. An empty `APP_MODEL`
+means the method's own model, Claude Haiku.
 
-| `APP_METHOD` | What | Cost per box, Haiku | Cost per box, real build |
-|---|---|---|---|
-| `F` (default) | steps 1-8 | $0.00051 | Haiku $0.00057, **Sonnet $0.0106**, Opus $0.0280 |
-| `H` | steps 1-5 and 7: material = the lookup's top material, no call 2 | $0.00024 | Haiku $0.00029 |
-| `H3` | as H when call 1 says cube **and** the mask fills at least 75% of the box; otherwise F | $0.00037 | Haiku $0.00044 |
-| `H2` | as H, but call 2 picks among the lookup's top 5 when its top two are within 0.0297 (PR #3) | $0.00029 | not run |
-| `E`, `D` | old (PR #2): lookup + Haiku picks a block ID / lookup only | ~$0.0005 / $0 | not run |
+| `APP_METHOD` | What | Cost per box on the real build |
+|---|---|---|
+| `F` (default) | steps 1-8 | Haiku $0.00057, Sonnet $0.0106, Opus $0.0280, **Fable $0.0383 per run** |
+| `H` | material = the lookup's top material, no call 2 | Haiku $0.00029 |
+| `H3` | as H when call 1 says cube **and** the mask fills at least 75% of the box; otherwise F | Haiku $0.00044 |
+| `H2` | as H, but call 2 decides close calls (PR #3) | not run |
+| `E`, `D` | old (PR #2): lookup + Haiku picks a block ID / lookup only | not run |
 
-"Cost per box, Haiku" = fixture 02 + plain wall average from `eval/RESULTS_V4.md` (H2: PR #3).
-Models: `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5` (prices in `app/client.py`).
-
-**Why F with Sonnet is the default.** Your rule for the real-build test: best exact block on the 27
-labelled boxes; within 1 box, the cheaper wins. F with Opus got 12, F with Sonnet 11 (within 1 box,
-about 1/3 of Opus's cost per box), F with Haiku 5, H3 3, H 0. Before that test, the rule "best exact
-averaged over fixture 02 and the plain wall, within 2 points the cheaper" had picked **H** (Haiku), and
-PR #3's rule had picked F with Haiku. **F with Sonnet has not been run on the fixtures or shape walls
-with the PR #4 pipeline**, so there is no fixture number for the default.
+Models: `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-fable-5-2` (prices in
+`app/client.py`).
 
 ## Assets are not in this repo
 
@@ -97,57 +216,60 @@ python3.11 -m uvicorn app.main:app --port 8000
 # open http://127.0.0.1:8000/fixture  build a shape-wall fixture from a screenshot
 ```
 
-Settings (`.env` or environment): `APP_METHOD`, `APP_MODEL`; spend ceilings `SPEND_CEILING_USD`
-(all-time total), `HAIKU_CEILING_USD`, `SONNET_CEILING_USD`, `OPUS_CEILING_USD` (all-time per model,
-in `cache/spend.json`). A call over a ceiling is refused with a message.
+### Settings
 
-Using the app: **drag a box** around one block. Every identified spot stays as a marker; click it for
-the final block and its picture, the material top 3 and the matched face, the shape with its
-confidence, both reasons, and whether it is unsure and why. **Calibrate** (see step 1) corrects the
-colour of a shaded or night screenshot. **Show unsure blocks** highlights unsure markers; the
-**Inventory** counts final blocks.
+`.env` or environment. The defaults are the configuration chosen above.
+
+| Setting | Default | What |
+|---|---|---|
+| `APP_METHOD` | `F` | method |
+| `APP_MODEL` | `claude-fable-5-2` | model for every call of the method |
+| `APP_EFFORT` | `medium` | effort for every call |
+| `APP_VOTES` | `3` | runs per box; majority material and majority shape |
+| `APP_PALETTE` | `1` | palette pass on upload, shown in a panel |
+| `APP_PALETTE_HINT` | `0` | also give the palette to every box's calls as a hint |
+| `APP_CONTEXT` | `0` | whole screenshot (downscaled, box outlined) in the shape call |
+| `APP_OPTIONS` | `13` | material options in call 2 |
+| `APP_SHAPE_FILTER` | `0` | drop "other"-shape materials from the lookup for building shapes |
+| `APP_LEDGER`, `APP_CEILING_USD` | `cache/app_spend.json`, `15` | the app's own spend ledger and cap |
+| `SPEND_LEDGER`, `SPEND_CEILING_USD` | `cache/spend_key2.json`, `25` | the evals' ledger and cap |
+| `HAIKU_` / `SONNET_` / `OPUS_` / `FABLE_CEILING_USD` | unset | optional per-model caps (evals) |
+
+The page footer shows the app's spend against its cap. When the cap is reached, every model call is
+refused, and the footer and the result panel say so and how to raise it.
+
+Using the app:
+- **Drag a box** around one block. Each box shows its own loading state with the elapsed seconds; a
+  voted box takes several seconds.
+- Every identified spot stays as a marker. Click it for the 3 most likely blocks, the runs'
+  agreement, the material top 3, the shape and both reasons.
+- **Show unsure blocks** highlights unsure markers.
+- The **Inventory** counts final blocks.
 
 Scored test on your own screenshots: on `/score` upload a screenshot, drag a box, type the true block
-ID; each label saves to `samples/fixture_real_<name>.json`. Then:
+ID. Each label is saved to `samples/fixture_real_<name>.json` (git-ignored). Which screenshots are
+development and which are held-out is fixed in `eval/real_sets.py`.
 
 ```bash
-python3.11 -m eval.run_real                                   # the app default
-python3.11 -m eval.run_real --method F --model claude-opus-5-5
-python3.11 -m eval.run_real --method F --model claude-opus-5-5 --light cal   # + one calibration click per screenshot
-python3.11 -m eval.run_real report                            # rebuild eval/REAL.md, no API calls
+python3.11 -m eval.run_real                                   # the app's model, one run, development boxes
+python3.11 -m eval.run_real --model claude-sonnet-5-5 --effort high --context 1 --options 20 --shape-filter 1 --palette 1
+python3.11 -m eval.run_real --sample 1                        # an independent re-run (votes use samples 0-2)
+python3.11 -m eval.run_real report                            # rebuild eval/REAL_DEV.md, no API calls
+python3.11 -m eval.run_real --set heldout ...                 # held-out boxes; then python3.11 -m eval.report_heldout
 ```
 
-Other evals (responses cached in `cache/`, so reruns only pay for new calls; every run prints a smoke
-test and the projected cost first): `eval.run_v4` (F/H/H3 on the fixtures and walls,
-`eval/RESULTS_V4.md`), `eval.mask_eval`, `eval.light_eval`, `eval.unsure_v4`, `eval.rot_check`,
-`eval.same_texture` (no API), and PR #3's `eval.run_fg`, `eval.unsure_fg`.
+Every run prints a 3-box smoke test and the projected cost first. Responses are cached in `cache/`, so
+reruns only pay for new calls. Other evals: `eval.unsure_real`, `eval.shape_filter_eval` (no API),
+PR #4's `eval.run_v4`, `eval.mask_eval`, `eval.light_eval`, `eval.unsure_v4`, and PR #3's `eval.run_fg`,
+`eval.unsure_fg`.
 
-## Measured results
+## Earlier results
 
-### Real build (the only real-build result)
+### Real build, PR #4 (the same 27 development boxes, PR #4 pipeline, effort `medium`)
 
-**27 boxes on 4 screenshots of one build (Crimson Hearth, a shader-lit house), labelled by hand on
-`/score`. A small sample: one box is 3.7 points.** Auto-exposure, no calibration, effort `medium`,
-one run per method. Full per-box table: [eval/REAL.md](eval/REAL.md).
-
-| Method | Material | Material top 3 | Shape | Exact block | Wrong flagged | Boxes flagged | Cost per box |
-|---|---|---|---|---|---|---|---|
-| F, Opus | 51.9% | 70.4% | 81.5% | **44.4%** (12) | 15 of 15 | 27 of 27 | $0.02803 |
-| **F, Sonnet (default)** | 48.1% | 66.7% | 70.4% | **40.7%** (11) | 15 of 16 | 26 of 27 | $0.01059 |
-| F, Haiku | 22.2% | 44.4% | 66.7% | 18.5% (5) | 22 of 22 | 27 of 27 | $0.00057 |
-| H3, Haiku | 14.8% | 48.1% | 66.7% | 11.1% (3) | 22 of 24 | 25 of 27 | $0.00044 |
-| H, Haiku | 0.0% | 33.3% | 66.7% | 0.0% (0) | 23 of 27 | 23 of 27 | $0.00029 |
-
-The default was picked on these same 27 boxes, so its 40.7% is an optimistic estimate. The lookup
-fails on this build: its top material is right on 0 of 27 boxes. The true material is often second,
-behind a bed, banner, redstone wire, chain or froglight, under the shader's warm light. Methods
-where the lookup decides (H, H3) fall furthest.
-
-**Calibration on the real build** (F with Opus, the best method; one click per screenshot on a
-labelled cobblestone box, left out of scoring; the 4th screenshot has no cobblestone or andesite
-box and is left out): exact block **7 → 9 of 18**, material 44.4% → 61.1%, shape 83.3% → 77.8%.
-4 boxes became right and 2 became wrong. One run each, so part of the change may be run-to-run
-variation in the model's answers.
+[eval/REAL.md](eval/REAL.md). F with Opus 12, F with Sonnet 11 (the PR #4 default; see the effort note
+above), F with Haiku 5, H3 3, H 0. Calibration (F with Opus, one click per screenshot on a cobblestone
+box, 3 screenshots): exact 7 → 9 of 18.
 
 ### Fixtures and shape walls (Claude Haiku, PR #4 pipeline)
 
@@ -209,66 +331,55 @@ plain wall 72.2% → 83.3%, night wall 68.6% → 71.4%. The gains are stairs (pl
 **Rotations and mirroring removed** from the pattern score: H and H3 move by one tile either way on
 each fixture. F loses 3 tiles on fixture 01.
 
-### Unsure flag
-
-Each method's flag was tuned on fixture 01 to catch at least 80% of wrong answers with the fewest
-flags, then checked on fixture 02 and both walls ([eval/UNSURE_V4.md](eval/UNSURE_V4.md)). Cells
-show wrong answers flagged / boxes flagged.
-
-| Method | Fixture 02 | Plain wall | Night wall | Real build |
-|---|---|---|---|---|
-| H (Haiku) | 8 of 9 / 24 of 96 | 17 of 20 / 23 of 36 | 31 of 34 / 32 of 35 | 23 of 27 / 23 of 27 |
-| H3 (Haiku) | 12 of 13 / 34 of 96 | 15 of 18 / 25 of 36 | 29 of 32 / 32 of 35 | 22 of 24 / 25 of 27 |
-| F (Sonnet), PR #3 rule | not run | not run | not run | 15 of 16 / 26 of 27 |
-
-On the real build the default's flag marks 26 of 27 boxes, so it tells you almost nothing there.
-
-### Earlier results
 
 PR #2 and #3 (conditions A-H2, the unmasked lookup, the per-pixel diagnosis, the lookup tuning):
 [eval/RESULTS.md](eval/RESULTS.md), [eval/RESULTS_FG.md](eval/RESULTS_FG.md),
 [eval/LOOKUP_MATERIAL.md](eval/LOOKUP_MATERIAL.md), [eval/PIXEL.md](eval/PIXEL.md),
-[eval/UNSURE.md](eval/UNSURE.md).
+[eval/UNSURE.md](eval/UNSURE.md), [eval/UNSURE_V4.md](eval/UNSURE_V4.md).
 
 ## Known limits
 
-- **The real-build result is 27 boxes from one build**, and the default was chosen on those same
-  boxes. Opus (12) and Sonnet (11) are one box apart. Sonnet and Opus answers vary from run to run,
-  and each condition ran once.
-- **The default has no fixture or wall number.** F with Sonnet was not run with the PR #4 pipeline
-  on them, and its unsure rule is PR #3's, not retuned. On the real build it flags 26 of 27 boxes.
-  The Opus rule is F's Haiku rule and is not tuned for Opus.
-- **The default spends Sonnet money from the same ledger as the evals.** $0.71 is left under
-  `SONNET_CEILING_USD`, about 67 boxes at $0.0106 per box. After that every Sonnet call is refused.
-  Raise the ceiling or set `APP_MODEL=claude-haiku-5-5`.
-- **The lookup breaks on shader lighting.** On the real build its top material is right on 0 of 27
-  boxes. Its candidates are not restricted by shape, so beds, banners, redstone wire and chains can
-  outrank the block. Calibration helped Opus by a net 2 boxes of 18. The lookup alone was not
-  re-scored with calibration on the real build.
-- **Night needs calibration.** Without a calibration click, every method is at 3-9% exact on the night wall.
-- **The mask lowers fixture 02 lookup @1 by 1 tile.** Its constants were set by looking at mask pictures,
-  not by maximising a score.
-- **H vs H3 on the fixtures rests on 1-2 cells** (the rule flipped when rotations were removed).
-- **Trapdoors and fences.** Face-on open trapdoors are mostly still called cubes (1 of 4 per wall).
-  Fences are called pillars. On the real build, Opus called pale-oak trapdoors iron trapdoors.
-- **"Too dark" also flags dark-oak cells and thin posts** whose mask kept the black backdrop.
-- **The page shows the uncorrected screenshot.** Only the lookup and the model see the
-  corrected one.
-- **The two ground-truth fixtures are flat side-face walls in daylight.** No top views and no texture
-  packs were tested.
+- **One build, 58 labelled boxes.** The held-out result is 31 boxes on 3 screenshots of the same house
+  as the 27 development boxes. One box is 3.2 points. Each configuration ran once (the vote: three
+  runs), and the models' answers vary from run to run: Fable's three runs on the development boxes
+  got 19, 18 and 17.
+- **The unsure flag is a weak warning.** On the held-out boxes it caught 3 of 16 wrong answers. Most
+  wrong answers were the same in all three runs. On the development boxes no rule reached the 75%
+  target on held-out folds.
+- **Voting costs 3x and did not raise accuracy** (development 18 vs 19; held-out 15 vs 15). It is in
+  the default for its flag.
+- **The default has no fixture or shape-wall number.** Fable was run only on the real build.
+- **Colour casts still mislead the material.** Examples: `andesite` → `purpur_block` and
+  `cobblestone` → `pink_concrete_powder` under the shader's light. Calibration was not tested with
+  Fable.
+- **Pale-oak trapdoors are called `iron_trapdoor`** (held-out: 2 of 4 pale-oak trapdoor boxes; development:
+  1 of 2 with Fable, both with Opus).
+  Face-on open trapdoors and fences remain hard (PR #4).
+- **The lookup barely works on shader lighting.** Its top-1 material is right on 3 of 27 development
+  boxes even with the shape filter; the model's call 2 does most of the work.
+- **`compose("oak_planks", "slab")` returns `oak_planks`, marked unsure,** because both `oak_slab` and
+  `petrified_oak_slab` exist. This is a pre-existing bug, not fixed in this round.
+- **The "other"-shape table has quirks:** `brown_mushroom_block` is listed as shape "other". The shape
+  filter is off in the default.
+- **The palette hint hurt Sonnet** (7 vs 11 of 27). It was not tested with Fable, so the app only shows
+  the palette.
+- **The app keeps uploaded screenshots in server memory** (the last 20). After a restart, the page
+  uploads the screenshot again automatically when a box is sent.
+- **Night needs calibration** (PR #4: 3-9% exact on the night wall without a click). The page shows
+  the uncorrected screenshot.
 - **Look-alike blocks count as wrong** in the strict score (`stripped_acacia_wood` for
-  `stripped_acacia_log`). The same-visible-texture column counts them as right.
+  `stripped_acacia_log`).
 
 ## Open decisions
 
-1. **Keep F with Sonnet as the default?** It won on 27 real boxes at about 37x H's cost per box, but
-   it has no fixture number. Running it on both fixtures and walls would cost about $2.80 of Sonnet
-   (264 boxes at ~$0.0106).
-2. **Retune the default's unsure flag.** On the real build it flags nearly everything. Tuning on
-   fixture 01 needs about $1 of Sonnet.
-3. **Restrict the lookup's candidates by shape** (no beds, banners, wire or chains for a cube box).
-   This is likely the cheapest fix for H and H3 on real builds, and needs a new round.
-4. **Ask for a calibration click on shaded screenshots?** It is the largest gain on the night wall.
-   On the real build the gain was a net 2 of 18 boxes.
-5. **More real-build labels.** Use other builds, and include a cobblestone or andesite box in every
-   screenshot so each one can be calibrated.
+1. **Keep the vote in the default?** It gives the agreement flag, but no accuracy gain, at 3x the
+   cost. `APP_VOTES=1` costs $0.038 per box with the same held-out accuracy.
+2. **What should the unsure flag be?** Neither the agreement flag (19% caught on the held-out boxes)
+   nor the confidence rule is reliable. The options:
+   - flag everything on real builds;
+   - show agreement as information only;
+   - label more boxes and retune.
+3. **Label other builds.** Every real-build number comes from one house.
+4. **Calibration with Fable** on shaded screenshots: the colour-cast errors above are its target.
+5. **Fix the `oak_slab` / `petrified_oak_slab` compose ambiguity** and the shape-table quirks.
+6. **Whole-screenshot context** gained 1 box with Sonnet; it was not tried with Fable.
