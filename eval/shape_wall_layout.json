@@ -1,0 +1,575 @@
+{
+ "about": "Ground truth for the shape test wall (eval/shape_wall.py). Viewer stands south (+z) of the wall looking north. u/v = front-face centre in blocks from the top-left marker centre, u to the right, v down. A cell's box is its 1 x 1 block front face: u +/- 0.5, v +/- 0.5.",
+ "minecraft": "26.1.2",
+ "mc_data_version": 4790,
+ "grid": {
+  "cols": 8,
+  "rows": 5,
+  "pitch_u": 2,
+  "pitch_v": 3
+ },
+ "marker_block": "magenta_concrete",
+ "marker_click_order": [
+  "top-left",
+  "top-right",
+  "bottom-right",
+  "bottom-left"
+ ],
+ "markers": {
+  "top-left": {
+   "u": 0.0,
+   "v": 0.0
+  },
+  "top-right": {
+   "u": 18.0,
+   "v": 0.0
+  },
+  "bottom-right": {
+   "u": 18.0,
+   "v": 18.0
+  },
+  "bottom-left": {
+   "u": 0.0,
+   "v": 18.0
+  }
+ },
+ "n_cells": 36,
+ "cells": [
+  {
+   "block_id": "polished_tuff",
+   "material": "polished_tuff",
+   "shape": "cube",
+   "section": "stone",
+   "col": 0,
+   "row": 0,
+   "blockstate": {},
+   "u": 2.0,
+   "v": 3.0
+  },
+  {
+   "block_id": "polished_tuff_stairs",
+   "material": "polished_tuff",
+   "shape": "stairs",
+   "section": "stone",
+   "col": 0,
+   "row": 1,
+   "blockstate": {
+    "facing": "east",
+    "half": "bottom",
+    "shape": "straight",
+    "waterlogged": "false"
+   },
+   "u": 2.0,
+   "v": 6.0
+  },
+  {
+   "block_id": "polished_tuff_slab",
+   "material": "polished_tuff",
+   "shape": "slab",
+   "section": "stone",
+   "col": 0,
+   "row": 2,
+   "blockstate": {
+    "type": "bottom",
+    "waterlogged": "false"
+   },
+   "u": 2.0,
+   "v": 9.0
+  },
+  {
+   "block_id": "polished_tuff_wall",
+   "material": "polished_tuff",
+   "shape": "wall",
+   "section": "stone",
+   "col": 0,
+   "row": 3,
+   "blockstate": {
+    "up": "true",
+    "north": "none",
+    "south": "none",
+    "east": "none",
+    "west": "none",
+    "waterlogged": "false"
+   },
+   "u": 2.0,
+   "v": 12.0
+  },
+  {
+   "block_id": "tuff_bricks",
+   "material": "tuff_bricks",
+   "shape": "cube",
+   "section": "stone",
+   "col": 1,
+   "row": 0,
+   "blockstate": {},
+   "u": 4.0,
+   "v": 3.0
+  },
+  {
+   "block_id": "tuff_brick_stairs",
+   "material": "tuff_bricks",
+   "shape": "stairs",
+   "section": "stone",
+   "col": 1,
+   "row": 1,
+   "blockstate": {
+    "facing": "east",
+    "half": "bottom",
+    "shape": "straight",
+    "waterlogged": "false"
+   },
+   "u": 4.0,
+   "v": 6.0
+  },
+  {
+   "block_id": "tuff_brick_slab",
+   "material": "tuff_bricks",
+   "shape": "slab",
+   "section": "stone",
+   "col": 1,
+   "row": 2,
+   "blockstate": {
+    "type": "bottom",
+    "waterlogged": "false"
+   },
+   "u": 4.0,
+   "v": 9.0
+  },
+  {
+   "block_id": "tuff_brick_wall",
+   "material": "tuff_bricks",
+   "shape": "wall",
+   "section": "stone",
+   "col": 1,
+   "row": 3,
+   "blockstate": {
+    "up": "true",
+    "north": "none",
+    "south": "none",
+    "east": "none",
+    "west": "none",
+    "waterlogged": "false"
+   },
+   "u": 4.0,
+   "v": 12.0
+  },
+  {
+   "block_id": "cobblestone",
+   "material": "cobblestone",
+   "shape": "cube",
+   "section": "stone",
+   "col": 2,
+   "row": 0,
+   "blockstate": {},
+   "u": 6.0,
+   "v": 3.0
+  },
+  {
+   "block_id": "cobblestone_stairs",
+   "material": "cobblestone",
+   "shape": "stairs",
+   "section": "stone",
+   "col": 2,
+   "row": 1,
+   "blockstate": {
+    "facing": "east",
+    "half": "bottom",
+    "shape": "straight",
+    "waterlogged": "false"
+   },
+   "u": 6.0,
+   "v": 6.0
+  },
+  {
+   "block_id": "cobblestone_slab",
+   "material": "cobblestone",
+   "shape": "slab",
+   "section": "stone",
+   "col": 2,
+   "row": 2,
+   "blockstate": {
+    "type": "bottom",
+    "waterlogged": "false"
+   },
+   "u": 6.0,
+   "v": 9.0
+  },
+  {
+   "block_id": "cobblestone_wall",
+   "material": "cobblestone",
+   "shape": "wall",
+   "section": "stone",
+   "col": 2,
+   "row": 3,
+   "blockstate": {
+    "up": "true",
+    "north": "none",
+    "south": "none",
+    "east": "none",
+    "west": "none",
+    "waterlogged": "false"
+   },
+   "u": 6.0,
+   "v": 12.0
+  },
+  {
+   "block_id": "stone_bricks",
+   "material": "stone_bricks",
+   "shape": "cube",
+   "section": "stone",
+   "col": 3,
+   "row": 0,
+   "blockstate": {},
+   "u": 8.0,
+   "v": 3.0
+  },
+  {
+   "block_id": "stone_brick_stairs",
+   "material": "stone_bricks",
+   "shape": "stairs",
+   "section": "stone",
+   "col": 3,
+   "row": 1,
+   "blockstate": {
+    "facing": "east",
+    "half": "bottom",
+    "shape": "straight",
+    "waterlogged": "false"
+   },
+   "u": 8.0,
+   "v": 6.0
+  },
+  {
+   "block_id": "stone_brick_slab",
+   "material": "stone_bricks",
+   "shape": "slab",
+   "section": "stone",
+   "col": 3,
+   "row": 2,
+   "blockstate": {
+    "type": "bottom",
+    "waterlogged": "false"
+   },
+   "u": 8.0,
+   "v": 9.0
+  },
+  {
+   "block_id": "stone_brick_wall",
+   "material": "stone_bricks",
+   "shape": "wall",
+   "section": "stone",
+   "col": 3,
+   "row": 3,
+   "blockstate": {
+    "up": "true",
+    "north": "none",
+    "south": "none",
+    "east": "none",
+    "west": "none",
+    "waterlogged": "false"
+   },
+   "u": 8.0,
+   "v": 12.0
+  },
+  {
+   "block_id": "pale_oak_planks",
+   "material": "pale_oak_planks",
+   "shape": "cube",
+   "section": "wood",
+   "col": 4,
+   "row": 0,
+   "blockstate": {},
+   "u": 10.0,
+   "v": 3.0
+  },
+  {
+   "block_id": "pale_oak_stairs",
+   "material": "pale_oak_planks",
+   "shape": "stairs",
+   "section": "wood",
+   "col": 4,
+   "row": 1,
+   "blockstate": {
+    "facing": "east",
+    "half": "bottom",
+    "shape": "straight",
+    "waterlogged": "false"
+   },
+   "u": 10.0,
+   "v": 6.0
+  },
+  {
+   "block_id": "pale_oak_slab",
+   "material": "pale_oak_planks",
+   "shape": "slab",
+   "section": "wood",
+   "col": 4,
+   "row": 2,
+   "blockstate": {
+    "type": "bottom",
+    "waterlogged": "false"
+   },
+   "u": 10.0,
+   "v": 9.0
+  },
+  {
+   "block_id": "pale_oak_fence",
+   "material": "pale_oak_planks",
+   "shape": "fence",
+   "section": "wood",
+   "col": 4,
+   "row": 3,
+   "blockstate": {
+    "north": "false",
+    "south": "false",
+    "east": "false",
+    "west": "false",
+    "waterlogged": "false"
+   },
+   "u": 10.0,
+   "v": 12.0
+  },
+  {
+   "block_id": "pale_oak_trapdoor",
+   "material": "pale_oak_planks",
+   "shape": "trapdoor",
+   "section": "wood",
+   "col": 4,
+   "row": 4,
+   "blockstate": {
+    "facing": "north",
+    "half": "bottom",
+    "open": "true",
+    "powered": "false",
+    "waterlogged": "false"
+   },
+   "u": 10.0,
+   "v": 15.0
+  },
+  {
+   "block_id": "spruce_planks",
+   "material": "spruce_planks",
+   "shape": "cube",
+   "section": "wood",
+   "col": 5,
+   "row": 0,
+   "blockstate": {},
+   "u": 12.0,
+   "v": 3.0
+  },
+  {
+   "block_id": "spruce_stairs",
+   "material": "spruce_planks",
+   "shape": "stairs",
+   "section": "wood",
+   "col": 5,
+   "row": 1,
+   "blockstate": {
+    "facing": "east",
+    "half": "bottom",
+    "shape": "straight",
+    "waterlogged": "false"
+   },
+   "u": 12.0,
+   "v": 6.0
+  },
+  {
+   "block_id": "spruce_slab",
+   "material": "spruce_planks",
+   "shape": "slab",
+   "section": "wood",
+   "col": 5,
+   "row": 2,
+   "blockstate": {
+    "type": "bottom",
+    "waterlogged": "false"
+   },
+   "u": 12.0,
+   "v": 9.0
+  },
+  {
+   "block_id": "spruce_fence",
+   "material": "spruce_planks",
+   "shape": "fence",
+   "section": "wood",
+   "col": 5,
+   "row": 3,
+   "blockstate": {
+    "north": "false",
+    "south": "false",
+    "east": "false",
+    "west": "false",
+    "waterlogged": "false"
+   },
+   "u": 12.0,
+   "v": 12.0
+  },
+  {
+   "block_id": "spruce_trapdoor",
+   "material": "spruce_planks",
+   "shape": "trapdoor",
+   "section": "wood",
+   "col": 5,
+   "row": 4,
+   "blockstate": {
+    "facing": "north",
+    "half": "bottom",
+    "open": "true",
+    "powered": "false",
+    "waterlogged": "false"
+   },
+   "u": 12.0,
+   "v": 15.0
+  },
+  {
+   "block_id": "oak_planks",
+   "material": "oak_planks",
+   "shape": "cube",
+   "section": "wood",
+   "col": 6,
+   "row": 0,
+   "blockstate": {},
+   "u": 14.0,
+   "v": 3.0
+  },
+  {
+   "block_id": "oak_stairs",
+   "material": "oak_planks",
+   "shape": "stairs",
+   "section": "wood",
+   "col": 6,
+   "row": 1,
+   "blockstate": {
+    "facing": "east",
+    "half": "bottom",
+    "shape": "straight",
+    "waterlogged": "false"
+   },
+   "u": 14.0,
+   "v": 6.0
+  },
+  {
+   "block_id": "oak_slab",
+   "material": "oak_planks",
+   "shape": "slab",
+   "section": "wood",
+   "col": 6,
+   "row": 2,
+   "blockstate": {
+    "type": "bottom",
+    "waterlogged": "false"
+   },
+   "u": 14.0,
+   "v": 9.0
+  },
+  {
+   "block_id": "oak_fence",
+   "material": "oak_planks",
+   "shape": "fence",
+   "section": "wood",
+   "col": 6,
+   "row": 3,
+   "blockstate": {
+    "north": "false",
+    "south": "false",
+    "east": "false",
+    "west": "false",
+    "waterlogged": "false"
+   },
+   "u": 14.0,
+   "v": 12.0
+  },
+  {
+   "block_id": "oak_trapdoor",
+   "material": "oak_planks",
+   "shape": "trapdoor",
+   "section": "wood",
+   "col": 6,
+   "row": 4,
+   "blockstate": {
+    "facing": "north",
+    "half": "bottom",
+    "open": "true",
+    "powered": "false",
+    "waterlogged": "false"
+   },
+   "u": 14.0,
+   "v": 15.0
+  },
+  {
+   "block_id": "dark_oak_planks",
+   "material": "dark_oak_planks",
+   "shape": "cube",
+   "section": "wood",
+   "col": 7,
+   "row": 0,
+   "blockstate": {},
+   "u": 16.0,
+   "v": 3.0
+  },
+  {
+   "block_id": "dark_oak_stairs",
+   "material": "dark_oak_planks",
+   "shape": "stairs",
+   "section": "wood",
+   "col": 7,
+   "row": 1,
+   "blockstate": {
+    "facing": "east",
+    "half": "bottom",
+    "shape": "straight",
+    "waterlogged": "false"
+   },
+   "u": 16.0,
+   "v": 6.0
+  },
+  {
+   "block_id": "dark_oak_slab",
+   "material": "dark_oak_planks",
+   "shape": "slab",
+   "section": "wood",
+   "col": 7,
+   "row": 2,
+   "blockstate": {
+    "type": "bottom",
+    "waterlogged": "false"
+   },
+   "u": 16.0,
+   "v": 9.0
+  },
+  {
+   "block_id": "dark_oak_fence",
+   "material": "dark_oak_planks",
+   "shape": "fence",
+   "section": "wood",
+   "col": 7,
+   "row": 3,
+   "blockstate": {
+    "north": "false",
+    "south": "false",
+    "east": "false",
+    "west": "false",
+    "waterlogged": "false"
+   },
+   "u": 16.0,
+   "v": 12.0
+  },
+  {
+   "block_id": "dark_oak_trapdoor",
+   "material": "dark_oak_planks",
+   "shape": "trapdoor",
+   "section": "wood",
+   "col": 7,
+   "row": 4,
+   "blockstate": {
+    "facing": "north",
+    "half": "bottom",
+    "open": "true",
+    "powered": "false",
+    "waterlogged": "false"
+   },
+   "u": 16.0,
+   "v": 15.0
+  }
+ ]
+}
