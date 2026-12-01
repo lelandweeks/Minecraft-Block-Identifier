@@ -36,7 +36,7 @@ def _check_config() -> None:
     settings.require_assets()
     assets.block_ids()
     lookup.index()  # build or load cache/texture_features.npz now, not on the first click
-    if settings.app_method in ("F", "G"):
+    if settings.app_method in pipeline.MODELS:
         idx = matlookup.index("all")    # material faces (cache/material_faces_all.npz)
         p = matlookup.PARAMS
         idx.bank(p["sub"], p["dihedral"])
@@ -116,7 +116,7 @@ async def identify_box(file: UploadFile = File(...), box: str = Form(...), metho
     img = await _read_image(file)
     m = (method or settings.app_method).upper()
     if m not in pipeline.MODELS:
-        raise HTTPException(400, f"identify_box runs method F or G, not {m!r}.")
+        raise HTTPException(400, f"identify_box runs method F, G, H or H2, not {m!r}.")
     try:
         b = [float(v) for v in json.loads(box)]
         assert len(b) == 4 and b[2] - b[0] >= 4 and b[3] - b[1] >= 4
@@ -124,7 +124,7 @@ async def identify_box(file: UploadFile = File(...), box: str = Form(...), metho
         raise HTTPException(400, "box must be [x0, y0, x1, y1] with each side at least 4 pixels.")
     b = [max(0, b[0]), max(0, b[1]), min(img.width, b[2]), min(img.height, b[3])]
     client = get_client()
-    result, cost = await _run(pipeline.identify_box(client, img, b, pipeline.MODELS[m]))
+    result, cost = await _run(pipeline.identify_box(client, img, b, m))
     result["new_cost_usd"] = round(cost["cost"], 6)
     result["box_size"] = [round(b[2] - b[0]), round(b[3] - b[1])]
     result["spend"] = client.spend.summary()

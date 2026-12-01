@@ -205,11 +205,11 @@ async def analyze(client: ModelClient, img: Image.Image, method: str | None = No
     regions, dropped, step1 = await find_regions(client, img)
 
     async def one(r):
-        if method in ("F", "G"):   # material + shape on the region's box in the full screenshot
+        if method in ("F", "G", "H", "H2"):   # material + shape on the region's box in the full screenshot
             from app import pipeline
             W, H = img.size
             b = [r["box"][0] * W, r["box"][1] * H, r["box"][2] * W, r["box"][3] * H]
-            res, c = await pipeline.identify_box(client, img, b, pipeline.MODELS[method])
+            res, c = await pipeline.identify_box(client, img, b, method)
             return res, c["cost"]
         return await identify_crop(client, crop_box(img, r["box"]), r["candidates"], method)
 

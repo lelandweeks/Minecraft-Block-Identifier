@@ -12,7 +12,8 @@
 4. Final block = compose(material, shape) (app/shapes.py). If that combination does not exist, the
    material's base block is returned and marked unsure: "no <shape> exists for <material>".
 
-F = Claude Haiku for both calls, G = Claude Sonnet for both calls. Method E (app/verify.py) is unchanged.
+F = Claude Haiku for both calls, G = Claude Sonnet for both calls. H and H2 (Haiku) skip call 2, or make it
+only when the lookup is undecided; see MODELS. Method E (app/verify.py) is unchanged.
 """
 from __future__ import annotations
 
@@ -26,7 +27,11 @@ from app import assets, matlookup, shapes
 from app.client import ModelClient, ModelError, ToolResult, image_block
 from app.config import settings
 
-MODELS = {"F": "claude-haiku-5-5", "G": "claude-sonnet-5-5"}
+MODELS = {"F": "claude-haiku-5-5", "G": "claude-sonnet-5-5", "H": "claude-haiku-5-5", "H2": "claude-haiku-5-5"}
+# H:  material = the lookup's top material, shape = call 1's shape; no call 2.
+# H2: as H, but when the lookup's top two materials are close (distance gap < settings.h2_close), call 2
+#     decides between the lookup's top H2_OPTIONS materials.
+H2_OPTIONS = 5
 LOOKUP_K = 10
 MODEL_GUESSES = 3
 MAX_OPTIONS = 15
@@ -271,35 +276,74 @@ def _fresh(res: ToolResult) -> float:
     return 0.0 if res.cached else res.cost_usd
 
 
-async def identify_box(client: ModelClient, img: Image.Image, box: list[int], model: str,
-                       effort: str | None = None) -> tuple[dict, dict]:
-    """Run the pipeline on one box. Returns (result, {"cost": new spend, "usage": [...]})."""
+def lookup_gap(lk: dict) -> float | None:
+    """Distance gap between the lookup's top two materials (small = undecided)."""
+    t = lk["top"]
+    return t[1]["distance"] - t[0]["distance"] if len(t) >= 2 else None
+
+
+def unsure_reasons_h(shape_conf: float | None, gap: float | None, compose_reason: str = "",
+                     rule: dict | None = None, method: str = "H") -> list[str]:
+    """H/H2 flag: low shape confidence, or the lookup's top two materials are close (tuned, eval/UNSURE.md)."""
+    r = rule or settings.unsure_fg[method]
+    out = [compose_reason] if compose_reason else []
+    if shape_conf is None or shape_conf < r["t_shape"]:
+        out.append(f"low shape confidence ({shape_conf or 0:.2f} < {r['t_shape']})")
+    if gap is not None and gap < r["t_gap"]:
+        out.append(f"the texture lookup's top two materials are close (gap {gap:.3f} < {r['t_gap']})")
+    return out
+
+
+async def identify_box(client: ModelClient, img: Image.Image, box: list[int], method: str = "F",
+                       effort: str | None = None, close: float | None = None) -> tuple[dict, dict]:
+    """Run method F, G, H or H2 on one box. Returns (result, {"cost": new spend, "usage": [...], ...}).
+    `close` overrides H2's closeness threshold (the eval uses infinity on fixture 01 to tune it)."""
+    model = MODELS[method]
     view, crop_up = make_views(img, box)
     tight = img.convert("RGB").crop(tuple(int(round(v)) for v in box))
     c1, r1 = await call1(client, view, crop_up, model, effort)
     lk = matlookup.lookup_materials(tight, k=LOOKUP_K, shape=c1["shape"])
     lk_mats = [x["material"] for x in lk["top"]]
+    if not lk_mats:
+        raise ModelError("The texture lookup returned no material.")
     faces = {x["material"]: x["face"] for x in lk["top"]}
-    options = option_set(lk_mats, [m["material"] for m in c1["materials"]])
-    c2, r2 = await call2(client, crop_up, options, faces, c1["shape"], model, effort)
-    if not c2["top3"]:
-        raise ModelError("The material call returned no valid material.")
-    mat = c2["top3"][0]["material"]
+    gap = lookup_gap(lk)
+    calls, r2, c2 = [r1], None, None
+    if method in ("F", "G"):
+        options = option_set(lk_mats, [m["material"] for m in c1["materials"]])
+    else:
+        options = lk_mats[:H2_OPTIONS]
+        threshold = settings.h2_close if close is None else close
+        if method == "H2" and gap is not None and gap < threshold:
+            c2, r2 = await call2(client, crop_up, options, faces, c1["shape"], model, effort)
+    if method in ("F", "G"):
+        c2, r2 = await call2(client, crop_up, options, faces, c1["shape"], model, effort)
+    if r2 is not None:
+        calls.append(r2)
+        if not c2["top3"]:
+            raise ModelError("The material call returned no valid material.")
+        materials_top3, reason_material = c2["top3"], c2["reason"]
+    else:   # H, or H2 with a clear lookup winner: the lookup decides
+        materials_top3 = [{"material": x["material"], "confidence": None, "distance": x["distance"]} for x in lk["top"][:3]]
+        reason_material = (f"Texture lookup: best match {lk_mats[0]} (distance {lk['top'][0]['distance']:.3f}"
+                           + (f", next {lk_mats[1]} at +{gap:.3f}" if gap is not None else "") + "); no material call.")
+    mat = materials_top3[0]["material"]
     comp = shapes.compose(mat, c1["shape"])
     lk_entry = next((x for x in lk["top"] if x["material"] == mat), None)
-    method = next((k for k, v in MODELS.items() if v == model), "F")
-    reasons = unsure_reasons(method, c2["top3"][0]["confidence"], c1["shape_confidence"],
-                             lk_mats[0] if lk_mats else None, lk["top"][0]["distance"] if lk["top"] else None,
-                             mat, comp["reason"])
+    if method in ("F", "G"):
+        reasons = unsure_reasons(method, materials_top3[0]["confidence"], c1["shape_confidence"], lk_mats[0],
+                                 lk["top"][0]["distance"], mat, comp["reason"])
+    else:
+        reasons = unsure_reasons_h(c1["shape_confidence"], gap, comp["reason"], method=method)
     result = {
         "method": method, "model": model,
         "block_id": comp["block_id"], "exact": comp["exact"],
-        "material": mat, "materials_top3": c2["top3"],
+        "material": mat, "materials_top3": materials_top3, "material_call": r2 is not None,
         "shape": c1["shape"], "shape_confidence": c1["shape_confidence"],
-        "reason_shape": c1["reason"], "reason_material": c2["reason"],
-        "model_guesses": c1["materials"], "options": sorted(options),
+        "reason_shape": c1["reason"], "reason_material": reason_material,
+        "model_guesses": c1["materials"], "options": sorted(options), "lookup_gap": gap,
         "lookup": lk, "matched_face": lk_entry["face_label"] if lk_entry else None,
         "unsure": bool(reasons), "unsure_reasons": reasons,
     }
-    return result, {"cost": _fresh(r1) + _fresh(r2), "usage": [r1.usage, r2.usage],
-                    "cost_at_call": r1.cost_usd + r2.cost_usd, "cached": r1.cached and r2.cached}
+    return result, {"cost": sum(_fresh(r) for r in calls), "usage": [r.usage for r in calls],
+                    "cost_at_call": sum(r.cost_usd for r in calls), "cached": all(r.cached for r in calls)}

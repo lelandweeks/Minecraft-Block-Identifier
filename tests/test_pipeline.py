@@ -38,7 +38,7 @@ def _wall(face: str) -> tuple[Image.Image, list[int]]:
 def test_pipeline_composes_material_and_shape():
     img, box = _wall("tuff_bricks")
     fc = FakeClient("stairs", ["tuff_brick_stairs", "stone_bricks"], [("tuff_bricks", 0.9), ("stone_bricks", 0.3)], [])
-    res, cost = asyncio.run(pipeline.identify_box(fc, img, box, "claude-haiku-5-5"))
+    res, cost = asyncio.run(pipeline.identify_box(fc, img, box, "F"))
     assert res["block_id"] == "tuff_brick_stairs" and res["exact"]
     assert res["model_guesses"][0]["material"] == "tuff_bricks"          # block ID mapped to its material
     assert "tuff_bricks" in res["options"] and len(res["options"]) <= pipeline.MAX_OPTIONS
@@ -52,7 +52,7 @@ def test_pipeline_composes_material_and_shape():
 def test_missing_combination_returns_base_block_and_is_unsure():
     img, box = _wall("tuff_bricks")
     fc = FakeClient("fence", ["tuff_bricks"], [("tuff_bricks", 0.95)], [])
-    res, _ = asyncio.run(pipeline.identify_box(fc, img, box, "claude-haiku-5-5"))
+    res, _ = asyncio.run(pipeline.identify_box(fc, img, box, "F"))
     assert res["block_id"] == "tuff_bricks" and not res["exact"] and res["unsure"]
     assert "no fence exists for tuff_bricks" in res["unsure_reasons"]
 
@@ -75,3 +75,18 @@ def test_to_material():
     assert pipeline.to_material("minecraft:Oak Stairs") == "oak_planks"
     assert pipeline.to_material("tuff_bricks") == "tuff_bricks"
     assert pipeline.to_material("definitely_not_a_block") is None
+
+
+def test_h_skips_the_material_call_and_h2_calls_it_only_when_close():
+    img, box = _wall("tuff_bricks")
+    fc = FakeClient("stairs", ["stone_bricks"], [("stone_bricks", 0.9)], [])
+    res, cost = asyncio.run(pipeline.identify_box(fc, img, box, "H"))
+    assert len(fc.sent) == 1 and not res["material_call"]
+    assert res["block_id"] == "tuff_brick_stairs" and res["materials_top3"][0]["confidence"] is None
+    fc = FakeClient("stairs", ["stone_bricks"], [("stone_bricks", 0.9)], [])
+    res, _ = asyncio.run(pipeline.identify_box(fc, img, box, "H2", close=0.0))     # never close
+    assert len(fc.sent) == 1 and res["material"] == "tuff_bricks"
+    fc = FakeClient("stairs", ["stone_bricks"], [("stone_bricks", 0.9)], [])
+    res, _ = asyncio.run(pipeline.identify_box(fc, img, box, "H2", close=float("inf")))   # always close
+    assert len(fc.sent) == 2 and res["material_call"] and res["material"] == "stone_bricks"
+    assert len(res["options"]) == pipeline.H2_OPTIONS and res["block_id"] == "stone_brick_stairs"

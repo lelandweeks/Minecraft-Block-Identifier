@@ -51,6 +51,7 @@ class Settings:
     lookup_distance_threshold_d: float  # D (lookup only): same, for the lookup-only method
     app_method: str  # "F" (material + shape, Haiku) | "G" (same, Sonnet) | "E" (old: lookup + Haiku) | "D" (lookup only)
     unsure_fg: dict  # F/G unsure rule per method: t_material, t_shape, disagree, t_dist (see eval/UNSURE.md)
+    h2_close: float  # H2: make the material call when the lookup's top-two distance gap is below this
     click_crop_px: int  # default square crop side for a single click, in screenshot pixels
     max_concurrency: int
     max_references: int
@@ -65,8 +66,8 @@ class Settings:
         # Default F (material + shape, Haiku): exact block 62.0% vs E 49.0% on 192 tiles, ~$0.001 per box.
         # G (Sonnet) scores 78.1% at ~$0.01 per box (eval/RESULTS_FG.md).
         method = env("APP_METHOD", "F").upper()
-        if method not in ("D", "E", "F", "G"):
-            raise ConfigError(f"APP_METHOD must be D, E, F or G (got {method!r})")
+        if method not in ("D", "E", "F", "G", "H", "H2"):
+            raise ConfigError(f"APP_METHOD must be D, E, F, G, H or H2 (got {method!r})")
         return cls(
             renders_dir=Path(env("BLOCK_RENDERS_DIR", DEFAULT_RENDERS_DIR)),
             textures_dir=Path(env("BLOCK_TEXTURES_DIR", DEFAULT_TEXTURES_DIR)),
@@ -81,7 +82,10 @@ class Settings:
             app_method=method,
             # Tuned on fixture 01 only by eval/unsure_fg.py (eval/UNSURE.md). A threshold of 0 = signal off.
             unsure_fg={"F": {"t_material": 0.0, "t_shape": 0.0, "disagree": True, "t_dist": 0.2567},
-                       "G": {"t_material": 0.55, "t_shape": 0.55, "disagree": True, "t_dist": 0.35015}},
+                       "G": {"t_material": 0.55, "t_shape": 0.55, "disagree": True, "t_dist": 0.35015},
+                       # H/H2: off until eval/unsure_fg.py tunes them.
+                       "H": {"t_shape": 0.0, "t_gap": 0.0}, "H2": {"t_shape": 0.0, "t_gap": 0.0}},
+            h2_close=float(env("H2_CLOSE", "0.0297")),   # tuned on fixture 01 by eval/h2_tune.py (eval/H2.md)
             click_crop_px=int(env("CLICK_CROP_PX", "64")),
             max_concurrency=int(env("MAX_CONCURRENCY", "6")),
             max_references=int(env("MAX_REFERENCES", "12")),

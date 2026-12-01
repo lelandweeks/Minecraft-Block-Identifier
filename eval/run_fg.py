@@ -3,10 +3,13 @@
     python -m eval.run_fg F --smoke-only     # 10-tile smoke test + projected cost, no full run
     python -m eval.run_fg F                  # smoke test, projection, then the full run if it fits the budget
     python -m eval.run_fg G
+    python -m eval.run_fg H                  # lookup material + call-1 shape (one Haiku call)
+    python -m eval.run_fg H2all --only fixture01   # H2 with the material call on every tile: tunes H2 (eval/h2_tune.py)
+    python -m eval.run_fg H2                 # H2 with the tuned closeness threshold
     python -m eval.run_fg report             # no API calls: rebuild eval/RESULTS_FG.md from the cache
 
 Tiles: the 192 ground-truth tiles (fixture 01 + 02, box = the fixture's crop) and, when they exist, the
-shape-wall fixtures in samples/ (fixture_shape_wall_plain.json, fixture_shape_wall_shader.json).
+shape-wall fixtures in samples/ (fixture_shape_wall_plain.json, fixture_shape_wall_night.json).
 Conditions A-E are NOT rerun: their numbers are read from eval/results_de.json.
 Every model response is cached in cache/responses, so a rerun only pays for calls not made before.
 """
@@ -31,7 +34,7 @@ from eval.run import load_tiles, pct, smoke_subset, sum_usage
 
 EFFORT = "medium"   # both models; Haiku's default, one step below Sonnet's default
 FIX1, FIX2 = "fixture_a3_groundtruth_01", "fixture_a3_groundtruth_02"
-WALLS = ("shape_wall_plain", "shape_wall_shader")
+WALLS = ("shape_wall_plain", "shape_wall_night")
 OUT_JSON = REPO_ROOT / "eval" / "results_fg.json"
 OUT_MD = REPO_ROOT / "eval" / "RESULTS_FG.md"
 LABELS = {
@@ -40,7 +43,12 @@ LABELS = {
     "E": "E. lookup top 10 + Haiku top 3, Haiku chooses with 128x128 pictures",
     "F": "F. material + shape, Claude Haiku (both calls)",
     "G": "G. material + shape, Claude Sonnet (both calls)",
+    "H": "H. lookup material + Haiku shape, no material call (proposed after fixture 02 results were seen)",
+    "H2": "H2. as H, Haiku decides between the lookup's top 5 when the top two are close",
 }
+CONDS = ("F", "G", "H", "H2")
+# Run-only variant: H2 with the material call on every tile, used only to tune H2's threshold on fixture 01.
+METHOD_OF = {"H2all": ("H2", float("inf"))}
 
 
 # ---------- tiles ----------
@@ -83,14 +91,14 @@ def tkey(t: dict) -> str:
 # ---------- running ----------
 
 async def run(client: ModelClient, tiles: list[dict], cond: str, store: dict) -> None:
-    model = MODELS[cond]
+    method, close = METHOD_OF.get(cond, (cond, None))
 
     async def one(t):
         k = tkey(t)
         if k in store:
             return
         try:
-            res, cost = await identify_box(client, image(t), t["box"], model, EFFORT)
+            res, cost = await identify_box(client, image(t), t["box"], method, EFFORT, close)
         except BudgetExceeded:
             raise
         except ModelError as e:
@@ -98,7 +106,8 @@ async def run(client: ModelClient, tiles: list[dict], cond: str, store: dict) ->
             return
         store[k] = {**{x: res[x] for x in ("block_id", "exact", "material", "materials_top3", "shape",
                                             "shape_confidence", "reason_shape", "reason_material", "model_guesses",
-                                            "options", "matched_face", "unsure", "unsure_reasons")},
+                                            "options", "matched_face", "unsure", "unsure_reasons", "material_call",
+                                            "lookup_gap")},
                     "lookup_mode": res["lookup"]["mode"],
                     "lookup_top10": [[x["material"], x["distance"], x["face_label"]] for x in res["lookup"]["top"]],
                     "cost": cost["cost"], "cost_at_call": cost["cost_at_call"], "usage": cost["usage"]}
@@ -169,22 +178,29 @@ def save_store(store: dict, extra: dict | None = None) -> None:
     payload = json.loads(OUT_JSON.read_text()) if OUT_JSON.is_file() else {}
     payload.update(extra or {})
     payload["tiles"] = store
-    OUT_JSON.write_text(json.dumps(payload, indent=1))
+    OUT_JSON.write_text(json.dumps(payload, separators=(",", ":")))
 
 
 # ---------- report ----------
 
 def refresh_unsure(store_all: dict) -> None:
     """Recompute each stored tile's unsure flag with the app's current (tuned) rule."""
-    from app.pipeline import unsure_reasons
+    from app.config import settings as cfg
+    from app.pipeline import unsure_reasons, unsure_reasons_h
     for c, st in store_all.items():
+        if c not in CONDS or c not in cfg.unsure_fg:
+            continue
         for r in st.values():
             if "error" in r:
                 continue
             lk = r["lookup_top10"][0] if r["lookup_top10"] else [None, None]
             comp = shapes.compose(r["material"], r["shape"])
-            r["unsure_reasons"] = unsure_reasons(c, r["materials_top3"][0]["confidence"] if r["materials_top3"] else None,
-                                                 r["shape_confidence"], lk[0], lk[1], r["material"], comp["reason"])
+            if c in ("F", "G"):
+                r["unsure_reasons"] = unsure_reasons(c, r["materials_top3"][0]["confidence"] if r["materials_top3"] else None,
+                                                     r["shape_confidence"], lk[0], lk[1], r["material"], comp["reason"])
+            else:
+                gap = r["lookup_top10"][1][1] - r["lookup_top10"][0][1] if len(r["lookup_top10"]) > 1 else None
+                r["unsure_reasons"] = unsure_reasons_h(r["shape_confidence"], gap, comp["reason"], method=c)
             r["unsure"] = bool(r["unsure_reasons"])
 
 
@@ -194,7 +210,7 @@ def report(store_all: dict) -> dict:
     gt = gt_tiles()
     walls = wall_tiles()
     res = {"effort": EFFORT, "conditions": {}, "per_fixture": {}, "walls": {}}
-    for c in ("F", "G"):
+    for c in CONDS:
         st = store_all.get(c, {})
         if not any(tkey(t) in st for t in gt):
             continue
@@ -225,7 +241,7 @@ def report(store_all: dict) -> dict:
                  f"| {pct(r['strict']['top3'])} | {pct(r['look_identical']['top3'])} | {pct(r['candidate_recall'])} "
                  f"| {pct(f2)} | ${r['cost_usd']:.4f} |")
     if res["conditions"]:
-        L += ["", "## F and G: material and shape, per fixture", "",
+        L += ["", "## F, G, H and H2: material and shape, per fixture", "",
               "| Condition | Set | Exact block | Material | Material top-3 | Shape (cube = pillar) | Material in options | Lookup top-10 material recall | Errors |",
               "|---|---|---|---|---|---|---|---|---|"]
         for c in res["conditions"]:
@@ -244,7 +260,7 @@ def report(store_all: dict) -> dict:
               "method; shown because the lookup and the model often disagree.", "",
               "| Condition | 01 exact (call 2 material) | 01 exact (lookup material) | 02 exact (call 2 material) | 02 exact (lookup material) |",
               "|---|---|---|---|---|"]
-        for c in res["conditions"]:
+        for c in [c for c in res["conditions"] if c in ("F", "G")]:
             st = store_all[c]
             row = [c]
             for f in (FIX1, FIX2):
@@ -260,6 +276,24 @@ def report(store_all: dict) -> dict:
             L += [f"### 20 most common confusions, {c}", "", "| True block | Predicted | Count |", "|---|---|---|"]
             L += [f"| `{x['truth']}` | `{x['predicted']}` | {x['count']} |" for x in res["conditions"][c]["top_confusions"]]
             L.append("")
+    if res["walls"] and len(res["walls"]) == len(WALLS):
+        # App default rule (set by the user): best exact-block accuracy averaged over the plain and night walls;
+        # within 2 cells of the best, the cheaper method wins. Cost = eval average per box on the fixtures.
+        avg = {c: sum(res["walls"][w][c]["overall"]["strict"]["top1"] * len(wall_tiles()[w]) for w in WALLS) / len(WALLS)
+               for c in CONDS if all(c in res["walls"][w] for w in WALLS)}
+        per_box = {c: res["conditions"][c]["cost_usd"] / res["conditions"][c]["n_tiles"] for c in avg}
+        top = max(avg.values())
+        close = [c for c in avg if top - avg[c] <= 2]
+        winner = min(close, key=lambda c: (per_box[c], -avg[c]))
+        res["default_rule"] = {"avg_exact_cells": avg, "cost_per_box_usd": per_box, "within_2_cells": close, "winner": winner}
+        L += ["## App default (rule: best exact block averaged over the two walls; within 2 cells, the cheaper wins)", "",
+              "| Method | Plain exact (cells) | Night exact (cells) | Average (cells of 36) | Cost per box (fixture eval average) |",
+              "|---|---|---|---|---|"]
+        for c in sorted(avg, key=lambda c: -avg[c]):
+            pl = round(res["walls"][WALLS[0]][c]["overall"]["strict"]["top1"] * 36)
+            ni = round(res["walls"][WALLS[1]][c]["overall"]["strict"]["top1"] * 36)
+            L.append(f"| {c} | {pl} | {ni} | {avg[c]:.1f} | ${per_box[c]:.5f} |")
+        L += ["", f"Within 2 cells of the best ({top:.1f}): {', '.join(close)}. **Default: {winner}** (cheapest of those).", ""]
     if res["walls"]:
         L += ["## Shape wall", "", "36 cells per screenshot (`eval/shape_wall_layout.json`).", "",
               "| Screenshot | Model | Material | Shape (cube = pillar) | Exact block | Material top-3 | Errors | Cost |",
@@ -290,15 +324,17 @@ async def main(cond: str, smoke_only: bool, only: str | None) -> int:
         payload = json.loads(OUT_JSON.read_text())
         res = report(payload["by_condition"])
         payload["summary"] = res
-        OUT_JSON.write_text(json.dumps(payload, indent=1))
+        OUT_JSON.write_text(json.dumps(payload, separators=(",", ":")))
         print(f"Wrote {OUT_MD.relative_to(REPO_ROOT)}")
         return 0
     client = ModelClient()
-    model = MODELS[cond]
+    model = MODELS[METHOD_OF.get(cond, (cond,))[0]]
     gt = gt_tiles()
     walls = wall_tiles()
     sets = {"fixtures": gt, **walls}
-    if only:
+    if only == "fixture01":
+        sets = {"fixture01": [t for t in gt if t["fixture"] == FIX1]}
+    elif only:
         sets = {k: v for k, v in sets.items() if k == only}
     payload = json.loads(OUT_JSON.read_text()) if OUT_JSON.is_file() else {"by_condition": {}}
     store = payload["by_condition"].setdefault(cond, {})
@@ -309,7 +345,7 @@ async def main(cond: str, smoke_only: bool, only: str | None) -> int:
     smoke = smoke_subset(gt) if "fixtures" in sets else all_tiles[::max(1, len(all_tiles) // 10)][:10]
     await run(client, smoke, cond, store)
     payload["by_condition"][cond] = store
-    OUT_JSON.write_text(json.dumps(payload, indent=1))
+    OUT_JSON.write_text(json.dumps(payload, separators=(",", ":")))
     per_tile = sum(store[tkey(t)].get("cost_at_call", 0.0) for t in smoke) / len(smoke)
     # Steady state: tiles whose call 1 read the system-prompt cache (the full run warms it once first).
     warm = [store[tkey(t)]["cost_at_call"] for t in smoke
@@ -339,10 +375,10 @@ async def main(cond: str, smoke_only: bool, only: str | None) -> int:
     t0 = time.time()
     await run(client, all_tiles, cond, store)
     payload["by_condition"][cond] = store
-    OUT_JSON.write_text(json.dumps(payload, indent=1))
+    OUT_JSON.write_text(json.dumps(payload, separators=(",", ":")))
     res = report(payload["by_condition"])
     payload["summary"] = res
-    OUT_JSON.write_text(json.dumps(payload, indent=1))
+    OUT_JSON.write_text(json.dumps(payload, separators=(",", ":")))
     print(f"Full run done in {time.time() - t0:.0f}s. {client.spend.summary()}")
     if cond in res["conditions"]:
         r = res["conditions"][cond]
@@ -358,9 +394,9 @@ async def main(cond: str, smoke_only: bool, only: str | None) -> int:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cond", choices=["F", "G", "report"])
+    ap.add_argument("cond", choices=["F", "G", "H", "H2", "H2all", "report"])
     ap.add_argument("--smoke-only", action="store_true")
-    ap.add_argument("--only", help="run one tile set: fixtures, shape_wall_plain or shape_wall_shader")
+    ap.add_argument("--only", help="run one tile set: fixtures, fixture01, shape_wall_plain or shape_wall_night")
     a = ap.parse_args()
     assert set(MODELS.values()) <= set(PRICES), "every eval model needs a price"
     try:
