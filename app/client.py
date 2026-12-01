@@ -24,12 +24,15 @@ PRICES = {
     # Checked 2026-12-01 (Claude API docs, models overview): Opus 5.5 is $4 / $20, cache reads $0.20, 5-minute
     # cache writes 1.25x input; same 1M context at one price.
     "claude-opus-5-5": (4.00, 5.00, 0.20, 20.00),
+    # Checked 2026-12-01 (Claude API docs, models overview): Fable 5.2 is $8 / $40, cache reads $0.20, 5-minute
+    # cache writes $10; 1M context; thinking always on, forced tool_choice rejected.
+    "claude-fable-5-2": (8.00, 10.00, 0.20, 40.00),
 }
 LONG_PROMPT_TOKENS = 100_000
 LONG_PROMPT_MULTIPLIER = {"claude-haiku-5-5": 5.0}
 # Models that reject a forced tool_choice ({"type": "tool"}) with a 400: they get tool_choice "auto",
 # strict: true and an instruction to call the tool; a reply without the tool call is an error.
-NO_FORCED_TOOL = {"claude-sonnet-5-5", "claude-opus-5-5"}
+NO_FORCED_TOOL = {"claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"}
 MAX_PROMPT_ESTIMATE = 90_000  # refuse to send anything estimated near the 100k line
 
 MAX_IMAGE_SIDE = 1568
@@ -102,7 +105,7 @@ def usage_cost(u: dict, model: str = "claude-haiku-5-5") -> float:
 
 
 class SpendTracker:
-    """Running total in cache/spend.json (re-read on each update so separate processes add up), with a
+    """Running total in a ledger file (cache/spend_key2.json for evals, re-read on each update so separate processes add up), with a
     per-model split under "by_model". Ceilings: `ceiling` on the all-time total, `model_ceilings` on a
     model's all-time spend."""
 
@@ -176,18 +179,26 @@ class ToolResult:
 
 
 class ModelClient:
-    def __init__(self, cfg: Settings = settings):
+    def __init__(self, cfg: Settings = settings, ledger: str = "eval"):
+        """ledger "eval" = cfg.spend_ledger with cfg.spend_ceiling_usd; "app" = cfg.app_ledger with
+        cfg.app_ceiling_usd (the web app's own ledger and cap)."""
         self.cfg = cfg
         self.client = anthropic.AsyncAnthropic(api_key=Settings.api_key(), max_retries=0, timeout=120)
         self.sem = asyncio.Semaphore(cfg.max_concurrency)
         self.cache_dir = cfg.cache_dir / "responses"
         self.cache_dir.mkdir(parents=True, exist_ok=True)
-        self.spend = SpendTracker(cfg.cache_dir / "spend.json", cfg.spend_ceiling_usd, cfg.model_ceilings)
+        if ledger == "app":
+            self.spend = SpendTracker(cfg.app_ledger, cfg.app_ceiling_usd, {})
+        else:
+            self.spend = SpendTracker(cfg.spend_ledger, cfg.spend_ceiling_usd, cfg.model_ceilings)
 
     async def call_tool(self, *, system: list[dict], messages: list[dict], tool: dict,
-                        max_tokens: int = 2048, model: str | None = None, effort: str | None = None) -> ToolResult:
+                        max_tokens: int = 2048, model: str | None = None, effort: str | None = None,
+                        sample: int = 0) -> ToolResult:
         """Make the model call `tool` and return its parsed input. Cached on disk by request hash.
-        Forced tool_choice where the model allows it; otherwise auto + an instruction (NO_FORCED_TOOL)."""
+        Forced tool_choice where the model allows it; otherwise auto + an instruction (NO_FORCED_TOOL).
+        `sample` > 0 asks for another, independent answer to the same request (votes): it is part of the cache key
+        only, never of the request, so the request itself is identical."""
         model = model or self.cfg.model_id
         tool = {**tool, "strict": True}
         payload = {
@@ -206,6 +217,8 @@ class ModelClient:
                 f"Always answer by calling the {tool['name']} tool exactly once. Do not reply with text only.")}]
         # Key = hash of image bytes + prompt + model (the whole request body).
         key = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+        if sample:
+            key = hashlib.sha256(f"{key}#sample{sample}".encode()).hexdigest()
         path = self.cache_dir / f"{key}.json"
         if path.is_file():
             hit = json.loads(path.read_text())

@@ -58,6 +58,15 @@ class Settings:
     max_references: int
     spend_ceiling_usd: float
     model_ceilings: dict  # model id -> ceiling on that model's all-time spend
+    spend_ledger: Path    # the eval ledger (all-time spend under the current API key)
+    app_ledger: Path      # the web app's own ledger
+    app_ceiling_usd: float
+    app_effort: str       # effort for every call of the app's method
+    app_palette: bool     # palette pass: one call per screenshot, its block list is a hint to every box
+    app_context: bool     # whole screenshot (downscaled, box outlined) in the shape call
+    app_options: int      # material options shown to call 2 (lookup top n-3 + the model's 3 guesses)
+    app_shape_filter: bool  # drop lookup candidates whose shape is "other" when the box's shape is a building shape
+    app_votes: int        # runs per box; majority answer for material and for shape
     cache_dir: Path
 
     @classmethod
@@ -102,13 +111,21 @@ class Settings:
             click_crop_px=int(env("CLICK_CROP_PX", "64")),
             max_concurrency=int(env("MAX_CONCURRENCY", "6")),
             max_references=int(env("MAX_REFERENCES", "12")),
-            # PR #4 budget, all-time ceilings in cache/spend.json. At the start of PR #4: $3.1132 in total (Haiku
-            # $0.4720, Sonnet $2.6412, Opus $0). PR #4 allows $3 of new Haiku, then for the real-build test $1 more
-            # Sonnet and up to $2 of Opus: total 3.1132 + 3 + 1 + 2 = 9.1132.
-            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "9.1132")),
-            model_ceilings={"claude-haiku-5-5": float(env("HAIKU_CEILING_USD", "3.4720")),
-                            "claude-sonnet-5-5": float(env("SONNET_CEILING_USD", "3.6412")),
-                            "claude-opus-5-5": float(env("OPUS_CEILING_USD", "2.0"))},
+            # PR #5 runs on a new API key ($80 limit) with a new ledger, cache/spend_key2.json; cache/spend.json is
+            # the first key's ledger, kept as history (PRs #1-#4: $5.0369). Ceiling for PR #5's evals: $25.
+            spend_ledger=Path(env("SPEND_LEDGER", str(REPO_ROOT / "cache" / "spend_key2.json"))),
+            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "25")),
+            model_ceilings={k: float(v) for k, v in (
+                ("claude-haiku-5-5", env("HAIKU_CEILING_USD")), ("claude-sonnet-5-5", env("SONNET_CEILING_USD")),
+                ("claude-opus-5-5", env("OPUS_CEILING_USD")), ("claude-fable-5-2", env("FABLE_CEILING_USD"))) if v},
+            app_ledger=Path(env("APP_LEDGER", str(REPO_ROOT / "cache" / "app_spend.json"))),
+            app_ceiling_usd=float(env("APP_CEILING_USD", "15")),
+            app_effort=env("APP_EFFORT", "medium"),
+            app_palette=env("APP_PALETTE", "0") == "1",
+            app_context=env("APP_CONTEXT", "0") == "1",
+            app_options=int(env("APP_OPTIONS", "13")),
+            app_shape_filter=env("APP_SHAPE_FILTER", "0") == "1",
+            app_votes=int(env("APP_VOTES", "1")),
             cache_dir=Path(env("CACHE_DIR", str(REPO_ROOT / "cache"))),
         )
 

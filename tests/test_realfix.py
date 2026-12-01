@@ -56,10 +56,18 @@ def test_real_cal_box_prefers_a_cobblestone_cube_then_any_cobblestone_then_andes
     assert len(scored) == 3 and all(x["fixture"] in ("a", "b") for x in scored)
 
 
-def test_real_default_rule_within_one_box_takes_the_cheaper():
+def test_real_default_rule_within_one_box_takes_the_cheaper_under_the_cost_limit():
+    from eval import report_real
+    cands = {"opus": {"n_exact": 13, "cost_per_box": 0.30}, "fable": {"n_exact": 12, "cost_per_box": 0.08},
+             "sonnet": {"n_exact": 11, "cost_per_box": 0.011}, "haiku": {"n_exact": 5, "cost_per_box": 0.0005}}
+    r = report_real.default_rule(cands)
+    assert r["best_exact"] == 12 and r["winner"] == "sonnet" and r["excluded_over_cost"] == ["opus"]
+
+
+def test_real_cond_keys_name_only_settings_that_differ():
     from eval import run_real
-    summ = {"F|claude-opus-5-5|light=auto": {"n_exact": 12, "cost_per_box": 0.028},
-            "F|claude-sonnet-5-5|light=auto": {"n_exact": 11, "cost_per_box": 0.011},
-            "H|claude-haiku-5-5|light=auto": {"n_exact": 10, "cost_per_box": 0.0003}}
-    r = run_real.default_rule(summ)
-    assert r["winner"] == "F|claude-sonnet-5-5|light=auto" and r["best_method"] == "F|claude-opus-5-5|light=auto"
+    assert run_real.cond_key("F", "claude-sonnet-5-5") == "F|claude-sonnet-5-5|light=auto"     # the PR #4 key
+    k = run_real.cond_key("F", "claude-opus-5-5", eff="high", pal=1, s=2)
+    assert k == "F|claude-opus-5-5|light=auto|eff=high|pal=1|s=2"
+    c = run_real.parse_key(k)
+    assert c["eff"] == "high" and c["pal"] == 1 and c["opt"] == 13 and c["s"] == 2
