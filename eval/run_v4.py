@@ -30,7 +30,7 @@ from app import light, shapes
 from app.client import BudgetExceeded, ModelClient, ModelError, PRICES
 from app.config import REPO_ROOT, ConfigError
 from app.pipeline import MODELS, identify_box
-from eval.equivalences import same_look
+from eval.equivalences import same_look, same_visible_texture
 from eval.run import pct, sum_usage
 from eval.run_fg import EFFORT, FIX1, FIX2, gt_tiles, image, same_shape, tkey, wall_tiles
 
@@ -86,16 +86,21 @@ def correction_for(t: dict, mode: str) -> light.Correction:
     return _corr[k]
 
 
+USAGE_KEYS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+
+
 def compact(res: dict, cost: dict) -> dict:
-    """Numbers and block IDs only."""
+    """Numbers and block IDs only. Not stored: the options shown to call 2 (= lookup top 10 + call 1's guesses), the
+    correction (the same for every box of a screenshot) and any reason text. usage = [in, out, cache write, cache read]."""
+    u = sum_usage(cost["usage"])
     return {"block_id": res["block_id"], "exact": res["exact"], "material": res["material"],
             "materials_top3": [[m["material"], m.get("confidence"), m.get("distance")] for m in res["materials_top3"]],
             "shape": res["shape"], "shape_confidence": res["shape_confidence"],
             "model_guesses": [[m["material"], m["confidence"]] for m in res["model_guesses"]],
-            "options": res["options"], "material_call": res["material_call"],
-            "lookup_mode": res["lookup"]["mode"], "lookup_top10": [[x["material"], x["distance"]] for x in res["lookup"]["top"]],
-            "mask_fill": res["mask_fill"], "block_luma": res["block_luma"], "correction": res["correction"],
-            "cost": cost["cost"], "cost_at_call": cost["cost_at_call"], "usage": sum_usage(cost["usage"])}
+            "material_call": res["material_call"],
+            "lookup_top10": [[x["material"], x["distance"]] for x in res["lookup"]["top"]],
+            "mask_fill": res["mask_fill"], "block_luma": res["block_luma"],
+            "cost": cost["cost"], "cost_at_call": cost["cost_at_call"], "usage": [u[k] for k in USAGE_KEYS]}
 
 
 async def run(client: ModelClient, tiles: list[dict], key: str, store: dict) -> None:
@@ -144,6 +149,7 @@ def score(tiles: list[dict], store: dict) -> dict:
     out = {"n": n, "errors": n - len(ok)}
     out["exact"] = sum(r["block_id"] == t["truth"] for t, r in ok) / n
     out["exact_li"] = sum(same_look(r["block_id"], t["truth"]) for t, r in ok) / n
+    out["exact_tex"] = sum(same_visible_texture(r["block_id"], t["truth"]) for t, r in ok) / n
     out["material"] = sum(r["material"] == t["material"] for t, r in ok) / n
     out["material_top3"] = sum(any(m[0] == t["material"] for m in r["materials_top3"]) for t, r in ok) / n
     out["shape"] = sum(same_shape(r["shape"], t["shape"]) for t, r in ok) / n

@@ -4,9 +4,11 @@ from app.config import REPO_ROOT, settings
 from app.pipeline import unsure_reasons_h3
 
 
-def test_config_matches_tuned_h3_rule():
+def test_config_matches_rules_tuned_in_pr4():
     tuned = json.loads((REPO_ROOT / "eval" / "unsure_v4.json").read_text())
-    assert settings.unsure_fg[tuned["method"]] == tuned["rule"]
+    assert settings.app_method in tuned
+    for method, t in tuned.items():
+        assert settings.unsure_fg[method] == t["rule"], method
 
 
 def test_h3_reasons_depend_on_who_decided():

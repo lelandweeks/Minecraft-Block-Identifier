@@ -1,5 +1,6 @@
-"""Pattern match: normalised cross-correlation (NCC) of a crop against 16x16 textures, over shifts,
-the 4 rotations and their mirror images. No API calls.
+"""Pattern match: normalised cross-correlation (NCC) of a crop against 16x16 textures, over shifts (and, when a
+bank is built with dihedral=True, the 4 rotations and their mirror images; the app's lookup has them off since
+PR #4). No API calls.
 
 Why NCC on luminance: in-game faces are the flat texture times a shading factor (and a shader may add
 an offset), so a zero-mean, unit-variance comparison of brightness is unaffected by either. Colour is

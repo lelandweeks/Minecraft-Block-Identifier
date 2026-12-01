@@ -135,14 +135,17 @@ def write(payload: dict) -> dict:
               "Settings: foreground mask, auto-exposure, shape examples, rotations and mirroring in the pattern score "
               f"{'on' if FINAL['rot'] else 'off'}. Cost per box = what the calls cost when they were made, averaged "
               "over the set.", "",
-              "| Set | Method | Material | Shape | Exact | Exact (look-identical) | Material calls | Cost per box |",
-              "|---|---|---|---|---|---|---|---|"]
+              "Exact = strict block ID (unchanged). Look-identical = the hand-written list in `eval/equivalences.py` "
+              "(`infested_`, `waxed_`, `petrified_oak_slab`). Same visible texture = same shape and pixel-identical "
+              "side-face textures, generated from the face textures (`eval/same_texture.py`, e.g. oak_log = oak_wood).", "",
+              "| Set | Method | Material | Shape | Exact | Exact (look-identical) | Exact (same visible texture) | Material calls | Cost per box |",
+              "|---|---|---|---|---|---|---|---|---|"]
         for s in SETS:
             for m, k in finals:
                 if s in summ[k]:
                     r = summ[k][s]
                     L.append(f"| {SETS[s]} ({r['n']}) | {m} | {pct(r['material'])} | {pct(r['shape'])} | {pct(r['exact'])} "
-                             f"| {pct(r['exact_li'])} | {r['material_calls']} of {r['n']} | ${r['cost_per_box']:.5f} |")
+                             f"| {pct(r['exact_li'])} | {pct(r['exact_tex'])} | {r['material_calls']} of {r['n']} | ${r['cost_per_box']:.5f} |")
         L.append("")
         rule = default_rule(summ)
         if rule:
@@ -155,6 +158,13 @@ def write(payload: dict) -> dict:
                 L.append(f"| {m} | {pct(v['avg_exact'])} | ${v['cost_per_box']:.5f} |")
             L += ["", f"Within 2 points of the best ({pct(rule['best'])}): {', '.join(rule['within_2_points'])}. "
                   f"**Default: {rule['winner']}**.", ""]
+            other = default_rule(summ, rot=1 - FINAL["rot"])
+            if other:
+                L += [f"With rotations and mirroring {'on' if not FINAL['rot'] else 'off'} in the pattern score (item 4, "
+                      "before item 5 removed them) the same rule gave: " + ", ".join(
+                          f"{m} {pct(v['avg_exact'])}" for m, v in sorted(other["rows"].items(), key=lambda kv: -kv[1]["avg_exact"]))
+                      + f" -> {other['winner']}. One plain-wall cell is 2.8 points of this average, so the choice "
+                      "between H and H3 rests on one or two cells.", ""]
     # ---- rotations ----
     rot_rows = []
     for m in METHODS:
@@ -173,6 +183,15 @@ def write(payload: dict) -> dict:
                     lost = round((a["exact"] - b["exact"]) * a["n"])
                     L.append(f"| {m} | {SETS[s]} | {pct(a['exact'])} | {pct(b['exact'])} | {lost} | "
                              f"{pct(a['material'])} | {pct(b['material'])} |")
+        L.append("")
+    rc = REPO_ROOT / "eval" / "rot_check.json"
+    if rot_rows and rc.is_file():
+        d = json.loads(rc.read_text())
+        L += ["The lookup alone (mask + auto-exposure, no model call; `python -m eval.rot_check`), material found in "
+              "the top k:", "", "| Set | Pattern score | @1 | @5 | @10 |", "|---|---|---|---|---|"]
+        for s_, v in d.items():
+            for name, r in v.items():
+                L.append(f"| {SETS[s_]} | {name} | {r['@1']} of {r['n']} | {r['@5']} | {r['@10']} |")
         L.append("")
     OUT_MD.write_text("\n".join(L))
     payload["summary"] = {k: {s: {kk: vv for kk, vv in r.items()} for s, r in by.items()} for k, by in summ.items()}

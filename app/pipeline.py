@@ -353,12 +353,13 @@ def unsure_reasons_h3(shape_conf: float | None, gap: float | None, lookup_decide
 async def identify_box(client: ModelClient, img: Image.Image, box: list[int], method: str = "F",
                        effort: str | None = None, close: float | None = None,
                        correction: light.Correction | None = None, mask: bool = True,
-                       examples: bool = True) -> tuple[dict, dict]:
+                       examples: bool = True, rot: bool | None = None) -> tuple[dict, dict]:
     """Run method F, G, H or H2 on one box. Returns (result, {"cost": new spend, "usage": [...], ...}).
     `close` overrides H2's closeness threshold (the eval uses infinity on fixture 01 to tune it).
     `correction` (app/light.py) is applied to the image before the lookup and before any image goes to the model;
     it must have been computed from the whole screenshot. mask=False runs the PR #3 (unmasked) lookup.
-    examples=False leaves out call 1's labelled shape examples (the PR #3 call 1)."""
+    examples=False leaves out call 1's labelled shape examples (the PR #3 call 1). rot sets whether the pattern score
+    tries rotations and mirror images (None = matlookup.PARAMS)."""
     model = MODELS[method]
     corr = correction or light.Correction()
     img = corr.apply(img)
@@ -367,7 +368,8 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
     fg = fgmask.foreground(tight)
     dark = too_dark(fg)
     c1, r1 = await call1(client, view, crop_up, model, effort, examples)
-    lk = matlookup.lookup_materials(tight, k=LOOKUP_K, shape=c1["shape"], mask=mask)
+    lk = matlookup.lookup_materials(tight, k=LOOKUP_K, shape=c1["shape"], mask=mask,
+                                    params=None if rot is None else {"dihedral": rot})
     lk_mats = [x["material"] for x in lk["top"]]
     if not lk_mats:
         raise ModelError("The texture lookup returned no material.")

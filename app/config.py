@@ -63,9 +63,10 @@ class Settings:
     def load(cls) -> "Settings":
         _load_dotenv(REPO_ROOT / ".env")
         env = os.environ.get
-        # Default H3, by the user's PR #4 rule "best exact block averaged over fixture 02 and the plain wall; within
-        # 2 points, the cheaper wins": H3 69.1%, H 65.6%, F 61.6% (eval/RESULTS_V4.md). Night wall not used.
-        method = env("APP_METHOD", "H3").upper()
+        # Default H, by the user's PR #4 rule "best exact block averaged over fixture 02 and the plain wall; within
+        # 2 points, the cheaper wins", at the final settings (rotations off): H3 68.2%, H 67.5%, F 60.2%; H is within
+        # 2 points of H3 and costs less per box (eval/RESULTS_V4.md). With rotations on, H3 had won (69.1 vs 65.6).
+        method = env("APP_METHOD", "H").upper()
         if method not in ("D", "E", "F", "G", "H", "H2", "H3"):
             raise ConfigError(f"APP_METHOD must be D, E, F, G, H, H2 or H3 (got {method!r})")
         return cls(
@@ -83,10 +84,12 @@ class Settings:
             # Tuned on fixture 01 only by eval/unsure_fg.py (eval/UNSURE.md). A threshold of 0 = signal off.
             unsure_fg={"F": {"t_material": 0.0, "t_shape": 0.0, "disagree": True, "t_dist": 0.2567},
                        "G": {"t_material": 0.55, "t_shape": 0.55, "disagree": True, "t_dist": 0.35015},
-                       "H": {"t_shape": 0.4, "t_gap": 0.1248},
+                       # H and H3: retuned in PR #4 on fixture 01 only, at the final settings (mask, auto-exposure,
+                       # shape examples, no rotations) by eval/unsure_v4.py (eval/UNSURE_V4.md). PR #3's H rule was
+                       # {"t_shape": 0.4, "t_gap": 0.1248} (eval/UNSURE.md).
+                       "H": {"t_shape": 0.0, "t_gap": 0.1116},
                        "H2": {"t_shape": 0.4, "t_gap": 0.12935},
-                       # Tuned on fixture 01 only by eval/unsure_v4.py (eval/UNSURE_V4.md).
-                       "H3": {"t_shape": 0.0, "t_gap": 0.1289, "disagree": False, "t_material": 0.65}},
+                       "H3": {"t_shape": 0.0, "t_gap": 0.1116, "disagree": False, "t_material": 0.65}},
             h2_close=float(env("H2_CLOSE", "0.0297")),   # tuned on fixture 01 by eval/h2_tune.py (eval/H2.md)
             click_crop_px=int(env("CLICK_CROP_PX", "64")),
             max_concurrency=int(env("MAX_CONCURRENCY", "6")),
