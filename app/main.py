@@ -11,7 +11,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, UnidentifiedImageError
 
-from app import assets, fixture, lookup, matlookup, pipeline
+from app import assets, fixture, lookup, markers, matlookup, pipeline
 from app.client import BudgetExceeded, ModelClient, ModelError
 from app.config import ConfigError, settings
 from app.verify import analyze, identify_crop
@@ -167,8 +167,19 @@ def fixture_preview(payload: dict = Body(...)) -> dict:
     return {"cells": fixture.cell_boxes(clicks, int(payload["width"]), int(payload["height"]))}
 
 
+@app.post("/api/fixture/snap")
+async def fixture_snap(file: UploadFile = File(...), clicks: str = Form(...)) -> dict:
+    """Move each marker click to the centre of that marker's front face (app/markers.py)."""
+    img = await _read_image(file)
+    try:
+        return markers.refine(img, _clicks(json.loads(clicks)))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
 @app.post("/api/fixture/save")
-async def fixture_save(file: UploadFile = File(...), clicks: str = Form(...), name: str = Form(...)) -> dict:
+async def fixture_save(file: UploadFile = File(...), clicks: str = Form(...), name: str = Form(...),
+                       clicked: str = Form("")) -> dict:
     """Write samples/fixture_<name>.json. The screenshot is referenced in samples/ (git-ignored): reused if
     an identical file with the uploaded name is already there, otherwise written next to the fixture."""
     data = await file.read()
@@ -186,6 +197,8 @@ async def fixture_save(file: UploadFile = File(...), clicks: str = Form(...), na
         shot.write_bytes(data)
     payload = fixture.fixture_payload(str(shot.relative_to(fixture.REPO_ROOT)), _clicks(json.loads(clicks)),
                                       img.width, img.height)
+    if clicked:   # the raw clicks, when the page snapped them to the markers' front faces
+        payload["markers_clicked_px"] = _clicks(json.loads(clicked))
     out.write_text(json.dumps(payload, indent=1) + "\n")
     return {"path": str(out.relative_to(fixture.REPO_ROOT)), "n_cells": len(payload["cells"]),
             "screenshot": payload["screenshot"]}

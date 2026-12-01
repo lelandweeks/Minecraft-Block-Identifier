@@ -42,6 +42,7 @@
   <button id="undo" class="secondary" disabled>Undo last marker</button>
   <button id="reset" class="secondary" disabled>Reset</button>
   <label class="muted"><input type="checkbox" id="showBbox" checked> show saved boxes</label>
+  <label class="muted"><input type="checkbox" id="snap" checked> snap to each marker's front face</label>
   <a href="/">← identifier</a>
 </header>
 <main>
@@ -50,9 +51,11 @@
     <div id="stage" hidden><img id="shot" alt="Shape wall screenshot"><svg id="svg"></svg></div>
   </section>
   <aside class="panel">
-    <strong>Click the centre of each magenta marker, in this order:</strong>
+    <strong>Click the centre of each magenta marker's FRONT face (the face pointing at you), in this order:</strong>
     <ol id="order"></ol>
-    <p class="muted">Drag a placed point to adjust it. Blue = each cell's front face mapped by the perspective
+    <p class="muted">After the 4th click the points snap to the centre of each marker's front face (yellow ring =
+      snapped, small grey dot = your click); the top and bottom faces of the markers are not in the item plane.
+      Drag a placed point to adjust it. Blue = each cell's front face mapped by the perspective
       transform; yellow dashes = the box that will be saved (bounding box of the face). Check that each label
       sits on its block before saving.</p>
     <p><label>Fixture name<br><input type="text" id="name" placeholder="shape_wall_plain"></label></p>
@@ -64,21 +67,22 @@
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
 let order = ["top-left", "top-right", "bottom-right", "bottom-left"];
-let pts = [], cells = [], drag = -1;
+let pts = [], clicked = [], cells = [], drag = -1;
 const img = $("shot"), svg = $("svg");
 
 fetch("/api/fixture/layout").then((r) => r.json()).then((l) => { order = l.marker_click_order; renderOrder(); });
 
 $("file").addEventListener("change", () => {
   const f = $("file").files[0]; if (!f) return;
-  pts = []; cells = []; msg("");
+  pts = []; clicked = []; cells = []; msg("");
   $("name").value = f.name.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_\-]/g, "_");
   img.onload = () => { $("stage").hidden = false; $("placeholder").hidden = true;
     svg.setAttribute("viewBox", `0 0 ${img.naturalWidth} ${img.naturalHeight}`); render(); };
   img.src = URL.createObjectURL(f);
 });
-$("undo").addEventListener("click", () => { pts.pop(); cells = []; render(); });
-$("reset").addEventListener("click", () => { pts = []; cells = []; render(); });
+$("undo").addEventListener("click", () => { pts.pop(); clicked = clicked.slice(0, pts.length); cells = []; render(); });
+$("reset").addEventListener("click", () => { pts = []; clicked = []; cells = []; render(); });
+$("snap").addEventListener("change", () => afterChange());
 $("showBbox").addEventListener("change", render);
 $("save").addEventListener("click", save);
 
@@ -91,13 +95,22 @@ svg.addEventListener("pointerdown", (ev) => {
   const r = svg.getBoundingClientRect(), tol = 12 * img.naturalWidth / r.width;
   const hit = pts.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < tol);
   if (hit >= 0) { drag = hit; svg.setPointerCapture(ev.pointerId); return; }
-  if (pts.length < 4) { pts.push(p); afterChange(); }
+  if (pts.length < 4) { pts.push(p); clicked.push(p); afterChange(); }
 });
 svg.addEventListener("pointermove", (ev) => { if (drag >= 0) { pts[drag] = toImg(ev); render(); } });
-svg.addEventListener("pointerup", () => { if (drag >= 0) { drag = -1; afterChange(); } });
+svg.addEventListener("pointerup", () => { if (drag >= 0) { clicked[drag] = pts[drag]; drag = -1; afterChange(); } });
 
 async function afterChange() {
   cells = [];
+  if (pts.length === 4 && $("snap").checked) {
+    const body = new FormData();
+    body.append("file", $("file").files[0]);
+    body.append("clicks", JSON.stringify(Object.fromEntries(order.map((n, i) => [n, clicked[i]]))));
+    const resp = await fetch("/api/fixture/snap", { method: "POST", body });
+    const data = await resp.json();
+    if (!resp.ok) msg((data.detail || "Snap failed") + " Using your clicks.", "err");
+    else { pts = order.map((n) => data.points[n]); msg(`Snapped to front faces (moved ${Object.values(data.moved_px).join(", ")} px).`, "ok"); }
+  } else if (pts.length === 4) pts = clicked.slice();
   if (pts.length === 4) {
     const resp = await fetch("/api/fixture/preview", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ clicks: clicks(), width: img.naturalWidth, height: img.naturalHeight }) });
@@ -120,8 +133,10 @@ function render() {
     const t = el("text", { class: "lbl", x: cx, y: cy - 3 * k, "text-anchor": "middle", "font-size": 11 * k }, c.block_id);
     t.style.fontSize = `${11 * k}px`; svg.appendChild(t);
   }
+  clicked.forEach((p) => svg.appendChild(el("circle", { cx: p[0], cy: p[1], r: 3 * k, fill: "#999" })));
   pts.forEach((p, i) => {
     svg.appendChild(el("circle", { class: "pt", cx: p[0], cy: p[1], r: 6 * k }));
+    if (pts.length === 4 && $("snap").checked) svg.appendChild(el("circle", { cx: p[0], cy: p[1], r: 11 * k, fill: "none", stroke: "#ffd400", "stroke-width": 3 * k }));
     const t = el("text", { class: "lbl", x: p[0] + 9 * k, y: p[1] - 9 * k }, order[i]); t.style.fontSize = `${12 * k}px`; svg.appendChild(t);
   });
   $("undo").disabled = !pts.length; $("reset").disabled = !pts.length;
@@ -135,6 +150,7 @@ async function save() {
   const body = new FormData();
   body.append("file", $("file").files[0]);
   body.append("clicks", JSON.stringify(clicks()));
+  if ($("snap").checked) body.append("clicked", JSON.stringify(Object.fromEntries(order.map((n, i) => [n, clicked[i]]))));
   body.append("name", $("name").value || "shape_wall");
   const resp = await fetch("/api/fixture/save", { method: "POST", body });
   const data = await resp.json().catch(() => ({}));
