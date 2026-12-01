@@ -59,3 +59,17 @@ def test_full_face_lookup_is_unchanged_by_the_mask():
     b = matlookup.lookup_materials(crop, k=10, mask=True)
     assert [x["material"] for x in a["top"]] == [x["material"] for x in b["top"]]
     assert [x["distance"] for x in a["top"]] == [x["distance"] for x in b["top"]]
+
+
+def test_shape_filter_drops_other_only_materials_for_building_shapes():
+    from app import matlookup, shapes
+    assert {"gray_bed", "white_banner", "redstone_wire", "iron_chain"} <= shapes.other_only()
+    assert "oak_planks" not in shapes.other_only() and "glass" not in shapes.other_only()
+    arr = matlookup._load_face(matlookup.settings.face_textures_dir / "gray_wool.png")[..., :3].astype("uint8")
+    from PIL import Image
+    crop = Image.fromarray(arr).resize((64, 64), Image.NEAREST)
+    on = matlookup.lookup_materials(crop, k=40, shape="cube", shape_filter=True)["top"]
+    assert on and not any(x["material"] in shapes.other_only() for x in on)
+    off = matlookup.lookup_materials(crop, k=40, shape="cube")["top"]
+    assert any(x["material"] in shapes.other_only() for x in off)       # gray_bed, gray_banner, ...
+    assert matlookup.lookup_materials(crop, k=40, shape="other", shape_filter=True)["top"] == off   # not a building shape

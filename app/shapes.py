@@ -107,6 +107,17 @@ def materials() -> list[str]:
     return sorted(members())
 
 
+# Shapes for which the lookup drops candidates that cannot take the shape (item 1 of PR #5): a box of one of these
+# is never a bed, banner, redstone wire or chain.
+BUILDING_SHAPES = ("cube", "stairs", "slab", "wall", "fence", "pillar")
+
+
+@lru_cache(maxsize=1)
+def other_only() -> frozenset[str]:
+    """Materials whose blocks all have shape "other" (beds, banners, redstone wire, chains, plants, signs, ...)."""
+    return frozenset(m for m, bs in members().items() if all(shape_of(b) == "other" for b in (bs or [m])))
+
+
 def compose(material: str, shape: str) -> dict:
     """(material, shape) -> {"block_id", "exact": bool, "reason"}.
 

@@ -1,0 +1,406 @@
+{
+ "config": "F|claude-fable-5-2|light=auto",
+ "target": 0.75,
+ "palette_ids": {
+  "Screenshot_2026-11-02_at_9_13_28_AM": [
+   "mangrove_planks",
+   "stone_brick_stairs",
+   "stone_brick_slab",
+   "stone_bricks",
+   "cobblestone",
+   "cobblestone_stairs",
+   "andesite",
+   "andesite_wall",
+   "cobblestone_wall",
+   "deepslate_tile_stairs",
+   "white_banner",
+   "iron_trapdoor",
+   "quartz_slab",
+   "quartz_stairs",
+   "iron_door",
+   "glass_pane",
+   "mangrove_stairs",
+   "mangrove_trapdoor",
+   "quartz_block",
+   "bamboo_trapdoor",
+   "flower_pot",
+   "amethyst_cluster",
+   "oak_leaves",
+   "fern",
+   "dirt_path"
+  ],
+  "Screenshot_2026-11-02_at_9_13_36_AM": [
+   "mangrove_planks",
+   "deepslate_tile_stairs",
+   "deepslate_tiles",
+   "deepslate_tile_slab",
+   "cobblestone",
+   "stone_bricks",
+   "stone_brick_stairs",
+   "cobblestone_stairs",
+   "andesite",
+   "cobblestone_wall",
+   "diorite_wall",
+   "smooth_quartz_slab",
+   "quartz_stairs",
+   "white_banner",
+   "iron_trapdoor",
+   "iron_door",
+   "glass_pane",
+   "mangrove_stairs",
+   "mangrove_trapdoor",
+   "flowering_azalea_leaves",
+   "flower_pot",
+   "white_wool",
+   "coarse_dirt",
+   "dirt_path",
+   "fern"
+  ],
+  "Screenshot_2026-11-02_at_9_13_43_AM": [
+   "mangrove_planks",
+   "stripped_mangrove_log",
+   "tuff_brick_stairs",
+   "tuff_bricks",
+   "tuff_brick_slab",
+   "iron_trapdoor",
+   "cobblestone",
+   "stone_bricks",
+   "andesite",
+   "cobblestone_stairs",
+   "stone_brick_stairs",
+   "smooth_quartz_slab",
+   "smooth_quartz_stairs",
+   "quartz_block",
+   "cobblestone_wall",
+   "diorite_wall",
+   "mangrove_trapdoor",
+   "glass_pane",
+   "lantern",
+   "barrel",
+   "fern",
+   "flower_pot",
+   "dirt_path",
+   "coarse_dirt",
+   "oak_leaves"
+  ],
+  "Screenshot_2026-11-02_at_9_14_07_AM": [
+   "orange_terracotta",
+   "diorite",
+   "polished_diorite",
+   "spruce_trapdoor",
+   "stripped_oak_log",
+   "barrel",
+   "chest",
+   "cave_vines",
+   "blast_furnace",
+   "furnace",
+   "smoker",
+   "lantern",
+   "cauldron",
+   "crafting_table",
+   "fletching_table",
+   "white_wool",
+   "spruce_fence",
+   "glass_pane",
+   "pink_stained_glass_pane",
+   "sea_pickle",
+   "spruce_planks"
+  ]
+ },
+ "single run": {
+  "loso": {
+   "folds": [
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_28_AM",
+     "rule": "shape confidence < 0.55",
+     "train": {
+      "n": 16,
+      "n_wrong": 4,
+      "caught": 3,
+      "flagged": 4,
+      "rate": 0.75
+     },
+     "test": {
+      "n": 11,
+      "n_wrong": 4,
+      "caught": 1,
+      "flagged": 1,
+      "rate": 0.25
+     }
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_36_AM",
+     "rule": "shape confidence < 0.55 or top-two material gap < 0.4",
+     "train": {
+      "n": 24,
+      "n_wrong": 7,
+      "caught": 6,
+      "flagged": 12,
+      "rate": 0.8571428571428571
+     },
+     "test": {
+      "n": 3,
+      "n_wrong": 1,
+      "caught": 1,
+      "flagged": 2,
+      "rate": 1.0
+     }
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_43_AM",
+     "rule": "shape confidence < 0.55 or top-two material gap < 0.15",
+     "train": {
+      "n": 20,
+      "n_wrong": 6,
+      "caught": 5,
+      "flagged": 6,
+      "rate": 0.8333333333333334
+     },
+     "test": {
+      "n": 7,
+      "n_wrong": 2,
+      "caught": 1,
+      "flagged": 1,
+      "rate": 0.5
+     }
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_14_07_AM",
+     "rule": "shape confidence < 0.55 or top-two material gap < 0.4",
+     "train": {
+      "n": 21,
+      "n_wrong": 7,
+      "caught": 6,
+      "flagged": 12,
+      "rate": 0.8571428571428571
+     },
+     "test": {
+      "n": 6,
+      "n_wrong": 1,
+      "caught": 1,
+      "flagged": 2,
+      "rate": 1.0
+     }
+    }
+   ],
+   "total": {
+    "n": 27,
+    "n_wrong": 8,
+    "caught": 4,
+    "flagged": 6
+   }
+  },
+  "rule_all": {
+   "kind": "real",
+   "t_material": 0.0,
+   "t_shape": 0.55,
+   "t_gap": 0.15,
+   "palette": false,
+   "agree": 0
+  },
+  "rule_all_text": "shape confidence < 0.55 or top-two material gap < 0.15",
+  "in_sample": {
+   "n": 27,
+   "n_wrong": 8,
+   "caught": 6,
+   "flagged": 7,
+   "rate": 0.75
+  },
+  "curve": [
+   {
+    "flagged": 2,
+    "caught": 1,
+    "n_wrong": 8,
+    "rule": "only errors and impossible blocks"
+   },
+   {
+    "flagged": 3,
+    "caught": 2,
+    "n_wrong": 8,
+    "rule": "top-two material gap < 0.05"
+   },
+   {
+    "flagged": 4,
+    "caught": 3,
+    "n_wrong": 8,
+    "rule": "top-two material gap < 0.1"
+   },
+   {
+    "flagged": 5,
+    "caught": 4,
+    "n_wrong": 8,
+    "rule": "top-two material gap < 0.15"
+   },
+   {
+    "flagged": 6,
+    "caught": 5,
+    "n_wrong": 8,
+    "rule": "shape confidence < 0.55 or top-two material gap < 0.1"
+   },
+   {
+    "flagged": 7,
+    "caught": 6,
+    "n_wrong": 8,
+    "rule": "shape confidence < 0.55 or top-two material gap < 0.15"
+   },
+   {
+    "flagged": 14,
+    "caught": 7,
+    "n_wrong": 8,
+    "rule": "shape confidence < 0.55 or top-two material gap < 0.4"
+   },
+   {
+    "flagged": 18,
+    "caught": 8,
+    "n_wrong": 8,
+    "rule": "top-two material gap < 0.4 or answer's material not in the palette"
+   }
+  ],
+  "beats_flag_everything": false
+ },
+ "vote of 3": {
+  "loso": {
+   "folds": [
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_28_AM",
+     "rule": "shape confidence < 0.55",
+     "train": {
+      "n": 16,
+      "n_wrong": 5,
+      "caught": 4,
+      "flagged": 5,
+      "rate": 0.8
+     },
+     "test": {
+      "n": 11,
+      "n_wrong": 4,
+      "caught": 2,
+      "flagged": 2,
+      "rate": 0.5
+     }
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_36_AM",
+     "rule": "shape confidence < 0.55 or top-two material gap < 0.05",
+     "train": {
+      "n": 24,
+      "n_wrong": 8,
+      "caught": 6,
+      "flagged": 7,
+      "rate": 0.75
+     },
+     "test": {
+      "n": 3,
+      "n_wrong": 1,
+      "caught": 1,
+      "flagged": 1,
+      "rate": 1.0
+     }
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_43_AM",
+     "rule": "shape confidence < 0.55 or top-two material gap < 0.05",
+     "train": {
+      "n": 20,
+      "n_wrong": 6,
+      "caught": 5,
+      "flagged": 6,
+      "rate": 0.8333333333333334
+     },
+     "test": {
+      "n": 7,
+      "n_wrong": 3,
+      "caught": 2,
+      "flagged": 2,
+      "rate": 0.6666666666666666
+     }
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_14_07_AM",
+     "rule": "shape confidence < 0.55 or top-two material gap < 0.05",
+     "train": {
+      "n": 21,
+      "n_wrong": 8,
+      "caught": 6,
+      "flagged": 6,
+      "rate": 0.75
+     },
+     "test": {
+      "n": 6,
+      "n_wrong": 1,
+      "caught": 1,
+      "flagged": 2,
+      "rate": 1.0
+     }
+    }
+   ],
+   "total": {
+    "n": 27,
+    "n_wrong": 9,
+    "caught": 6,
+    "flagged": 7
+   }
+  },
+  "rule_all": {
+   "kind": "real",
+   "t_material": 0.0,
+   "t_shape": 0.55,
+   "t_gap": 0.05,
+   "palette": false,
+   "agree": 0
+  },
+  "rule_all_text": "shape confidence < 0.55 or top-two material gap < 0.05",
+  "in_sample": {
+   "n": 27,
+   "n_wrong": 9,
+   "caught": 7,
+   "flagged": 8,
+   "rate": 0.7777777777777778
+  },
+  "curve": [
+   {
+    "flagged": 4,
+    "caught": 3,
+    "n_wrong": 9,
+    "rule": "only errors and impossible blocks"
+   },
+   {
+    "flagged": 5,
+    "caught": 4,
+    "n_wrong": 9,
+    "rule": "top-two material gap < 0.05"
+   },
+   {
+    "flagged": 6,
+    "caught": 5,
+    "n_wrong": 9,
+    "rule": "top-two material gap < 0.1"
+   },
+   {
+    "flagged": 7,
+    "caught": 6,
+    "n_wrong": 9,
+    "rule": "shape confidence < 0.55"
+   },
+   {
+    "flagged": 8,
+    "caught": 7,
+    "n_wrong": 9,
+    "rule": "shape confidence < 0.55 or top-two material gap < 0.05"
+   },
+   {
+    "flagged": 10,
+    "caught": 8,
+    "n_wrong": 9,
+    "rule": "shape confidence < 0.55 or top-two material gap < 0.2"
+   },
+   {
+    "flagged": 12,
+    "caught": 9,
+    "n_wrong": 9,
+    "rule": "shape confidence < 0.55 or not all 3 runs agree"
+   }
+  ],
+  "beats_flag_everything": false
+ }
+}

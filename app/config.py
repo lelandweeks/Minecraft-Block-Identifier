@@ -58,16 +58,27 @@ class Settings:
     max_references: int
     spend_ceiling_usd: float
     model_ceilings: dict  # model id -> ceiling on that model's all-time spend
+    spend_ledger: Path    # the eval ledger (all-time spend under the current API key)
+    app_ledger: Path      # the web app's own ledger
+    app_ceiling_usd: float
+    app_effort: str       # effort for every call of the app's method
+    app_palette: bool     # palette pass: one call per screenshot when it is uploaded, shown in a panel
+    app_palette_hint: bool  # also give the palette to every box's calls as a hint (item 2b of PR #5)
+    app_context: bool     # whole screenshot (downscaled, box outlined) in the shape call
+    app_options: int      # material options shown to call 2 (lookup top n-3 + the model's 3 guesses)
+    app_shape_filter: bool  # drop lookup candidates whose shape is "other" when the box's shape is a building shape
+    app_votes: int        # runs per box; majority answer for material and for shape
     cache_dir: Path
 
     @classmethod
     def load(cls) -> "Settings":
         _load_dotenv(REPO_ROOT / ".env")
         env = os.environ.get
-        # Default F with Claude Sonnet, by the user's rule for the real-build test (eval/REAL.md): best exact block on
-        # the 27 hand-labelled Crimson Hearth boxes; within 1 box, the cheaper wins. F with Opus 12 of 27, F with
-        # Sonnet 11 (within 1 box, about 1/3 of Opus's cost per box), F with Haiku 5, H3 3, H 0.
-        # (Before that test, the fixture-02 + plain-wall rule had picked H: eval/RESULTS_V4.md.)
+        # Default (PR #5): F with Claude Fable, effort medium, 3 votes (majority material and majority shape), no
+        # palette hint, no whole-screenshot context, 13 options, no shape filter. Item 6's rule (best exact on the 27
+        # development boxes under $0.25 per box, within 1 box the cheaper) picked one run (19 of 27, $0.038 per box;
+        # the vote got 18 at $0.110); the user then chose 3 votes, before the held-out test, for the agreement flag
+        # (unsure when the 3 runs do not all agree on material and shape; eval/REAL_DEV.md).
         # APP_MODEL replaces the method's own model (app/pipeline.py MODELS) for whatever APP_METHOD is set; an
         # empty APP_MODEL means the method's own model (Claude Haiku for F, H, H2, H3).
         method = env("APP_METHOD", "F").upper()
@@ -85,7 +96,7 @@ class Settings:
             lookup_distance_threshold=float(env("LOOKUP_DISTANCE_THRESHOLD", "267.35")),
             lookup_distance_threshold_d=float(env("LOOKUP_DISTANCE_THRESHOLD_D", "104.06")),
             app_method=method,
-            app_model=env("APP_MODEL", "claude-sonnet-5-5").strip(),
+            app_model=env("APP_MODEL", "claude-fable-5-2").strip(),
             # Tuned on fixture 01 only by eval/unsure_fg.py (eval/UNSURE.md). A threshold of 0 = signal off.
             unsure_fg={"F": {"t_material": 0.0, "t_shape": 0.0, "disagree": True, "t_dist": 0.2567},
                        "G": {"t_material": 0.55, "t_shape": 0.55, "disagree": True, "t_dist": 0.35015},
@@ -97,18 +108,38 @@ class Settings:
                        "H3": {"t_shape": 0.0, "t_gap": 0.1116, "disagree": False, "t_material": 0.65},
                        # A rule for one method + model ("<method>@<model>") wins over the method's rule. F with Sonnet
                        # is PR #3's G (same calls), so it uses G's rule. F with Opus has no tuned rule: F's (Haiku).
-                       "F@claude-sonnet-5-5": {"t_material": 0.55, "t_shape": 0.55, "disagree": True, "t_dist": 0.35015}},
+                       "F@claude-sonnet-5-5": {"t_material": 0.55, "t_shape": 0.55, "disagree": True, "t_dist": 0.35015},
+                       # F with Fable: tuned on the 27 real-build development boxes by eval/unsure_real.py (all 27;
+                       # leave-one-screenshot-out caught 4 of 8 wrong answers flagging 6 boxes single, 6 of 9
+                       # flagging 7 voted: under the 75% target, see eval/UNSURE_REAL.md).
+                       "F@claude-fable-5-2": {"kind": "real", "t_material": 0.0, "t_shape": 0.55, "t_gap": 0.15,
+                                              "palette": False, "agree": 0},
+                       # F with Fable, votes: the user's decision before the held-out test: unsure exactly when the
+                       # runs do not all agree on both material and shape (no confidence signals). On the 27
+                       # development boxes 3-of-3 agreement was right on 16 of 19 boxes, 2-of-3 on 2 of 8.
+                       "F@claude-fable-5-2@votes": {"kind": "agreement"}},
             h2_close=float(env("H2_CLOSE", "0.0297")),   # tuned on fixture 01 by eval/h2_tune.py (eval/H2.md)
             click_crop_px=int(env("CLICK_CROP_PX", "64")),
             max_concurrency=int(env("MAX_CONCURRENCY", "6")),
             max_references=int(env("MAX_REFERENCES", "12")),
-            # PR #4 budget, all-time ceilings in cache/spend.json. At the start of PR #4: $3.1132 in total (Haiku
-            # $0.4720, Sonnet $2.6412, Opus $0). PR #4 allows $3 of new Haiku, then for the real-build test $1 more
-            # Sonnet and up to $2 of Opus: total 3.1132 + 3 + 1 + 2 = 9.1132.
-            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "9.1132")),
-            model_ceilings={"claude-haiku-5-5": float(env("HAIKU_CEILING_USD", "3.4720")),
-                            "claude-sonnet-5-5": float(env("SONNET_CEILING_USD", "3.6412")),
-                            "claude-opus-5-5": float(env("OPUS_CEILING_USD", "2.0"))},
+            # PR #5 runs on a new API key ($80 limit) with a new ledger, cache/spend_key2.json; cache/spend.json is
+            # the first key's ledger, kept as history (PRs #1-#4: $5.0369). Ceiling for PR #5's evals: $25.
+            spend_ledger=Path(env("SPEND_LEDGER", str(REPO_ROOT / "cache" / "spend_key2.json"))),
+            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "25")),
+            model_ceilings={k: float(v) for k, v in (
+                ("claude-haiku-5-5", env("HAIKU_CEILING_USD")), ("claude-sonnet-5-5", env("SONNET_CEILING_USD")),
+                ("claude-opus-5-5", env("OPUS_CEILING_USD")), ("claude-fable-5-2", env("FABLE_CEILING_USD"))) if v},
+            app_ledger=Path(env("APP_LEDGER", str(REPO_ROOT / "cache" / "app_spend.json"))),
+            app_ceiling_usd=float(env("APP_CEILING_USD", "15")),
+            app_effort=env("APP_EFFORT", "medium"),
+            # The palette pass runs on upload and is shown (about $0.04 per screenshot with Fable); giving it to the
+            # box calls as a hint cost Sonnet 4 of 27 boxes (eval/REAL_DEV.md), so the hint is off.
+            app_palette=env("APP_PALETTE", "1") == "1",
+            app_palette_hint=env("APP_PALETTE_HINT", "0") == "1",
+            app_context=env("APP_CONTEXT", "0") == "1",
+            app_options=int(env("APP_OPTIONS", "13")),
+            app_shape_filter=env("APP_SHAPE_FILTER", "0") == "1",
+            app_votes=int(env("APP_VOTES", "3")),
             cache_dir=Path(env("CACHE_DIR", str(REPO_ROOT / "cache"))),
         )
 

@@ -16,7 +16,7 @@ class FakeClient:
     pick: list
     sent: list
 
-    async def call_tool(self, *, system, messages, tool, max_tokens=2048, model=None, effort=None):
+    async def call_tool(self, *, system, messages, tool, max_tokens=2048, model=None, effort=None, sample=0):
         self.sent.append((tool["name"], messages, model))
         u = {"input_tokens": 10, "output_tokens": 5, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
         if tool["name"] == pipeline.TOOL_CALL1["name"]:
@@ -130,3 +130,52 @@ def test_model_setting_replaces_the_methods_model_and_its_unsure_rule():
     # F with Sonnet is PR #3's G, so it uses G's rule; a model without its own rule uses the method's.
     assert pipeline.unsure_rule("F", "claude-sonnet-5-5") == pipeline.settings.unsure_fg["G"]
     assert pipeline.unsure_rule("F", "claude-opus-5-5") == pipeline.settings.unsure_fg["F"]
+
+
+def test_vote_takes_majority_material_and_shape():
+    def r(mat, shape, conf=0.8):
+        return {"material": mat, "shape": shape, "block_id": pipeline.shapes.compose(mat, shape)["block_id"],
+                "materials_top3": [{"material": mat, "confidence": conf}], "shape_confidence": 0.9,
+                "unsure_reasons": []}
+    v = pipeline.vote([r("stone_bricks", "stairs"), r("tuff_bricks", "stairs"), r("stone_bricks", "slab")])
+    assert v["block_id"] == "stone_brick_stairs" and v["agreement"] == 1 and v["unsure"]
+    v = pipeline.vote([r("spruce_planks", "slab"), r("spruce_planks", "slab"), r("oak_planks", "slab")])
+    assert v["block_id"] == "spruce_slab" and v["agreement"] == 2 and v["materials_top3"][0]["material"] == "spruce_planks"
+    v = pipeline.vote([r("stone", "cube"), r("andesite", "slab"), r("diorite", "wall")])
+    assert v["block_id"] == "stone" and v["agreement"] == 1          # all different: the first run's answer
+
+
+def test_pr5_options_change_the_request_and_defaults_do_not():
+    img, box = _wall("tuff_bricks")
+    base = FakeClient("stairs", ["tuff_bricks"], [("tuff_bricks", 0.9)], [])
+    asyncio.run(pipeline.identify_box(base, img, box, "F"))
+    opt = FakeClient("stairs", ["tuff_bricks"], [("tuff_bricks", 0.9)], [])
+    res, _ = asyncio.run(pipeline.identify_box(opt, img, box, "F", context=True, n_options=20,
+                                               palette=[{"block_id": "tuff_bricks", "where": "walls"}]))
+    n_img = lambda sent: sum(b["type"] == "image" for b in sent[0][1][0]["content"])  # noqa: E731
+    assert n_img(opt.sent) == n_img(base.sent) + 1                                  # whole screenshot added
+    texts = [b.get("text", "") for b in opt.sent[1][1][0]["content"]]
+    assert any(t.startswith("Blocks likely in this build") and "a hint, not a restriction" in t for t in texts)
+    assert len(res["options"]) > 13 and len(res["options"]) <= 20
+
+
+def test_top3_blocks_compose_each_material_with_the_shape():
+    from app.main import top3_blocks
+    r = {"shape": "stairs", "shape_confidence": 0.5,
+         "materials_top3": [{"material": "tuff_bricks", "confidence": 0.8}, {"material": "stone_bricks", "confidence": 0.4},
+                            {"material": "stone", "confidence": 0.2}]}
+    out = top3_blocks(r)
+    assert [x["block_id"] for x in out] == ["tuff_brick_stairs", "stone_brick_stairs", "stone_stairs"]
+    assert out[0]["confidence"] == 0.4
+
+
+def test_agreement_rule_flags_unless_all_runs_agree_on_material_and_shape():
+    def r(mat, shape):
+        return {"material": mat, "shape": shape, "block_id": pipeline.shapes.compose(mat, shape)["block_id"],
+                "materials_top3": [{"material": mat, "confidence": 0.9}], "shape_confidence": 0.9,
+                "unsure_reasons": ["low shape confidence (0.10 < 0.55)"]}
+    rule = {"kind": "agreement"}
+    v = pipeline.vote([r("stone", "cube")] * 3, rule)
+    assert v["agreement"] == 3 and not v["unsure"] and v["unsure_reasons"] == []      # confidences are ignored
+    v = pipeline.vote([r("oak_log", "cube"), r("oak_log", "pillar"), r("oak_log", "cube")], rule)
+    assert v["agreement"] == 2 and v["block_agreement"] == 3 and v["unsure"]           # same block, shapes differ
