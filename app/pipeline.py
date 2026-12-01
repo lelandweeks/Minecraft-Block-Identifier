@@ -1,0 +1,349 @@
+"""Method F/G: identify one boxed block as material + shape.
+
+1. Call 1 (shape + first guesses): a context view 3x the box size with the box outlined, and the tight
+   crop upscaled with nearest-neighbour. The model returns the shape (fixed list) with a confidence, up
+   to 3 material guesses and one sentence.
+2. Material lookup (no API call, app/matlookup.py) on the tight crop; colour only when the box is not
+   one face (very non-square, or call 1's shape is not a full cube).
+3. Call 2 (material): the tight crop plus the options = lookup top 10 + the model's 3 guesses,
+   de-duplicated, capped at 15. Each option is shown as its flat face texture (nearest-neighbour
+   upscale) AND its 128x128 block picture. The model returns the top 3 materials with confidences and
+   one sentence.
+4. Final block = compose(material, shape) (app/shapes.py). If that combination does not exist, the
+   material's base block is returned and marked unsure: "no <shape> exists for <material>".
+
+F = Claude Haiku for both calls, G = Claude Sonnet for both calls. H and H2 (Haiku) skip call 2, or make it
+only when the lookup is undecided; see MODELS. Method E (app/verify.py) is unchanged.
+"""
+from __future__ import annotations
+
+import difflib
+from functools import lru_cache
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+from app import assets, matlookup, shapes
+from app.client import ModelClient, ModelError, ToolResult, image_block
+from app.config import settings
+
+MODELS = {"F": "claude-haiku-5-5", "G": "claude-sonnet-5-5", "H": "claude-haiku-5-5", "H2": "claude-haiku-5-5"}
+# H:  material = the lookup's top material, shape = call 1's shape; no call 2.
+# H2: as H, but when the lookup's top two materials are close (distance gap < settings.h2_close), call 2
+#     decides between the lookup's top H2_OPTIONS materials.
+H2_OPTIONS = 5
+LOOKUP_K = 10
+MODEL_GUESSES = 3
+MAX_OPTIONS = 15
+CONTEXT_FACTOR = 3
+CONTEXT_MIN, VIEW_MAX = 384, 768
+CROP_MIN = 256
+OUTLINE = (255, 0, 0)
+
+SHAPE_HELP = """Shapes (pick exactly one):
+- cube: a full block (also a full block seen from one face)
+- stairs: a stair block (step profile, two heights)
+- slab: a half-height block (bottom or top half of the space)
+- wall: a stone-type wall post, thicker than a fence post, often with a raised centre
+- fence: a thin wooden (or nether brick) post with bars sticking out when connected
+- fence_gate: a gate between fence posts
+- trapdoor: a thin square panel (flat on the floor or standing upright when open)
+- door: a two-block-tall door
+- pane: glass pane or iron/copper bars: a thin vertical sheet
+- pillar: a log, wood, stem, basalt, quartz pillar or other block with distinct end and side faces
+- other: anything else (signs, buttons, plants, carpets, rails, chests, beds, lanterns, ...)"""
+
+MATERIAL_HELP = """A material is the base block whose texture a block uses, named by that base block's ID:
+oak_stairs, oak_slab, oak_fence, oak_trapdoor, oak_door -> oak_planks; tuff_brick_stairs -> tuff_bricks;
+stone_brick_wall -> stone_bricks; quartz_stairs -> quartz_block; glass_pane -> glass; white_carpet -> white_wool.
+A full block that is not a variant is its own material (stone, oak_log, furnace)."""
+
+
+@lru_cache(maxsize=1)
+def _system_call1() -> list[dict]:
+    text = ("You identify one Minecraft block in a screenshot. You get two images: (1) a context view "
+            "with the block outlined by a red box, and (2) a close-up of exactly the boxed area. Judge the "
+            "block's SHAPE from the context view (its outline, depth and silhouette against neighbours) and "
+            "its MATERIAL from the texture.\n\n" + SHAPE_HELP + "\n\n" + MATERIAL_HELP +
+            "\n\nGive up to 3 material guesses, most likely first, each with a 0-1 confidence, using ONLY "
+            "IDs from this list of valid materials:\n" + ", ".join(shapes.materials()))
+    return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
+
+
+SYSTEM_CALL2 = [{"type": "text", "text": (
+    "You identify the material of one Minecraft block from a close-up. A material is the base block whose "
+    "texture the block uses (oak_stairs is made of oak_planks). You get the close-up and a list of option "
+    "materials, each shown as its flat 16x16 texture enlarged and as a 3D block picture. Compare texture "
+    "pattern and colour carefully; the in-game face is darker than the flat texture and may be shaded. "
+    "Report the 3 most likely materials with a 0-1 confidence each (they need not sum to 1) and one "
+    "sentence on why the top choice fits. Pick from the options when one matches.")}]
+
+TOOL_CALL1 = {
+    "name": "report_shape_and_guesses",
+    "description": "Report the block's shape with a confidence, up to 3 material guesses and one sentence.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "shape": {"type": "string", "enum": list(shapes.SHAPES)},
+            "shape_confidence": {"type": "number", "description": "0-1"},
+            "materials": {"type": "array", "description": "Up to 3, most likely first.",
+                          "items": {"type": "object",
+                                    "properties": {"material": {"type": "string"}, "confidence": {"type": "number"}},
+                                    "required": ["material", "confidence"], "additionalProperties": False}},
+            "reason": {"type": "string", "description": "One sentence."},
+        },
+        "required": ["shape", "shape_confidence", "materials", "reason"],
+        "additionalProperties": False,
+    },
+}
+
+TOOL_CALL2 = {
+    "name": "report_material",
+    "description": "Report the 3 most likely materials with confidences and one sentence.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "top3": {"type": "array", "description": "Exactly 3 entries, most likely first.",
+                     "items": {"type": "object",
+                               "properties": {"material": {"type": "string"}, "confidence": {"type": "number"}},
+                               "required": ["material", "confidence"], "additionalProperties": False}},
+            "reason": {"type": "string", "description": "One sentence."},
+        },
+        "required": ["top3", "reason"],
+        "additionalProperties": False,
+    },
+}
+
+
+# ---------- images ----------
+
+def _fit(img: Image.Image, min_side: int, max_side: int) -> Image.Image:
+    w, h = img.size
+    if min(w, h) < min_side:
+        f = min_side / min(w, h)
+        if max(w, h) * f > max_side:
+            f = max(1.0, max_side / max(w, h))
+        img = img.resize((max(1, round(w * f)), max(1, round(h * f))), Image.NEAREST)
+    if max(img.size) > max_side:
+        f = max_side / max(img.size)
+        img = img.resize((max(1, round(img.width * f)), max(1, round(img.height * f))), Image.LANCZOS)
+    return img
+
+
+def make_views(img: Image.Image, box: list[int]) -> tuple[Image.Image, Image.Image]:
+    """(context view with the box outlined, tight crop upscaled). `box` = [x0, y0, x1, y1] in img pixels."""
+    img = img.convert("RGB")
+    W, H = img.size
+    x0, y0, x1, y1 = (int(round(v)) for v in box)
+    x1, y1 = max(x1, x0 + 1), max(y1, y0 + 1)
+    crop = img.crop((x0, y0, x1, y1))
+    bw, bh = x1 - x0, y1 - y0
+    cx0 = max(0, x0 - bw * (CONTEXT_FACTOR - 1) // 2)
+    cy0 = max(0, y0 - bh * (CONTEXT_FACTOR - 1) // 2)
+    cx1 = min(W, cx0 + bw * CONTEXT_FACTOR)
+    cy1 = min(H, cy0 + bh * CONTEXT_FACTOR)
+    cx0, cy0 = max(0, cx1 - bw * CONTEXT_FACTOR), max(0, cy1 - bh * CONTEXT_FACTOR)
+    ctx = img.crop((cx0, cy0, cx1, cy1))
+    view = _fit(ctx, CONTEXT_MIN, VIEW_MAX)
+    s = view.width / ctx.width
+    d = ImageDraw.Draw(view)
+    r = [(x0 - cx0) * s, (y0 - cy0) * s, (x1 - cx0) * s - 1, (y1 - cy0) * s - 1]
+    t = max(3, round(view.width / 160))
+    d.rectangle([r[0] - t - 1, r[1] - t - 1, r[2] + t + 1, r[3] + t + 1], outline=(255, 255, 255), width=1)
+    d.rectangle([r[0] - t, r[1] - t, r[2] + t, r[3] + t], outline=OUTLINE, width=t)
+    return view, _fit(crop, CROP_MIN, VIEW_MAX)
+
+
+def face_image(material: str, face: str | None = None) -> Image.Image | None:
+    """Flat face texture, nearest-neighbour to 128 px, transparency over grey. Default: the stored face."""
+    if face is None:
+        face = next((f["face"] for f in matlookup.index("all").faces if f["material"] == material), None)
+        if face is None:
+            return None
+    path = settings.face_textures_dir / f"{face}.png"
+    if not path.is_file():
+        return None
+    arr = matlookup._load_face(path).astype(np.uint8)
+    img = Image.fromarray(arr, "RGBA").resize((128, 128), Image.NEAREST)
+    bg = Image.new("RGBA", img.size, (128, 128, 128, 255))
+    return Image.alpha_composite(bg, img).convert("RGB")
+
+
+# ---------- parsing ----------
+
+def to_material(raw: str) -> str | None:
+    """Map a model-produced ID onto a valid material (block IDs map to their material)."""
+    if not isinstance(raw, str):
+        return None
+    s = raw.strip().lower().removeprefix("minecraft:").replace(" ", "_").replace("-", "_")
+    mats = set(shapes.materials())
+    if s in mats:
+        return s
+    bid = assets.repair_id(s)
+    if bid and shapes.material_of(bid):
+        return shapes.material_of(bid)
+    close = difflib.get_close_matches(s, sorted(mats), n=1, cutoff=0.85)
+    return close[0] if close else None
+
+
+def clean_materials(raw: list[dict], limit: int) -> list[dict]:
+    out: list[dict] = []
+    for item in raw or []:
+        m = to_material(item.get("material", ""))
+        if not m or any(o["material"] == m for o in out):
+            continue
+        try:
+            c = min(1.0, max(0.0, float(item.get("confidence", 0))))
+        except (TypeError, ValueError):
+            c = 0.0
+        out.append({"material": m, "confidence": c})
+    out.sort(key=lambda o: -o["confidence"])
+    return out[:limit]
+
+
+def option_set(lookup_mats: list[str], model_mats: list[str], cap: int = MAX_OPTIONS) -> list[str]:
+    """Lookup top 10 + the model's 3 guesses, de-duplicated, capped at 15 (13 at most, so nothing drops)."""
+    out: list[str] = []
+    for m in lookup_mats[:LOOKUP_K] + model_mats[:MODEL_GUESSES]:
+        if m not in out:
+            out.append(m)
+    return out[:cap]
+
+
+# ---------- calls ----------
+
+async def call1(client: ModelClient, view: Image.Image, crop: Image.Image, model: str,
+                effort: str | None = None) -> tuple[dict, ToolResult]:
+    content = [{"type": "text", "text": "Context view (block outlined in red):"}, image_block(view),
+               {"type": "text", "text": "Close-up of the boxed area:"}, image_block(crop),
+               {"type": "text", "text": "What shape is the outlined block, and what material is it made of?"}]
+    res = await client.call_tool(system=_system_call1(), messages=[{"role": "user", "content": content}],
+                                 tool=TOOL_CALL1, max_tokens=4096, model=model, effort=effort)
+    d = res.data
+    shape = d.get("shape") if d.get("shape") in shapes.SHAPES else "other"
+    try:
+        sc = min(1.0, max(0.0, float(d.get("shape_confidence", 0))))
+    except (TypeError, ValueError):
+        sc = 0.0
+    return {"shape": shape, "shape_confidence": sc,
+            "materials": clean_materials(d.get("materials", []), MODEL_GUESSES),
+            "reason": str(d.get("reason", ""))[:300]}, res
+
+
+async def call2(client: ModelClient, crop: Image.Image, options: list[str], faces: dict[str, str | None],
+                shape: str, model: str, effort: str | None = None) -> tuple[dict, ToolResult]:
+    content: list[dict] = [{"type": "text", "text": "Block to identify (close-up):"}, image_block(crop),
+                           {"type": "text", "text": (f"Its shape was judged to be '{shape}'; judge only the material. "
+                                                     "Options, each with its flat texture then its block picture:")}]
+    for m in sorted(options):   # alphabetical, so neither source's ranking biases the choice
+        content.append({"type": "text", "text": f"Option: {m}"})
+        tex = face_image(m, faces.get(m))
+        if tex is not None:
+            content.append(image_block(tex))
+        ren = assets.reference_image(m, "render")
+        if ren is not None:
+            content.append(image_block(ren))
+    content.append({"type": "text", "text": "Which material is the block made of? Choose from the options."})
+    res = await client.call_tool(system=SYSTEM_CALL2, messages=[{"role": "user", "content": content}],
+                                 tool=TOOL_CALL2, max_tokens=4096, model=model, effort=effort)
+    return {"top3": clean_materials(res.data.get("top3", []), 3), "reason": str(res.data.get("reason", ""))[:300]}, res
+
+
+# ---------- unsure ----------
+
+def unsure_reasons(method: str, material_conf: float | None, shape_conf: float | None, lookup_top: str | None,
+                   lookup_dist: float | None, model_top: str | None, compose_reason: str = "",
+                   rule: dict | None = None) -> list[str]:
+    """Why this answer is unsure (empty = sure). Per-method rule tuned on fixture 01 (eval/UNSURE.md)."""
+    r = rule or settings.unsure_fg[method]
+    out = []
+    if compose_reason:
+        out.append(compose_reason)
+    if material_conf is None or material_conf < r["t_material"]:
+        out.append(f"low material confidence ({material_conf or 0:.2f} < {r['t_material']})")
+    if shape_conf is None or shape_conf < r["t_shape"]:
+        out.append(f"low shape confidence ({shape_conf or 0:.2f} < {r['t_shape']})")
+    if r["disagree"] and lookup_top and model_top and lookup_top != model_top:
+        out.append(f"the texture lookup prefers {lookup_top}")
+    if r.get("t_dist") is not None and lookup_dist is not None and lookup_dist > r["t_dist"]:
+        out.append(f"no close texture match (lookup distance {lookup_dist:.3f} > {r['t_dist']})")
+    return out
+
+
+# ---------- pipeline ----------
+
+def _fresh(res: ToolResult) -> float:
+    return 0.0 if res.cached else res.cost_usd
+
+
+def lookup_gap(lk: dict) -> float | None:
+    """Distance gap between the lookup's top two materials (small = undecided)."""
+    t = lk["top"]
+    return t[1]["distance"] - t[0]["distance"] if len(t) >= 2 else None
+
+
+def unsure_reasons_h(shape_conf: float | None, gap: float | None, compose_reason: str = "",
+                     rule: dict | None = None, method: str = "H") -> list[str]:
+    """H/H2 flag: low shape confidence, or the lookup's top two materials are close (tuned, eval/UNSURE.md)."""
+    r = rule or settings.unsure_fg[method]
+    out = [compose_reason] if compose_reason else []
+    if shape_conf is None or shape_conf < r["t_shape"]:
+        out.append(f"low shape confidence ({shape_conf or 0:.2f} < {r['t_shape']})")
+    if gap is not None and gap < r["t_gap"]:
+        out.append(f"the texture lookup's top two materials are close (gap {gap:.3f} < {r['t_gap']})")
+    return out
+
+
+async def identify_box(client: ModelClient, img: Image.Image, box: list[int], method: str = "F",
+                       effort: str | None = None, close: float | None = None) -> tuple[dict, dict]:
+    """Run method F, G, H or H2 on one box. Returns (result, {"cost": new spend, "usage": [...], ...}).
+    `close` overrides H2's closeness threshold (the eval uses infinity on fixture 01 to tune it)."""
+    model = MODELS[method]
+    view, crop_up = make_views(img, box)
+    tight = img.convert("RGB").crop(tuple(int(round(v)) for v in box))
+    c1, r1 = await call1(client, view, crop_up, model, effort)
+    lk = matlookup.lookup_materials(tight, k=LOOKUP_K, shape=c1["shape"])
+    lk_mats = [x["material"] for x in lk["top"]]
+    if not lk_mats:
+        raise ModelError("The texture lookup returned no material.")
+    faces = {x["material"]: x["face"] for x in lk["top"]}
+    gap = lookup_gap(lk)
+    calls, r2, c2 = [r1], None, None
+    if method in ("F", "G"):
+        options = option_set(lk_mats, [m["material"] for m in c1["materials"]])
+    else:
+        options = lk_mats[:H2_OPTIONS]
+        threshold = settings.h2_close if close is None else close
+        if method == "H2" and gap is not None and gap < threshold:
+            c2, r2 = await call2(client, crop_up, options, faces, c1["shape"], model, effort)
+    if method in ("F", "G"):
+        c2, r2 = await call2(client, crop_up, options, faces, c1["shape"], model, effort)
+    if r2 is not None:
+        calls.append(r2)
+        if not c2["top3"]:
+            raise ModelError("The material call returned no valid material.")
+        materials_top3, reason_material = c2["top3"], c2["reason"]
+    else:   # H, or H2 with a clear lookup winner: the lookup decides
+        materials_top3 = [{"material": x["material"], "confidence": None, "distance": x["distance"]} for x in lk["top"][:3]]
+        reason_material = (f"Texture lookup: best match {lk_mats[0]} (distance {lk['top'][0]['distance']:.3f}"
+                           + (f", next {lk_mats[1]} at +{gap:.3f}" if gap is not None else "") + "); no material call.")
+    mat = materials_top3[0]["material"]
+    comp = shapes.compose(mat, c1["shape"])
+    lk_entry = next((x for x in lk["top"] if x["material"] == mat), None)
+    if method in ("F", "G"):
+        reasons = unsure_reasons(method, materials_top3[0]["confidence"], c1["shape_confidence"], lk_mats[0],
+                                 lk["top"][0]["distance"], mat, comp["reason"])
+    else:
+        reasons = unsure_reasons_h(c1["shape_confidence"], gap, comp["reason"], method=method)
+    result = {
+        "method": method, "model": model,
+        "block_id": comp["block_id"], "exact": comp["exact"],
+        "material": mat, "materials_top3": materials_top3, "material_call": r2 is not None,
+        "shape": c1["shape"], "shape_confidence": c1["shape_confidence"],
+        "reason_shape": c1["reason"], "reason_material": reason_material,
+        "model_guesses": c1["materials"], "options": sorted(options), "lookup_gap": gap,
+        "lookup": lk, "matched_face": lk_entry["face_label"] if lk_entry else None,
+        "unsure": bool(reasons), "unsure_reasons": reasons,
+    }
+    return result, {"cost": sum(_fresh(r) for r in calls), "usage": [r.usage for r in calls],
+                    "cost_at_call": sum(r.cost_usd for r in calls), "cached": all(r.cached for r in calls)}

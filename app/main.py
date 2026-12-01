@@ -2,14 +2,16 @@
 automatic region finder. Serves the static page."""
 from __future__ import annotations
 
+import hashlib
 import io
+import json
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, UnidentifiedImageError
 
-from app import assets, lookup
+from app import assets, fixture, lookup, markers, matlookup, pipeline
 from app.client import BudgetExceeded, ModelClient, ModelError
 from app.config import ConfigError, settings
 from app.verify import analyze, identify_crop
@@ -34,6 +36,10 @@ def _check_config() -> None:
     settings.require_assets()
     assets.block_ids()
     lookup.index()  # build or load cache/texture_features.npz now, not on the first click
+    if settings.app_method in pipeline.MODELS:
+        idx = matlookup.index("all")    # material faces (cache/material_faces_all.npz)
+        p = matlookup.PARAMS
+        idx.bank(p["sub"], p["dihedral"])
 
 
 @app.get("/")
@@ -43,7 +49,8 @@ def index() -> FileResponse:
 
 @app.get("/api/config")
 def config() -> dict:
-    return {"model": settings.model_id, "method": settings.app_method,
+    return {"model": pipeline.MODELS.get(settings.app_method, settings.model_id), "method": settings.app_method,
+            "unsure_fg": settings.unsure_fg.get(settings.app_method),
             "unsure_threshold": settings.unsure_threshold,
             "lookup_distance_threshold": (settings.lookup_distance_threshold_d if settings.app_method == "D"
                                           else settings.lookup_distance_threshold),
@@ -59,9 +66,12 @@ def block_picture(block_id: str) -> FileResponse:
 
 
 async def _read_image(file: UploadFile) -> Image.Image:
-    if file.content_type not in ALLOWED_TYPES:
+    return await _read_image_bytes(await file.read(), file.content_type)
+
+
+async def _read_image_bytes(data: bytes, content_type: str | None) -> Image.Image:
+    if content_type not in ALLOWED_TYPES:
         raise HTTPException(400, "Please upload a PNG or JPG image.")
-    data = await file.read()
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(400, "File is larger than 20 MB.")
     try:
@@ -89,12 +99,35 @@ async def _run(coro):
 async def identify_upload(file: UploadFile = File(...)) -> JSONResponse:
     """Identify one crop (the browser cuts it from the screenshot at full resolution)."""
     img = await _read_image(file)
-    client = get_client() if settings.app_method == "E" else None
-    result, cost = await _run(identify_crop(client, img))
+    method = settings.app_method if settings.app_method in ("D", "E") else "E"   # F/G use /api/identify_box
+    client = get_client() if method == "E" else None
+    result, cost = await _run(identify_crop(client, img, method=method))
     result["new_cost_usd"] = round(cost, 6)
     result["crop_size"] = list(img.size)
     if client:
         result["spend"] = client.spend.summary()
+    return JSONResponse(result)
+
+
+@app.post("/api/identify_box")
+async def identify_box(file: UploadFile = File(...), box: str = Form(...), method: str = Form("")) -> JSONResponse:
+    """Method F/G: material + shape. `file` = the screenshot region around the box (the browser sends
+    at least 3x the box size when the screenshot allows), `box` = JSON [x0, y0, x1, y1] inside it."""
+    img = await _read_image(file)
+    m = (method or settings.app_method).upper()
+    if m not in pipeline.MODELS:
+        raise HTTPException(400, f"identify_box runs method F, G, H or H2, not {m!r}.")
+    try:
+        b = [float(v) for v in json.loads(box)]
+        assert len(b) == 4 and b[2] - b[0] >= 4 and b[3] - b[1] >= 4
+    except (ValueError, TypeError, AssertionError):
+        raise HTTPException(400, "box must be [x0, y0, x1, y1] with each side at least 4 pixels.")
+    b = [max(0, b[0]), max(0, b[1]), min(img.width, b[2]), min(img.height, b[3])]
+    client = get_client()
+    result, cost = await _run(pipeline.identify_box(client, img, b, m))
+    result["new_cost_usd"] = round(cost["cost"], 6)
+    result["box_size"] = [round(b[2] - b[0]), round(b[3] - b[1])]
+    result["spend"] = client.spend.summary()
     return JSONResponse(result)
 
 
@@ -105,3 +138,67 @@ async def analyze_upload(file: UploadFile = File(...)) -> JSONResponse:
     result = await _run(analyze(get_client(), img))
     result["spend"] = get_client().spend.summary()
     return JSONResponse(result)
+
+
+# ---------- shape-wall fixture page ----------
+
+@app.get("/fixture")
+def fixture_page() -> FileResponse:
+    return FileResponse(STATIC / "fixture.html")
+
+
+@app.get("/api/fixture/layout")
+def fixture_layout() -> dict:
+    lay = fixture.layout()
+    return {"marker_click_order": lay["marker_click_order"], "n_cells": lay["n_cells"]}
+
+
+def _clicks(raw: dict) -> dict[str, list[float]]:
+    order = fixture.layout()["marker_click_order"]
+    try:
+        return {n: [float(raw[n][0]), float(raw[n][1])] for n in order}
+    except (KeyError, TypeError, ValueError, IndexError):
+        raise HTTPException(400, f"Need one [x, y] click for each marker: {', '.join(order)}.")
+
+
+@app.post("/api/fixture/preview")
+def fixture_preview(payload: dict = Body(...)) -> dict:
+    clicks = _clicks(payload.get("clicks") or {})
+    return {"cells": fixture.cell_boxes(clicks, int(payload["width"]), int(payload["height"]))}
+
+
+@app.post("/api/fixture/snap")
+async def fixture_snap(file: UploadFile = File(...), clicks: str = Form(...)) -> dict:
+    """Move each marker click to the centre of that marker's front face (app/markers.py)."""
+    img = await _read_image(file)
+    try:
+        return markers.refine(img, _clicks(json.loads(clicks)))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/fixture/save")
+async def fixture_save(file: UploadFile = File(...), clicks: str = Form(...), name: str = Form(...),
+                       clicked: str = Form("")) -> dict:
+    """Write samples/fixture_<name>.json. The screenshot is referenced in samples/ (git-ignored): reused if
+    an identical file with the uploaded name is already there, otherwise written next to the fixture."""
+    data = await file.read()
+    img = await _read_image_bytes(data, file.content_type)
+    try:
+        out = fixture.fixture_path(name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    fixture.SAMPLES_DIR.mkdir(exist_ok=True)
+    fname = Path(file.filename or f"{name}.png").name
+    shot = fixture.SAMPLES_DIR / fname
+    if not (shot.is_file() and hashlib.sha256(shot.read_bytes()).digest() == hashlib.sha256(data).digest()):
+        if shot.is_file():
+            shot = fixture.SAMPLES_DIR / f"{name}_screenshot{Path(fname).suffix or '.png'}"
+        shot.write_bytes(data)
+    payload = fixture.fixture_payload(str(shot.relative_to(fixture.REPO_ROOT)), _clicks(json.loads(clicks)),
+                                      img.width, img.height)
+    if clicked:   # the raw clicks, when the page snapped them to the markers' front faces
+        payload["markers_clicked_px"] = _clicks(json.loads(clicked))
+    out.write_text(json.dumps(payload, indent=1) + "\n")
+    return {"path": str(out.relative_to(fixture.REPO_ROOT)), "n_cells": len(payload["cells"]),
+            "screenshot": payload["screenshot"]}

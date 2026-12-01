@@ -5,3 +5,6 @@ python-multipart>=0.0.9
 Pillow>=10.4.0
 pytest>=8.0
 numpy>=1.26
+# Only for building data/block_shapes.json and the shape-wall schematic (not needed to run the app):
+apsw>=3.45
+litemapy>=0.10

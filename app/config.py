@@ -15,6 +15,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_RENDERS_DIR = "/Users/leland/projects/blocks/apps/web/public/renders/block"
 DEFAULT_TEXTURES_DIR = "/Users/leland/projects/blocks/apps/web/public/textures/block"
 DEFAULT_GROUNDTRUTH_DIR = "/Users/leland/projects/mc-blk-intelli/data/test_screenshots"
+DEFAULT_FACE_TEXTURES_DIR = "/Users/leland/projects/blocks/apps/web/public/textures/face"
+DEFAULT_BLOCKS_JSON = "/Users/leland/projects/blocks/packages/palette-data/src/generated/blocks.json"
 
 PLACEHOLDER_KEYS = {"", "your-key-here", "sk-ant-...", "changeme"}
 
@@ -41,39 +43,57 @@ class Settings:
     renders_dir: Path
     textures_dir: Path
     groundtruth_dir: Path
+    face_textures_dir: Path  # every face texture (<face name>.png): oak_log_top, furnace_front, ...
+    blocks_json: Path        # which faces each block has (palette-data blocks.json)
     model_id: str
     unsure_threshold: float          # flag when the top confidence is below this
     lookup_distance_threshold: float  # E: flag when the best texture-lookup distance is above this
     lookup_distance_threshold_d: float  # D (lookup only): same, for the lookup-only method
-    app_method: str  # "E" (lookup + Haiku) | "D" (lookup only)
+    app_method: str  # "F" (material + shape, Haiku) | "G" (same, Sonnet) | "E" (old: lookup + Haiku) | "D" (lookup only)
+    unsure_fg: dict  # F/G unsure rule per method: t_material, t_shape, disagree, t_dist (see eval/UNSURE.md)
+    h2_close: float  # H2: make the material call when the lookup's top-two distance gap is below this
     click_crop_px: int  # default square crop side for a single click, in screenshot pixels
     max_concurrency: int
     max_references: int
     spend_ceiling_usd: float
+    model_ceilings: dict  # model id -> ceiling on that model's all-time spend
     cache_dir: Path
 
     @classmethod
     def load(cls) -> "Settings":
         _load_dotenv(REPO_ROOT / ".env")
         env = os.environ.get
-        # Default "E": better strict top-1 on fixture 02 than D (53.1% vs 36.5%, eval/RESULTS.md).
-        method = env("APP_METHOD", "E").upper()
-        if method not in ("D", "E"):
-            raise ConfigError(f"APP_METHOD must be D or E (got {method!r})")
+        # Default F, by the rule "best exact block averaged over the plain and night shape walls; within 2 cells,
+        # the cheaper wins": G 10.5 cells, F 10.0, H2 5.0, H 4.5 (of 36); F is within 2 of G and ~18x cheaper
+        # per box ($0.00055 vs $0.0100). eval/RESULTS_FG.md.
+        method = env("APP_METHOD", "F").upper()
+        if method not in ("D", "E", "F", "G", "H", "H2"):
+            raise ConfigError(f"APP_METHOD must be D, E, F, G, H or H2 (got {method!r})")
         return cls(
             renders_dir=Path(env("BLOCK_RENDERS_DIR", DEFAULT_RENDERS_DIR)),
             textures_dir=Path(env("BLOCK_TEXTURES_DIR", DEFAULT_TEXTURES_DIR)),
             groundtruth_dir=Path(env("GROUNDTRUTH_DIR", DEFAULT_GROUNDTRUTH_DIR)),
+            face_textures_dir=Path(env("FACE_TEXTURES_DIR", DEFAULT_FACE_TEXTURES_DIR)),
+            blocks_json=Path(env("BLOCKS_JSON", DEFAULT_BLOCKS_JSON)),
             model_id=env("MODEL_ID", "claude-haiku-5-5"),
             # Both tuned on fixture 01 only (eval/unsure.py; numbers in eval/RESULTS.md).
             unsure_threshold=float(env("UNSURE_THRESHOLD", "0.55")),
             lookup_distance_threshold=float(env("LOOKUP_DISTANCE_THRESHOLD", "267.35")),
             lookup_distance_threshold_d=float(env("LOOKUP_DISTANCE_THRESHOLD_D", "104.06")),
             app_method=method,
+            # Tuned on fixture 01 only by eval/unsure_fg.py (eval/UNSURE.md). A threshold of 0 = signal off.
+            unsure_fg={"F": {"t_material": 0.0, "t_shape": 0.0, "disagree": True, "t_dist": 0.2567},
+                       "G": {"t_material": 0.55, "t_shape": 0.55, "disagree": True, "t_dist": 0.35015},
+                       "H": {"t_shape": 0.4, "t_gap": 0.1248},
+                       "H2": {"t_shape": 0.4, "t_gap": 0.12935}},
+            h2_close=float(env("H2_CLOSE", "0.0297")),   # tuned on fixture 01 by eval/h2_tune.py (eval/H2.md)
             click_crop_px=int(env("CLICK_CROP_PX", "64")),
             max_concurrency=int(env("MAX_CONCURRENCY", "6")),
             max_references=int(env("MAX_REFERENCES", "12")),
-            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "8.0")),
+            # PR #3 budget: $10 of new spend on top of the $0.2339 spent in PRs #1-#2, at most $4 of it on
+            # Claude Sonnet (no Sonnet calls before PR #3, so its all-time spend is its PR #3 spend).
+            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "10.2339")),
+            model_ceilings={"claude-sonnet-5-5": float(env("SONNET_CEILING_USD", "4.0"))},
             cache_dir=Path(env("CACHE_DIR", str(REPO_ROOT / "cache"))),
         )
 
@@ -88,6 +108,14 @@ class Settings:
                     f"{name} folder not found: {path}\n"
                     f"Set {var} to the folder that holds <block_id>.png files."
                 )
+
+    def require_faces(self) -> None:
+        if not self.face_textures_dir.is_dir():
+            raise ConfigError(f"Face texture folder not found: {self.face_textures_dir}\n"
+                              "Set FACE_TEXTURES_DIR to the folder that holds <face name>.png files.")
+        if not self.blocks_json.is_file():
+            raise ConfigError(f"blocks.json not found: {self.blocks_json}\n"
+                              "Set BLOCKS_JSON to palette-data's generated blocks.json (it lists each block's faces).")
 
     def require_groundtruth(self) -> None:
         if not self.groundtruth_dir.is_dir():

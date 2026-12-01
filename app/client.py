@@ -16,14 +16,17 @@ from PIL import Image
 
 from app.config import Settings, settings
 
-# Claude Haiku 5.5 prices, USD per token, prompts <= 100k tokens
-# (platform.claude.com/docs/en/about-claude/pricing, checked 2026-11-30).
-PRICE_INPUT = 0.10 / 1e6
-PRICE_CACHE_WRITE = 0.125 / 1e6  # 5-minute cache write
-PRICE_CACHE_READ = 0.01 / 1e6
-PRICE_OUTPUT = 0.50 / 1e6
-LONG_PROMPT_TOKENS = 100_000  # every rate is 5x above this
-LONG_PROMPT_MULTIPLIER = 5.0
+# USD per million tokens: (input, 5-minute cache write, cache read, output).
+# platform.claude.com/docs/en/about-claude/pricing, checked 2026-11-30.
+PRICES = {
+    "claude-haiku-5-5": (0.10, 0.125, 0.01, 0.50),   # prompts <= 100k tokens; every rate x5 above
+    "claude-sonnet-5-5": (2.00, 2.50, 0.10, 10.00),  # no long-prompt surcharge
+}
+LONG_PROMPT_TOKENS = 100_000
+LONG_PROMPT_MULTIPLIER = {"claude-haiku-5-5": 5.0}
+# Models that reject a forced tool_choice ({"type": "tool"}) with a 400: they get tool_choice "auto",
+# strict: true and an instruction to call the tool; a reply without the tool call is an error.
+NO_FORCED_TOOL = {"claude-sonnet-5-5"}
 MAX_PROMPT_ESTIMATE = 90_000  # refuse to send anything estimated near the 100k line
 
 MAX_IMAGE_SIDE = 1568
@@ -85,46 +88,67 @@ def _estimate_tokens(payload: dict) -> int:
 
 # ---------- spend ----------
 
-def usage_cost(u: dict) -> float:
+def usage_cost(u: dict, model: str = "claude-haiku-5-5") -> float:
+    if model not in PRICES:
+        raise ModelError(f"No price on record for {model}; add it to PRICES before calling it.")
+    p_in, p_cw, p_cr, p_out = (x / 1e6 for x in PRICES[model])
     prompt = u["input_tokens"] + u["cache_creation_input_tokens"] + u["cache_read_input_tokens"]
-    mult = LONG_PROMPT_MULTIPLIER if prompt > LONG_PROMPT_TOKENS else 1.0
-    return mult * (
-        u["input_tokens"] * PRICE_INPUT
-        + u["cache_creation_input_tokens"] * PRICE_CACHE_WRITE
-        + u["cache_read_input_tokens"] * PRICE_CACHE_READ
-        + u["output_tokens"] * PRICE_OUTPUT
-    )
+    mult = LONG_PROMPT_MULTIPLIER.get(model, 1.0) if prompt > LONG_PROMPT_TOKENS else 1.0
+    return mult * (u["input_tokens"] * p_in + u["cache_creation_input_tokens"] * p_cw
+                   + u["cache_read_input_tokens"] * p_cr + u["output_tokens"] * p_out)
 
 
 class SpendTracker:
-    """Running total in cache/spend.json (re-read on each update so separate processes add up)."""
+    """Running total in cache/spend.json (re-read on each update so separate processes add up), with a
+    per-model split under "by_model". Ceilings: `ceiling` on the all-time total, `model_ceilings` on a
+    model's all-time spend."""
 
     FIELDS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
 
-    def __init__(self, path: Path, ceiling: float):
+    def __init__(self, path: Path, ceiling: float, model_ceilings: dict[str, float] | None = None):
         self.path = path
         self.ceiling = ceiling
+        self.model_ceilings = model_ceilings or {}
         self._lock = asyncio.Lock()
 
     def read(self) -> dict:
         if self.path.is_file():
-            return json.loads(self.path.read_text())
-        return {"total_usd": 0.0, "calls": 0, **{f: 0 for f in self.FIELDS}}
+            data = json.loads(self.path.read_text())
+        else:
+            data = {"total_usd": 0.0, "calls": 0, **{f: 0 for f in self.FIELDS}}
+        if "by_model" not in data:
+            # Every call before the per-model split was Claude Haiku 5.5 (PRs #1 and #2 used no other model).
+            data["by_model"] = {"claude-haiku-5-5": {"usd": data["total_usd"], "calls": data["calls"],
+                                                     **{f: data[f] for f in self.FIELDS}}} if data["calls"] else {}
+        return data
 
-    def check(self) -> None:
-        total = self.read()["total_usd"]
+    def model_usd(self, model: str) -> float:
+        return self.read()["by_model"].get(model, {}).get("usd", 0.0)
+
+    def check(self, model: str | None = None) -> None:
+        data = self.read()
+        total = data["total_usd"]
         if total >= self.ceiling:
             raise BudgetExceeded(
                 f"Spend ceiling reached: ${total:.4f} >= ${self.ceiling:.2f}. All API calls stopped."
             )
+        if model in self.model_ceilings:
+            m = data["by_model"].get(model, {}).get("usd", 0.0)
+            if m >= self.model_ceilings[model]:
+                raise BudgetExceeded(f"{model} spend ceiling reached: ${m:.4f} >= ${self.model_ceilings[model]:.2f}.")
 
-    async def add(self, usage: dict, cost: float) -> None:
+    async def add(self, usage: dict, cost: float, model: str = "claude-haiku-5-5") -> None:
         async with self._lock:
             data = self.read()
             data["total_usd"] = data["total_usd"] + cost
             data["calls"] += 1
             for f in self.FIELDS:
                 data[f] += usage[f]
+            m = data["by_model"].setdefault(model, {"usd": 0.0, "calls": 0, **{f: 0 for f in self.FIELDS}})
+            m["usd"] += cost
+            m["calls"] += 1
+            for f in self.FIELDS:
+                m[f] += usage[f]
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(data, indent=2))
@@ -132,7 +156,8 @@ class SpendTracker:
 
     def summary(self) -> str:
         d = self.read()
-        return (f"[spend] total ${d['total_usd']:.4f} over {d['calls']} API calls "
+        split = ", ".join(f"{k} ${v['usd']:.4f}" for k, v in d["by_model"].items())
+        return (f"[spend] total ${d['total_usd']:.4f} ({split}) over {d['calls']} API calls "
                 f"(in {d['input_tokens']:,}, out {d['output_tokens']:,}, "
                 f"cache write {d['cache_creation_input_tokens']:,}, cache read {d['cache_read_input_tokens']:,})")
 
@@ -154,20 +179,28 @@ class ModelClient:
         self.sem = asyncio.Semaphore(cfg.max_concurrency)
         self.cache_dir = cfg.cache_dir / "responses"
         self.cache_dir.mkdir(parents=True, exist_ok=True)
-        self.spend = SpendTracker(cfg.cache_dir / "spend.json", cfg.spend_ceiling_usd)
+        self.spend = SpendTracker(cfg.cache_dir / "spend.json", cfg.spend_ceiling_usd, cfg.model_ceilings)
 
     async def call_tool(self, *, system: list[dict], messages: list[dict], tool: dict,
-                        max_tokens: int = 2048) -> ToolResult:
-        """Force a call to `tool` and return its parsed input. Cached on disk by request hash."""
+                        max_tokens: int = 2048, model: str | None = None, effort: str | None = None) -> ToolResult:
+        """Make the model call `tool` and return its parsed input. Cached on disk by request hash.
+        Forced tool_choice where the model allows it; otherwise auto + an instruction (NO_FORCED_TOOL)."""
+        model = model or self.cfg.model_id
         tool = {**tool, "strict": True}
         payload = {
-            "model": self.cfg.model_id,
+            "model": model,
             "max_tokens": max_tokens,
             "system": system,
             "tools": [tool],
             "tool_choice": {"type": "tool", "name": tool["name"]},
             "messages": messages,
         }
+        if effort:
+            payload["output_config"] = {"effort": effort}
+        if model in NO_FORCED_TOOL:
+            payload["tool_choice"] = {"type": "auto"}
+            payload["system"] = system + [{"type": "text", "text": (
+                f"Always answer by calling the {tool['name']} tool exactly once. Do not reply with text only.")}]
         # Key = hash of image bytes + prompt + model (the whole request body).
         key = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
         path = self.cache_dir / f"{key}.json"
@@ -180,7 +213,7 @@ class ModelClient:
             raise ModelError(f"Prompt estimated at {est:,} tokens; refusing to send (limit 100,000).")
 
         async with self.sem:
-            self.spend.check()
+            self.spend.check(model)
             resp = await self._create_with_retry(payload)
 
         u = resp.usage
@@ -190,8 +223,8 @@ class ModelClient:
             "cache_creation_input_tokens": u.cache_creation_input_tokens or 0,
             "cache_read_input_tokens": u.cache_read_input_tokens or 0,
         }
-        cost = usage_cost(usage)
-        await self.spend.add(usage, cost)
+        cost = usage_cost(usage, model)
+        await self.spend.add(usage, cost, model)
 
         if resp.stop_reason == "refusal":
             raise ModelError("The model declined this request (stop_reason=refusal).")
@@ -203,7 +236,7 @@ class ModelClient:
         data = block.input if isinstance(block.input, dict) else json.loads(block.input)
 
         path.write_text(json.dumps({"data": data, "usage": usage, "cost_usd": cost,
-                                    "model": self.cfg.model_id, "created": time.time()}))
+                                    "model": model, "created": time.time()}))
         return ToolResult(data, usage, cost, cached=False)
 
     async def _create_with_retry(self, payload: dict, attempts: int = 6):

@@ -203,10 +203,17 @@ async def analyze(client: ModelClient, img: Image.Image, method: str | None = No
     the app's method. Each box's step-1 candidates serve as Haiku's own top 3 guesses."""
     method = (method or settings.app_method).upper()
     regions, dropped, step1 = await find_regions(client, img)
-    results = await asyncio.gather(
-        *(identify_crop(client, crop_box(img, r["box"]), r["candidates"], method) for r in regions),
-        return_exceptions=True,
-    )
+
+    async def one(r):
+        if method in ("F", "G", "H", "H2"):   # material + shape on the region's box in the full screenshot
+            from app import pipeline
+            W, H = img.size
+            b = [r["box"][0] * W, r["box"][1] * H, r["box"][2] * W, r["box"][3] * H]
+            res, c = await pipeline.identify_box(client, img, b, method)
+            return res, c["cost"]
+        return await identify_crop(client, crop_box(img, r["box"]), r["candidates"], method)
+
+    results = await asyncio.gather(*(one(r) for r in regions), return_exceptions=True)
     cost = _fresh_cost(step1)
     out_regions, errors = [], []
     for i, (r, res) in enumerate(zip(regions, results)):
