@@ -53,6 +53,16 @@ SHAPE_HELP = """Shapes (pick exactly one):
 - pillar: a log, wood, stem, basalt, quartz pillar or other block with distinct end and side faces
 - other: anything else (signs, buttons, plants, carpets, rails, chests, beds, lanterns, ...)"""
 
+# Item 3: one labelled example picture per shape (the local 128x128 block pictures, never committed), sent at
+# the start of call 1's user message and cached with it. The guidance sentence addresses the two shape errors
+# measured on the PR #3 shape wall (open trapdoors called cube, fence posts called pillar).
+SHAPE_EXAMPLES = (("cube", "stone"), ("stairs", "oak_stairs"), ("slab", "oak_slab"), ("wall", "cobblestone_wall"),
+                  ("fence", "oak_fence"), ("fence_gate", "oak_fence_gate"), ("trapdoor", "oak_trapdoor"),
+                  ("door", "oak_door"), ("pane", "glass_pane"), ("pillar", "oak_log"), ("other", "lantern"))
+SHAPE_GUIDANCE = ("Two common mistakes to avoid: an open trapdoor seen face-on is a thin panel standing upright, so "
+                  "answer trapdoor and not cube even when it fills the box, and a fence post is a thin post about a "
+                  "quarter of a block wide, much thinner than a pillar, which is a full block.")
+
 MATERIAL_HELP = """A material is the base block whose texture a block uses, named by that base block's ID:
 oak_stairs, oak_slab, oak_fence, oak_trapdoor, oak_door -> oak_planks; tuff_brick_stairs -> tuff_bricks;
 stone_brick_wall -> stone_bricks; quartz_stairs -> quartz_block; glass_pane -> glass; white_carpet -> white_wool.
@@ -212,9 +222,24 @@ def option_set(lookup_mats: list[str], model_mats: list[str], cap: int = MAX_OPT
 
 # ---------- calls ----------
 
+@lru_cache(maxsize=1)
+def shape_examples() -> tuple[dict, ...]:
+    """Content blocks: one labelled example picture per shape, then the guidance sentence (cache breakpoint)."""
+    out: list[dict] = [{"type": "text", "text": "Examples of each shape (one example block each; the materials vary in "
+                                                "real screenshots):"}]
+    for shape, block in SHAPE_EXAMPLES:
+        pic = assets.reference_image(block, "render")
+        if pic is None:
+            raise ModelError(f"Shape example picture missing: {block}.png in BLOCK_RENDERS_DIR")
+        out += [{"type": "text", "text": f"Example of shape '{shape}' ({block}):"}, image_block(pic)]
+    out.append({"type": "text", "text": SHAPE_GUIDANCE, "cache_control": {"type": "ephemeral"}})
+    return tuple(out)
+
+
 async def call1(client: ModelClient, view: Image.Image, crop: Image.Image, model: str,
-                effort: str | None = None) -> tuple[dict, ToolResult]:
-    content = [{"type": "text", "text": "Context view (block outlined in red):"}, image_block(view),
+                effort: str | None = None, examples: bool = True) -> tuple[dict, ToolResult]:
+    content = [*(shape_examples() if examples else ()),
+               {"type": "text", "text": "Context view (block outlined in red):"}, image_block(view),
                {"type": "text", "text": "Close-up of the boxed area:"}, image_block(crop),
                {"type": "text", "text": "What shape is the outlined block, and what material is it made of?"}]
     res = await client.call_tool(system=_system_call1(), messages=[{"role": "user", "content": content}],
@@ -302,11 +327,13 @@ def too_dark(m: fgmask.Mask) -> str:
 
 async def identify_box(client: ModelClient, img: Image.Image, box: list[int], method: str = "F",
                        effort: str | None = None, close: float | None = None,
-                       correction: light.Correction | None = None, mask: bool = True) -> tuple[dict, dict]:
+                       correction: light.Correction | None = None, mask: bool = True,
+                       examples: bool = True) -> tuple[dict, dict]:
     """Run method F, G, H or H2 on one box. Returns (result, {"cost": new spend, "usage": [...], ...}).
     `close` overrides H2's closeness threshold (the eval uses infinity on fixture 01 to tune it).
     `correction` (app/light.py) is applied to the image before the lookup and before any image goes to the model;
-    it must have been computed from the whole screenshot. mask=False runs the PR #3 (unmasked) lookup."""
+    it must have been computed from the whole screenshot. mask=False runs the PR #3 (unmasked) lookup.
+    examples=False leaves out call 1's labelled shape examples (the PR #3 call 1)."""
     model = MODELS[method]
     corr = correction or light.Correction()
     img = corr.apply(img)
@@ -314,7 +341,7 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
     tight = img.convert("RGB").crop(tuple(int(round(v)) for v in box))
     fg = fgmask.foreground(tight)
     dark = too_dark(fg)
-    c1, r1 = await call1(client, view, crop_up, model, effort)
+    c1, r1 = await call1(client, view, crop_up, model, effort, examples)
     lk = matlookup.lookup_materials(tight, k=LOOKUP_K, shape=c1["shape"], mask=mask)
     lk_mats = [x["material"] for x in lk["top"]]
     if not lk_mats:
