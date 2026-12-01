@@ -121,7 +121,8 @@ def main(method: str) -> None:
          "auto-exposure, shape examples, no rotations). Tuned on **fixture 01 only**: catch at least 80% of wrong "
          "answers (exact block, strict) with the fewest flags. Always flagged as well: a material + shape that is not "
          f"a real block, and \"too dark\" (block pixels below luminance {light.DARK_LUMA:g} after correction).", "",
-         f"The app default is **{settings.app_method}**.", ""]
+         f"The app default is **{settings.app_method}** with `{settings.app_model or 'the method' + chr(39) + 's own model'}` "
+         "(set by the real-build test, eval/REAL.md); its unsure rule is in `app/config.py`.", ""]
     for meth, o in allj.items():
         L += [f"## {meth}", "", "Chosen rule: " + ", ".join(f"{k} = {v}" for k, v in o["rule"].items()) + ".", "",
               "| Set | Boxes | Wrong | Wrong answers flagged | Boxes flagged | Flagged too dark |", "|---|---|---|---|---|---|"]

@@ -11,8 +11,8 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, UnidentifiedImageError
 
-from app import assets, fixture, light, lookup, markers, matlookup, pipeline
-from app.client import BudgetExceeded, ModelClient, ModelError
+from app import assets, fixture, light, lookup, markers, matlookup, pipeline, realfix
+from app.client import PRICES, BudgetExceeded, ModelClient, ModelError
 from app.config import ConfigError, settings
 from app.verify import analyze, identify_crop
 
@@ -36,6 +36,8 @@ def _check_config() -> None:
     settings.require_assets()
     assets.block_ids()
     lookup.index()  # build or load cache/texture_features.npz now, not on the first click
+    if settings.app_model and settings.app_model not in PRICES:
+        raise ConfigError(f"APP_MODEL {settings.app_model!r} has no price on record; use one of {', '.join(PRICES)}.")
     if settings.app_method in pipeline.MODELS:
         idx = matlookup.index("all")    # material faces (cache/material_faces_all.npz)
         p = matlookup.PARAMS
@@ -49,8 +51,10 @@ def index() -> FileResponse:
 
 @app.get("/api/config")
 def config() -> dict:
-    return {"model": pipeline.MODELS.get(settings.app_method, settings.model_id), "method": settings.app_method,
-            "unsure_fg": settings.unsure_fg.get(settings.app_method),
+    fg = settings.app_method in pipeline.MODELS
+    model = (settings.app_model or pipeline.MODELS[settings.app_method]) if fg else settings.model_id
+    return {"model": model, "method": settings.app_method,
+            "unsure_fg": pipeline.unsure_rule(settings.app_method, model) if fg else None,
             "unsure_threshold": settings.unsure_threshold,
             "lookup_distance_threshold": (settings.lookup_distance_threshold_d if settings.app_method == "D"
                                           else settings.lookup_distance_threshold),
@@ -169,7 +173,8 @@ async def identify_box(file: UploadFile = File(...), box: str = Form(...), metho
         raise HTTPException(400, f"identify_box runs method {', '.join(pipeline.MODELS)}, not {m!r}.")
     b = _box(img, box)
     client = get_client()
-    result, cost = await _run(pipeline.identify_box(client, img, b, m, correction=_correction(correction)))
+    result, cost = await _run(pipeline.identify_box(client, img, b, m, correction=_correction(correction),
+                                                         model=settings.app_model or None))
     result["new_cost_usd"] = round(cost["cost"], 6)
     result["box_size"] = [round(b[2] - b[0]), round(b[3] - b[1])]
     result["spend"] = client.spend.summary()
@@ -248,3 +253,29 @@ async def fixture_save(file: UploadFile = File(...), clicks: str = Form(...), na
     return {"path": str(out.relative_to(fixture.REPO_ROOT)), "n_cells": len(payload["cells"]),
             "screenshot": payload["screenshot"]}
 
+
+# ---------- real-build scored test (/score): labelling only, no model calls ----------
+
+@app.get("/score")
+def score_page() -> FileResponse:
+    return FileResponse(STATIC / "score.html")
+
+
+@app.post("/api/score/upload")
+async def score_upload(file: UploadFile = File(...)) -> dict:
+    """Store the screenshot in samples/ (git-ignored) and return its fixture name and any labels saved before."""
+    data = await file.read()
+    img = await _read_image_bytes(data, file.content_type)
+    try:
+        return realfix.store_screenshot(data, file.filename or "screenshot.png", img.size)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/score/save")
+def score_save(payload: dict = Body(...)) -> dict:
+    """Write samples/fixture_real_<name>.json from the labelled boxes. No model calls."""
+    try:
+        return realfix.save(payload)
+    except ValueError as e:
+        raise HTTPException(400, str(e))

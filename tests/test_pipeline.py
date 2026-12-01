@@ -117,3 +117,16 @@ def test_shape_examples_lead_call_1_and_are_cached():
     fc = FakeClient("cube", ["tuff_bricks"], [("tuff_bricks", 0.9)], [])
     asyncio.run(pipeline.identify_box(fc, img, box, "H3", examples=False))
     assert fc.sent[0][1][0]["content"][0]["text"].startswith("Context view")
+
+
+def test_model_setting_replaces_the_methods_model_and_its_unsure_rule():
+    img, box = _wall("tuff_bricks")
+    fc = FakeClient("stairs", ["tuff_bricks"], [("tuff_bricks", 0.9)], [])
+    res, _ = asyncio.run(pipeline.identify_box(fc, img, box, "F", model="claude-opus-5-5"))
+    assert {m for _, _, m in fc.sent} == {"claude-opus-5-5"} and res["model"] == "claude-opus-5-5"
+    fc = FakeClient("stairs", ["tuff_bricks"], [("tuff_bricks", 0.9)], [])
+    asyncio.run(pipeline.identify_box(fc, img, box, "F"))
+    assert {m for _, _, m in fc.sent} == {pipeline.MODELS["F"]}
+    # F with Sonnet is PR #3's G, so it uses G's rule; a model without its own rule uses the method's.
+    assert pipeline.unsure_rule("F", "claude-sonnet-5-5") == pipeline.settings.unsure_fg["G"]
+    assert pipeline.unsure_rule("F", "claude-opus-5-5") == pipeline.settings.unsure_fg["F"]

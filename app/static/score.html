@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Label a real build</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg:#f6f6f4; --panel:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#dcdcd6; --box:#2f6fdf; --sel:#1d9a55; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:12px 20px; border-bottom:1px solid var(--line); background:var(--panel); display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; }
+  h1 { font-size:18px; margin:0 8px 0 0; }
+  button { font:inherit; padding:5px 12px; border-radius:6px; border:1px solid var(--box); background:var(--box); color:#fff; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--box); }
+  button:disabled { opacity:.5; cursor:default; }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; padding:16px 20px; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; }
+  #stage { position:relative; display:inline-block; max-width:100%; touch-action:none; user-select:none; }
+  #shot { display:block; max-width:100%; height:auto; pointer-events:none; }
+  #overlay { position:absolute; inset:0; cursor:crosshair; }
+  .lbl { position:absolute; border:2px solid var(--box); background:rgba(47,111,223,.10); }
+  .lbl.sel { border-color:var(--sel); border-width:3px; }
+  .lbl span { position:absolute; left:-2px; top:0; transform:translateY(-100%); background:var(--box); color:#fff; font-size:11px; padding:1px 5px; white-space:nowrap; }
+  .lbl.sel span { background:var(--sel); }
+  #band { position:absolute; pointer-events:none; display:none; border:2px dashed var(--sel); background:rgba(29,154,85,.12); }
+  .muted { color:var(--muted); font-size:13px; }
+  #error { display:none; margin:12px 20px 0; padding:10px 14px; border-radius:6px; background:#fde8e8; color:#8a1c1c; border:1px solid #f1b9b9; }
+  .form { display:flex; flex-direction:column; gap:8px; }
+  .form input { font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:6px; }
+  .preview { display:flex; gap:10px; align-items:center; }
+  .preview img { width:72px; height:72px; object-fit:contain; image-rendering:pixelated; background:#eee; border-radius:4px; }
+  ol#list { margin:0; padding-left:22px; max-height:360px; overflow:auto; }
+  ol#list li { padding:2px 0; cursor:pointer; }
+  ol#list li button { padding:0 6px; font-size:12px; margin-left:6px; }
+  h2 { font-size:15px; margin:0 0 8px; }
+  aside { display:flex; flex-direction:column; gap:16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Label a real build</h1>
+  <input type="file" id="file" accept="image/png,image/jpeg">
+  <span id="status" class="muted">No model calls on this page. Labels save to samples/ (not committed).</span>
+</header>
+<div id="error" role="alert"></div>
+<main>
+  <section class="panel">
+    <p id="placeholder" class="muted">Upload a screenshot, then drag a box around one block (or one visible face) and type its
+      true block ID. Every label is saved at once. Uploading the same screenshot again brings its labels back.</p>
+    <div id="stage" hidden><img id="shot" alt="Screenshot"><div id="overlay"><div id="band"></div></div></div>
+  </section>
+  <aside>
+    <div class="panel"><h2>Label this box</h2><div id="form" class="muted">Drag a box on the screenshot.</div></div>
+    <div class="panel"><h2>Labels <span id="count" class="muted"></span></h2><ol id="list"></ol></div>
+  </aside>
+</main>
+<datalist id="blockIds"></datalist>
+<script>
+const $ = (id) => document.getElementById(id);
+const img = $("shot"), overlay = $("overlay");
+let fx = null, boxes = [], nextId = 1, draft = null, press = null, ids = new Set();
+fetch("/api/block_ids").then((r) => r.json()).then((list) => {
+  ids = new Set(list); $("blockIds").innerHTML = list.map((id) => `<option value="${id}">`).join("");
+});
+const natW = () => img.naturalWidth, natH = () => img.naturalHeight;
+function showError(m) { $("error").textContent = m; $("error").style.display = m ? "block" : "none"; }
+function place(el, b) {
+  Object.assign(el.style, { left: b[0] / natW() * 100 + "%", top: b[1] / natH() * 100 + "%",
+    width: (b[2] - b[0]) / natW() * 100 + "%", height: (b[3] - b[1]) / natH() * 100 + "%", display: "block" });
+}
+$("file").addEventListener("change", async () => {
+  const f = $("file").files[0]; if (!f) return;
+  showError(""); boxes = []; draft = null; render();
+  const body = new FormData(); body.append("file", f);
+  const resp = await fetch("/api/score/upload", { method: "POST", body });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) { showError(data.detail || "Upload failed"); return; }
+  fx = data; boxes = data.boxes || []; nextId = boxes.reduce((m, b) => Math.max(m, b.id), 0) + 1;
+  img.onload = () => { $("stage").hidden = false; $("placeholder").hidden = true; render(); };
+  img.src = URL.createObjectURL(f);
+  $("status").textContent = `Fixture samples/fixture_real_${fx.name}.json` + (boxes.length ? ` (${boxes.length} labels loaded)` : "");
+});
+function toNat(ev) {
+  const r = overlay.getBoundingClientRect(), s = r.width / natW();
+  return { x: Math.min(natW(), Math.max(0, (ev.clientX - r.left) / s)), y: Math.min(natH(), Math.max(0, (ev.clientY - r.top) / s)) };
+}
+function boxFrom(a, b) { return [Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)].map(Math.round); }
+overlay.addEventListener("pointerdown", (ev) => {
+  if (ev.button !== 0 || !fx) return;
+  press = toNat(ev); overlay.setPointerCapture(ev.pointerId);
+});
+overlay.addEventListener("pointermove", (ev) => { if (press) place($("band"), boxFrom(press, toNat(ev))); });
+overlay.addEventListener("pointerup", (ev) => {
+  if (!press) return;
+  const b = boxFrom(press, toNat(ev)); press = null;
+  if (b[2] - b[0] < 4 || b[3] - b[1] < 4) { $("band").style.display = "none"; return; }
+  draft = b; place($("band"), b); renderForm();
+});
+function crop(b) {
+  const c = document.createElement("canvas"); c.width = b[2] - b[0]; c.height = b[3] - b[1];
+  c.getContext("2d").drawImage(img, b[0], b[1], c.width, c.height, 0, 0, c.width, c.height);
+  return c.toDataURL();
+}
+function renderForm() {
+  const f = $("form"); f.className = "";
+  f.innerHTML = `<div class="form"><div class="preview"><img src="${crop(draft)}" alt="Box"><span class="muted">${draft[2] - draft[0]}×${draft[3] - draft[1]} px</span></div>
+    <input id="bid" list="blockIds" placeholder="Type to search block IDs" autocomplete="off">
+    <button id="add">Save label</button><button class="secondary" id="cancel">Cancel</button></div>`;
+  $("bid").focus();
+  $("add").addEventListener("click", addLabel);
+  $("bid").addEventListener("keydown", (e) => { if (e.key === "Enter") addLabel(); });
+  $("cancel").addEventListener("click", () => { draft = null; $("band").style.display = "none"; resetForm(); });
+}
+function resetForm() { $("form").className = "muted"; $("form").textContent = "Drag a box on the screenshot."; }
+async function addLabel() {
+  const id = $("bid").value.trim().replace(/^minecraft:/, "");
+  if (!ids.has(id)) { showError(`Unknown block ID "${id}". Pick one from the list.`); return; }
+  boxes.push({ id: nextId++, box: draft, block_id: id });
+  draft = null; $("band").style.display = "none"; resetForm();
+  await save(); render();
+}
+async function save() {
+  const resp = await fetch("/api/score/save", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: fx.name, screenshot: fx.screenshot, image_size: fx.image_size, boxes }) });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) { showError(data.detail || "Save failed"); return; }
+  showError(""); $("status").textContent = `Saved ${data.n_boxes} labels to ${data.path}`;
+}
+function render() {
+  overlay.querySelectorAll(".lbl").forEach((e) => e.remove());
+  const list = $("list"); list.innerHTML = "";
+  boxes.forEach((b) => {
+    const el = document.createElement("div"); el.className = "lbl";
+    el.innerHTML = `<span>${b.id}: ${b.block_id}</span>`; overlay.appendChild(el); place(el, b.box);
+    const li = document.createElement("li"); li.value = b.id;
+    li.innerHTML = `<code>${b.block_id}</code> <button class="secondary">delete</button>`;
+    li.addEventListener("mouseenter", () => el.classList.add("sel"));
+    li.addEventListener("mouseleave", () => el.classList.remove("sel"));
+    li.querySelector("button").addEventListener("click", async () => { boxes = boxes.filter((x) => x !== b); await save(); render(); });
+    list.appendChild(li);
+  });
+  $("count").textContent = boxes.length ? `(${boxes.length})` : "";
+}
+</script>
+</body>
+</html>

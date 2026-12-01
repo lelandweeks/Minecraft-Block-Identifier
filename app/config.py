@@ -49,6 +49,7 @@ class Settings:
     unsure_threshold: float          # flag when the top confidence is below this
     lookup_distance_threshold: float  # E: flag when the best texture-lookup distance is above this
     lookup_distance_threshold_d: float  # D (lookup only): same, for the lookup-only method
+    app_model: str   # model for the app's method (APP_MODEL); "" = the method's own model (pipeline.MODELS)
     app_method: str  # "F" (material + shape, Haiku) | "G" (same, Sonnet) | "E" (old: lookup + Haiku) | "D" (lookup only)
     unsure_fg: dict  # F/G unsure rule per method: t_material, t_shape, disagree, t_dist (see eval/UNSURE.md)
     h2_close: float  # H2: make the material call when the lookup's top-two distance gap is below this
@@ -63,10 +64,13 @@ class Settings:
     def load(cls) -> "Settings":
         _load_dotenv(REPO_ROOT / ".env")
         env = os.environ.get
-        # Default H, by the user's PR #4 rule "best exact block averaged over fixture 02 and the plain wall; within
-        # 2 points, the cheaper wins", at the final settings (rotations off): H3 68.2%, H 67.5%, F 60.2%; H is within
-        # 2 points of H3 and costs less per box (eval/RESULTS_V4.md). With rotations on, H3 had won (69.1 vs 65.6).
-        method = env("APP_METHOD", "H").upper()
+        # Default F with Claude Sonnet, by the user's rule for the real-build test (eval/REAL.md): best exact block on
+        # the 27 hand-labelled Crimson Hearth boxes; within 1 box, the cheaper wins. F with Opus 12 of 27, F with
+        # Sonnet 11 (within 1 box, about 1/3 of Opus's cost per box), F with Haiku 5, H3 3, H 0.
+        # (Before that test, the fixture-02 + plain-wall rule had picked H: eval/RESULTS_V4.md.)
+        # APP_MODEL replaces the method's own model (app/pipeline.py MODELS) for whatever APP_METHOD is set; an
+        # empty APP_MODEL means the method's own model (Claude Haiku for F, H, H2, H3).
+        method = env("APP_METHOD", "F").upper()
         if method not in ("D", "E", "F", "G", "H", "H2", "H3"):
             raise ConfigError(f"APP_METHOD must be D, E, F, G, H, H2 or H3 (got {method!r})")
         return cls(
@@ -81,6 +85,7 @@ class Settings:
             lookup_distance_threshold=float(env("LOOKUP_DISTANCE_THRESHOLD", "267.35")),
             lookup_distance_threshold_d=float(env("LOOKUP_DISTANCE_THRESHOLD_D", "104.06")),
             app_method=method,
+            app_model=env("APP_MODEL", "claude-sonnet-5-5").strip(),
             # Tuned on fixture 01 only by eval/unsure_fg.py (eval/UNSURE.md). A threshold of 0 = signal off.
             unsure_fg={"F": {"t_material": 0.0, "t_shape": 0.0, "disagree": True, "t_dist": 0.2567},
                        "G": {"t_material": 0.55, "t_shape": 0.55, "disagree": True, "t_dist": 0.35015},
@@ -89,15 +94,21 @@ class Settings:
                        # {"t_shape": 0.4, "t_gap": 0.1248} (eval/UNSURE.md).
                        "H": {"t_shape": 0.0, "t_gap": 0.1116},
                        "H2": {"t_shape": 0.4, "t_gap": 0.12935},
-                       "H3": {"t_shape": 0.0, "t_gap": 0.1116, "disagree": False, "t_material": 0.65}},
+                       "H3": {"t_shape": 0.0, "t_gap": 0.1116, "disagree": False, "t_material": 0.65},
+                       # A rule for one method + model ("<method>@<model>") wins over the method's rule. F with Sonnet
+                       # is PR #3's G (same calls), so it uses G's rule. F with Opus has no tuned rule: F's (Haiku).
+                       "F@claude-sonnet-5-5": {"t_material": 0.55, "t_shape": 0.55, "disagree": True, "t_dist": 0.35015}},
             h2_close=float(env("H2_CLOSE", "0.0297")),   # tuned on fixture 01 by eval/h2_tune.py (eval/H2.md)
             click_crop_px=int(env("CLICK_CROP_PX", "64")),
             max_concurrency=int(env("MAX_CONCURRENCY", "6")),
             max_references=int(env("MAX_REFERENCES", "12")),
-            # PR #4 budget: $3 of new spend on top of the $3.1132 spent in PRs #1-#3, Claude Haiku only. Sonnet's
-            # ceiling is its all-time spend at the start of PR #4 ($2.6412), so any new Sonnet call is refused.
-            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "6.1132")),
-            model_ceilings={"claude-sonnet-5-5": float(env("SONNET_CEILING_USD", "2.6412"))},
+            # PR #4 budget, all-time ceilings in cache/spend.json. At the start of PR #4: $3.1132 in total (Haiku
+            # $0.4720, Sonnet $2.6412, Opus $0). PR #4 allows $3 of new Haiku, then for the real-build test $1 more
+            # Sonnet and up to $2 of Opus: total 3.1132 + 3 + 1 + 2 = 9.1132.
+            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "9.1132")),
+            model_ceilings={"claude-haiku-5-5": float(env("HAIKU_CEILING_USD", "3.4720")),
+                            "claude-sonnet-5-5": float(env("SONNET_CEILING_USD", "3.6412")),
+                            "claude-opus-5-5": float(env("OPUS_CEILING_USD", "2.0"))},
             cache_dir=Path(env("CACHE_DIR", str(REPO_ROOT / "cache"))),
         )
 

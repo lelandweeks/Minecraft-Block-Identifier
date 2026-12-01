@@ -1,12 +1,13 @@
 import json
 
 from app.config import REPO_ROOT, settings
-from app.pipeline import unsure_reasons_h3
+from app.pipeline import MODELS, unsure_reasons_h3, unsure_rule
 
 
 def test_config_matches_rules_tuned_in_pr4():
     tuned = json.loads((REPO_ROOT / "eval" / "unsure_v4.json").read_text())
-    assert settings.app_method in tuned
+    # The default (F with Sonnet since the real-build test) has a rule: PR #3's G rule, not retuned in PR #4.
+    assert unsure_rule(settings.app_method, settings.app_model or MODELS[settings.app_method])
     for method, t in tuned.items():
         assert settings.unsure_fg[method] == t["rule"], method
 

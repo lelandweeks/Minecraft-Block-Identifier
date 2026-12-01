@@ -350,10 +350,12 @@ function busy(d, msg) {
 function showError(msg) { $("error").textContent = msg; $("error").style.display = msg ? "block" : "none"; }
 function meta() {
   const done = markers.filter((m) => m.state === "done"), u = done.filter((m) => m.result.unsure).length;
-  const how = { D: "texture lookup only", E: "old: texture lookup + Claude Haiku", F: "material + shape, Claude Haiku",
-                G: "material + shape, Claude Sonnet", H: "material from the lookup + shape from Claude Haiku",
-                H2: "lookup material (Haiku decides close calls) + shape from Claude Haiku",
-                H3: "hybrid: lookup decides full cubes, Claude Haiku the rest" }[cfg.method] || cfg.method;
+  const who = { "claude-haiku-5-5": "Claude Haiku", "claude-sonnet-5-5": "Claude Sonnet",
+                "claude-opus-5-5": "Claude Opus" }[cfg.model] || cfg.model || "Claude Haiku";
+  const how = { D: "texture lookup only", E: "old: texture lookup + Claude Haiku", F: `material + shape, ${who}`,
+                G: `material + shape, ${who}`, H: `material from the lookup + shape from ${who}`,
+                H2: `lookup material (${who} decides close calls) + shape from ${who}`,
+                H3: `hybrid: lookup decides full cubes, ${who} the rest` }[cfg.method] || cfg.method;
   $("meta").textContent = `${markers.length} marker${markers.length === 1 ? "" : "s"}, ${u} unsure · method ${cfg.method} (${how})`;
 }
 function renderAll() { $("clear").disabled = !markers.length; markers.forEach(updateMarker); renderDetail(); renderInventory(); meta(); }

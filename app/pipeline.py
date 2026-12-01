@@ -281,6 +281,11 @@ async def call2(client: ModelClient, crop: Image.Image, options: list[str], face
 
 # ---------- unsure ----------
 
+def unsure_rule(method: str, model: str | None = None) -> dict:
+    """The unsure rule for a method run with a given model: "<method>@<model>" if configured, else the method's."""
+    return settings.unsure_fg.get(f"{method}@{model}") or settings.unsure_fg[method]
+
+
 def unsure_reasons(method: str, material_conf: float | None, shape_conf: float | None, lookup_top: str | None,
                    lookup_dist: float | None, model_top: str | None, compose_reason: str = "",
                    rule: dict | None = None) -> list[str]:
@@ -353,14 +358,17 @@ def unsure_reasons_h3(shape_conf: float | None, gap: float | None, lookup_decide
 async def identify_box(client: ModelClient, img: Image.Image, box: list[int], method: str = "F",
                        effort: str | None = None, close: float | None = None,
                        correction: light.Correction | None = None, mask: bool = True,
-                       examples: bool = True, rot: bool | None = None) -> tuple[dict, dict]:
+                       examples: bool = True, rot: bool | None = None,
+                       model: str | None = None) -> tuple[dict, dict]:
     """Run method F, G, H or H2 on one box. Returns (result, {"cost": new spend, "usage": [...], ...}).
     `close` overrides H2's closeness threshold (the eval uses infinity on fixture 01 to tune it).
     `correction` (app/light.py) is applied to the image before the lookup and before any image goes to the model;
     it must have been computed from the whole screenshot. mask=False runs the PR #3 (unmasked) lookup.
     examples=False leaves out call 1's labelled shape examples (the PR #3 call 1). rot sets whether the pattern score
-    tries rotations and mirror images (None = matlookup.PARAMS)."""
-    model = MODELS[method]
+    tries rotations and mirror images (None = matlookup.PARAMS). `model` replaces the method's own model
+    (MODELS[method]) in every call; the app passes settings.app_model."""
+    model = model or MODELS[method]
+    rule = unsure_rule(method, model)
     corr = correction or light.Correction()
     img = corr.apply(img)
     view, crop_up = make_views(img, box)
@@ -401,12 +409,12 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
     lk_entry = next((x for x in lk["top"] if x["material"] == mat), None)
     if method in ("F", "G"):
         reasons = unsure_reasons(method, materials_top3[0]["confidence"], c1["shape_confidence"], lk_mats[0],
-                                 lk["top"][0]["distance"], mat, comp["reason"])
+                                 lk["top"][0]["distance"], mat, comp["reason"], rule=rule)
     elif method == "H3":
         reasons = unsure_reasons_h3(c1["shape_confidence"], gap, r2 is None, lk_mats[0], mat,
-                                    materials_top3[0]["confidence"], comp["reason"])
+                                    materials_top3[0]["confidence"], comp["reason"], rule=rule)
     else:
-        reasons = unsure_reasons_h(c1["shape_confidence"], gap, comp["reason"], method=method)
+        reasons = unsure_reasons_h(c1["shape_confidence"], gap, comp["reason"], rule=rule, method=method)
     if dark:
         reasons.append(dark)
     result = {
