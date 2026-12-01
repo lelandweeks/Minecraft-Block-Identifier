@@ -49,7 +49,8 @@ def index() -> FileResponse:
 
 @app.get("/api/config")
 def config() -> dict:
-    return {"model": settings.model_id, "method": settings.app_method,
+    return {"model": pipeline.MODELS.get(settings.app_method, settings.model_id), "method": settings.app_method,
+            "unsure_fg": settings.unsure_fg.get(settings.app_method),
             "unsure_threshold": settings.unsure_threshold,
             "lookup_distance_threshold": (settings.lookup_distance_threshold_d if settings.app_method == "D"
                                           else settings.lookup_distance_threshold),

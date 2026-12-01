@@ -62,7 +62,9 @@ class Settings:
     def load(cls) -> "Settings":
         _load_dotenv(REPO_ROOT / ".env")
         env = os.environ.get
-        method = env("APP_METHOD", "E").upper()
+        # Default F (material + shape, Haiku): exact block 62.0% vs E 49.0% on 192 tiles, ~$0.001 per box.
+        # G (Sonnet) scores 78.1% at ~$0.01 per box (eval/RESULTS_FG.md).
+        method = env("APP_METHOD", "F").upper()
         if method not in ("D", "E", "F", "G"):
             raise ConfigError(f"APP_METHOD must be D, E, F or G (got {method!r})")
         return cls(
