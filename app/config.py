@@ -90,10 +90,10 @@ class Settings:
             click_crop_px=int(env("CLICK_CROP_PX", "64")),
             max_concurrency=int(env("MAX_CONCURRENCY", "6")),
             max_references=int(env("MAX_REFERENCES", "12")),
-            # PR #3 budget: $10 of new spend on top of the $0.2339 spent in PRs #1-#2, at most $4 of it on
-            # Claude Sonnet (no Sonnet calls before PR #3, so its all-time spend is its PR #3 spend).
-            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "10.2339")),
-            model_ceilings={"claude-sonnet-5-5": float(env("SONNET_CEILING_USD", "4.0"))},
+            # PR #4 budget: $3 of new spend on top of the $3.1132 spent in PRs #1-#3, Claude Haiku only. Sonnet's
+            # ceiling is its all-time spend at the start of PR #4 ($2.6412), so any new Sonnet call is refused.
+            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "6.1132")),
+            model_ceilings={"claude-sonnet-5-5": float(env("SONNET_CEILING_USD", "2.6412"))},
             cache_dir=Path(env("CACHE_DIR", str(REPO_ROOT / "cache"))),
         )
 

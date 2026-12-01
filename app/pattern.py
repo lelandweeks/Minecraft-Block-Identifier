@@ -81,13 +81,20 @@ class PatternResult:
     shift: np.ndarray      # (n, 2) best (dy, dx) in texels
 
 
-def match(q: np.ndarray, bank: TextureBank, margin: float = 1.0, max_shift: float = 2.0,
-          chunk: int = 256) -> PatternResult:
-    """NCC of query luminance q (L, L) against every texture in the bank."""
-    L, sub = bank.L, bank.sub
-    m = np.zeros((L, L), np.float32)
+def window(L: int, sub: int, margin: float) -> np.ndarray:
+    """(L, L) bool: the square inside a margin of `margin` texels."""
+    m = np.zeros((L, L), bool)
     k = int(round(margin * sub))
-    m[k:L - k, k:L - k] = 1.0
+    m[k:L - k, k:L - k] = True
+    return m
+
+
+def match(q: np.ndarray, bank: TextureBank, margin: float = 1.0, max_shift: float = 2.0,
+          chunk: int = 256, mask: np.ndarray | None = None) -> PatternResult:
+    """NCC of query luminance q (L, L) against every texture in the bank. Only pixels inside the margin window are
+    compared, or, when `mask` (L, L bool) is given, only the pixels it marks (the block pixels of a masked box)."""
+    L, sub = bank.L, bank.sub
+    m = (window(L, sub, margin) if mask is None else mask).astype(np.float32)
     n_px = m.sum()
     qz = (q - (q * m).sum() / n_px) * m
     q_energy = float((qz * qz).sum())
