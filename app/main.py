@@ -87,7 +87,8 @@ def config() -> dict:
             "unsure_threshold": settings.unsure_threshold,
             "lookup_distance_threshold": (settings.lookup_distance_threshold_d if settings.app_method == "D"
                                           else settings.lookup_distance_threshold),
-            "click_crop_px": settings.click_crop_px}
+            "click_crop_px": settings.click_crop_px,
+            "dark_luma": light.DARK_LUMA}   # the page flags a box whose block_luma is below this as too dark
 
 
 @app.get("/api/blocks/{block_id}.png")

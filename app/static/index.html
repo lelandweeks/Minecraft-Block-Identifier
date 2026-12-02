@@ -10,7 +10,7 @@
      panel (scrolls inside). Under 700px the panel goes below the screenshot, which is capped at 60% of the
      window height. Body 13px; nothing above 16px (the title). Spacing in steps of 4px and 8px. */
   :root { --bg:#f6f6f4; --panel:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#dcdcd6;
-          --box:#2f6fdf; --unsure:#e0592a; --sel:#1d9a55; --err:#8a1c1c; }
+          --box:#2f6fdf; --unsure:#e0592a; --sel:#1d9a55; --err:#8a1c1c; --ok:#17653a; }
   * { box-sizing: border-box; }
   html, body { height:100%; }
   body { margin:0; font:13px/1.4 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink);
@@ -24,7 +24,11 @@
   button:disabled { opacity:.5; cursor:default; }
   .filebtn input { display:none; }
   label.toggle { display:flex; gap:4px; align-items:center; color:var(--muted); font-size:13px; user-select:none; }
-  #topinfo { margin-left:auto; min-width:0; font-size:12px; color:var(--err); font-weight:600; overflow:hidden; text-overflow:ellipsis; }
+  #flags { color:var(--muted); font-size:13px; }
+  #flags.some { color:var(--unsure); font-weight:600; }
+  #topinfo { margin-left:auto; flex:none; font-size:12px; color:var(--err); font-weight:600; overflow:hidden; text-overflow:ellipsis; }
+  #scope { flex:none; padding:4px 8px 0; font-size:12px; line-height:16px; color:var(--muted);
+           display:flex; flex-wrap:wrap; column-gap:8px; }
   main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) 300px;
          grid-template-rows:minmax(0,1fr); gap:8px; padding:8px; }
   #left { min-width:0; min-height:0; display:flex; flex-direction:column; }
@@ -52,7 +56,7 @@
   .marker { position:absolute; border:2px solid var(--box); background:rgba(47,111,223,.10); cursor:pointer; }
   .marker:hover { background:rgba(47,111,223,.25); }
   .marker .num { position:absolute; left:-2px; top:-2px; min-width:16px; height:16px; padding:0 4px; background:var(--box);
-                 color:#fff; font-size:11px; line-height:16px; text-align:center; pointer-events:none; }
+                 color:#fff; font-size:11px; line-height:16px; text-align:center; pointer-events:none; white-space:nowrap; }
   .marker.pending { border-style:dotted; }
   .marker.pending::after { content:""; position:absolute; left:50%; top:50%; width:16px; height:16px; margin:-8px 0 0 -8px;
                  border:2px solid rgba(255,255,255,.8); border-top-color:var(--box); border-radius:50%; animation:spin .8s linear infinite; }
@@ -62,6 +66,12 @@
   body.show-unsure .marker.disagree .num { background:var(--unsure); }
   .marker.selected, body.show-unsure .marker.disagree.selected { border-color:var(--sel); border-width:3px; border-style:solid; background:rgba(29,154,85,.18); z-index:2; }
   .marker.selected .num { background:var(--sel); }
+  /* confirmed = the user picked the block: solid dark-green outline and a check mark (selected still wins) */
+  .marker.confirmed { border-style:solid; border-color:var(--ok); background:rgba(23,101,58,.12); }
+  .marker.confirmed .num { background:var(--ok); }
+  .marker.confirmed.selected { border-color:var(--sel); border-width:3px; background:rgba(29,154,85,.18); }
+  .marker.confirmed.selected .num { background:var(--sel); }
+  .marker.confirmed .num::after { content:" ✓"; }
   #hover, #band { position:absolute; pointer-events:none; display:none; }
   #hover { border:1px dashed rgba(255,255,255,.95); outline:1px dashed rgba(0,0,0,.6); }
   #band { border:2px dashed var(--sel); background:rgba(29,154,85,.12); }
@@ -82,19 +92,27 @@
   .status.agree { color:#17653a; }
   .status.disagree { color:#9b3511; }
   .sec { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin:0 0 4px; }
-  .row { display:grid; grid-template-columns:36px minmax(0,1fr) 40px; gap:8px; align-items:center; padding:4px; border-radius:4px; }
+  .row { display:grid; grid-template-columns:36px minmax(0,1fr); gap:8px; align-items:center; padding:4px; border-radius:4px;
+         width:100%; text-align:left; font:inherit; color:inherit; background:none; border:1px solid transparent; line-height:1.4; }
+  button.row { cursor:pointer; }
+  button.row:hover { border-color:var(--line); background:#f6f6f2; }
   .row img { width:36px; height:36px; image-rendering:pixelated; object-fit:contain; background:#eee; border-radius:4px; }
   .row code { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .row .pct { text-align:right; font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums; }
-  .row .bar { height:4px; background:#e5e5e0; border-radius:2px; margin-top:4px; }
-  .row .bar span { display:block; height:100%; background:#9db8ec; border-radius:2px; }
+  .row .also { display:block; font-size:12px; color:var(--muted); }
   .row.top { background:#eef3fc; }
   .row.top code { font-weight:700; }
-  .row.top .pct { color:var(--ink); font-weight:600; }
-  .row.top .bar span { background:var(--box); }
+  .row.picked, button.row.picked:hover { border-color:var(--sel); background:#e6f4ec; }
+  .row.picked .also { color:#17653a; font-weight:600; }
+  .reason { color:#9b3511; font-size:13px; }
+  .pick { display:flex; gap:4px; margin-top:4px; }
+  .pick input { font:inherit; font-size:13px; flex:1; min-width:0; padding:4px 8px; border:1px solid var(--line); border-radius:4px; }
+  #pickMsg { color:var(--err); font-size:12px; margin-top:4px; }
+  #pickMsg:empty { display:none; }
   details summary { cursor:pointer; font-size:13px; color:var(--muted); }
   details .kv { margin:4px 0 0; font-size:13px; }
   details .kv div { display:flex; justify-content:space-between; gap:8px; }
+  details .kv div span { font-variant-numeric:tabular-nums; }
+  details .note { font-size:12px; color:var(--muted); }
   details p { margin:4px 0 0; font-size:13px; }
   button.link { background:none; border:none; padding:0; color:var(--box); font-size:12px; cursor:pointer; }
   ul#mlist { list-style:none; margin:0; padding:0; }
@@ -106,20 +124,30 @@
   ul#mlist li code { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   ul#mlist li .st { color:var(--muted); font-size:12px; }
   body.show-unsure ul#mlist li.disagree .st { color:var(--unsure); font-weight:600; }
+  ul#mlist li.confirmed .st { color:#17653a; }
+  ul#inv { list-style:none; margin:0; padding:0; }
+  ul#inv li { display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:8px; align-items:center; padding:2px 4px; font-size:13px; }
+  ul#inv li img { width:20px; height:20px; image-rendering:pixelated; object-fit:contain; background:#eee; border-radius:2px; }
+  ul#inv li code { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  ul#inv li .c { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  ul#inv li .ok { color:#17653a; }
+  ul#inv li .un { color:var(--unsure); }
   .spin::before { content:""; display:inline-block; width:12px; height:12px; margin-right:4px; border:2px solid var(--line);
                   border-top-color:var(--box); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; }
   .calform { display:flex; flex-direction:column; gap:8px; margin-top:8px; }
   .calform input { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:4px; }
 </style>
 </head>
-<body>
+<body class="show-unsure">
 <header>
   <h1>Minecraft Block Identifier</h1>
   <label class="filebtn">Choose file<input type="file" id="file" accept="image/png,image/jpeg"></label>
   <button id="clear" class="secondary" disabled>Clear markers</button>
-  <label class="toggle"><input type="checkbox" id="unsureToggle"> Show unsure blocks</label>
-  <span id="topinfo"></span>
+  <label class="toggle"><input type="checkbox" id="unsureToggle" checked> Show unsure blocks</label>
+  <span id="flags" title="Markers flagged unsure, of the markers identified">0 of 0 unsure</span>
 </header>
+<!-- scope line; the spend-cap message sits at its right end (the top bar has no room left for it at 700px) -->
+<div id="scope"><span>Works for Minecraft Java Edition with default textures. Answers are estimates.</span><span id="topinfo"></span></div>
 <!-- Not on the page (kept working, settings unchanged): click-size slider (a single click uses CLICK_CROP_PX),
      "Suggest regions", calibration, the auto-exposure banner and the "Blocks in this build" palette panel
      (APP_PALETTE is now off by default). Remove `hidden` to bring a control back. -->
@@ -146,6 +174,7 @@
     <div id="error" role="alert"></div>
     <div id="detail"></div>
     <div id="markers" hidden><div class="sec">Markers</div><ul id="mlist"></ul></div>
+    <div id="inventory" hidden><div class="sec">Inventory</div><ul id="inv"></ul></div>
   </aside>
 </main>
 <script>
@@ -153,7 +182,8 @@ const $ = (id) => document.getElementById(id);
 const DRAG_PX = 5;          // display pixels of movement before a press becomes a drag
 const MIN_BOX = 4;          // screenshot pixels; smaller drags count as a click
 const NARROW = matchMedia("(max-width: 699px)");
-let cfg = { method: "E", click_crop_px: 64 };
+let cfg = { method: "E", click_crop_px: 64, dark_luma: 21 };
+let blockIds = null;        // Set of every known block ID (/api/block_ids): autocomplete and checking typed picks
 let markers = [], selected = null, nextId = 1, press = null, lastSpend = null;
 // Lighting correction for the WHOLE screenshot: the auto-exposure gain comes from /api/screenshot (computed from the
 // full screenshot once per upload); calibration factors from /api/calibrate (off the page). Sent with every box.
@@ -166,6 +196,10 @@ fetch("/api/config").then((r) => r.json()).then((c) => {
   cfg = c; $("size").value = c.click_crop_px; sizeLabel(); renderTop();
 }).catch(() => {});
 fetch("/api/spend").then((r) => r.json()).then(renderSpend).catch(() => {});
+fetch("/api/block_ids").then((r) => r.json()).then((ids) => {
+  blockIds = new Set(ids);
+  $("blockIds").innerHTML = ids.map((id) => `<option value="${esc(id)}">`).join("");
+}).catch(() => {});
 
 const img = $("shot"), overlay = $("overlay");
 const natW = () => img.naturalWidth, natH = () => img.naturalHeight;
@@ -251,7 +285,8 @@ function boxFrom(a, b) {
 
 // ---------- markers ----------
 function addMarker(box, source, state) {
-  const m = { id: nextId++, box, source, state, result: null, error: "", cropUrl: "" };
+  // fix = the user's pick {block_id, wrong}: kept in this page only (nothing goes to the server)
+  const m = { id: nextId++, box, source, state, result: null, error: "", cropUrl: "", fix: null };
   const el = document.createElement("div");
   el.className = "marker"; el.title = `Marker ${m.id}`;
   el.innerHTML = `<span class="num">${m.id}</span>`;
@@ -261,12 +296,25 @@ function addMarker(box, source, state) {
   return m;
 }
 function finalId(r) { return r ? (r.block_id || (r.top3 && r.top3[0] && r.top3[0].block_id) || null) : null; }
-// Disagree = the runs did not all agree (votes); with one run, the method's unsure flag.
-function disagrees(r) { return !!r && (r.votes > 1 ? r.agreement < r.votes : !!r.unsure); }
-function agreeWord(r) { return r.votes > 1 ? (disagrees(r) ? "disagree" : "agree") : (r.unsure ? "unsure" : "1 run"); }
+// The block a marker stands for everywhere on the page: the user's pick if there is one, else the top guess.
+const blockOf = (m) => m.fix ? m.fix.block_id : finalId(m.result);
+// Why a marker is flagged unsure, in plain words. The runs disagreed (votes), or with one run the method's own
+// flag; and too dark (block_luma under DARK_LUMA after correction) even when the runs agree. A marker the user has
+// picked a block for is no longer unsure.
+function unsureReasons(m) {
+  const r = m.result;
+  if (m.state !== "done" || !r || m.fix) return [];
+  const out = [];
+  if (r.votes > 1) { if (r.agreement < r.votes) out.push(`the ${r.votes} runs disagreed`); }
+  else if (r.unsure && (r.unsure_reasons || []).some((x) => !x.startsWith("too dark"))) out.push("the model was unsure");
+  if (r.block_luma != null && r.block_luma < cfg.dark_luma) out.push("too dark: try a daytime screenshot");
+  return out;
+}
+const isUnsure = (m) => unsureReasons(m).length > 0;
 function updateMarker(m) {
-  m.el.className = "marker " + m.state + (m.state === "done" && disagrees(m.result) ? " disagree" : "")
+  m.el.className = "marker " + m.state + (isUnsure(m) ? " disagree" : "") + (m.fix ? " confirmed" : "")
     + (selected === m.id ? " selected" : "");
+  m.el.title = `Marker ${m.id}` + (m.state === "done" ? `: ${blockOf(m)}` : "");
 }
 function select(id) { selected = id; renderAll(); }
 function cropBlob(box) {
@@ -299,7 +347,7 @@ function renderPalette() {
   if (!shot.palette) { b.textContent = "The palette pass is off (APP_PALETTE=0)."; return; }
   b.innerHTML = `<ul>${shot.palette.map((x) => `<li><code>${esc(x.block_id)}</code> ${esc(x.where || "")}</li>`).join("")}</ul>`;
 }
-// The spend check stays (every /api/spend and identify answer updates lastSpend); the top bar says something
+// The spend check stays (every /api/spend and identify answer updates lastSpend); the scope line says something
 // only when the app's cap is reached.
 function renderSpend(sp) { if (sp) { lastSpend = sp; renderTop(); } }
 function renderTop() {
@@ -425,17 +473,26 @@ function renderLight() {
 // ---------- result panel ----------
 function showError(msg) { $("error").textContent = msg; $("error").style.display = msg ? "block" : "none"; }
 function renderAll() {
-  $("clear").disabled = !markers.length; markers.forEach(updateMarker); renderDetail(); renderList();
+  $("clear").disabled = !markers.length; markers.forEach(updateMarker); renderDetail(); renderList(); renderInventory();
+  renderFlags();
+}
+// Top bar, at all times: how many identified markers are flagged unsure.
+function renderFlags() {
+  const done = markers.filter((m) => m.state === "done"), n = done.filter(isUnsure).length;
+  $("flags").textContent = `${n} of ${done.length} unsure`;
+  $("flags").classList.toggle("some", n > 0);
 }
 const pic = (id) => `/api/blocks/${encodeURIComponent(id)}.png`;
-const pct = (c) => c == null ? "–" : `${Math.round(c * 100)}%`;
+const num = (c) => c == null ? "–" : c.toFixed(2);   // the model's own score, raw (Details only)
+const ACCURACY = "In testing on a real build, the first guess was right about half the time. Check the other two.";
 
 function renderDetail() {
   if (calibrating) return;
   const m = markers.find((x) => x.id === selected), d = $("detail");
   if (!m) {
-    d.innerHTML = markers.length ? '<p class="muted" id="hint">Select a marker to see its result.</p>'
-      : '<p class="muted" id="hint">Drag a box around one block. Clicks use a fixed square and are less accurate.</p>';
+    d.innerHTML = (markers.length ? '<p class="muted" id="hint">Select a marker to see its result.</p>'
+      : '<p class="muted" id="hint">Drag a box around one block. Clicks use a fixed square and are less accurate.</p>')
+      + `<p class="muted" id="accuracy" style="margin:8px 0 0">${ACCURACY}</p>`;
     return;
   }
   const thumb = m.cropUrl ? `<img src="${m.cropUrl}" alt="Selected spot">` : '<div class="ph"></div>';
@@ -447,33 +504,67 @@ function renderDetail() {
   } else if (m.state === "error") {
     status = `<div class="status disagree">Failed</div><div class="muted small">${esc(m.error)}</div>`;
   } else {
-    const r = m.result;
-    const txt = r.votes > 1 ? (disagrees(r) ? `runs disagree (${r.agreement} of ${r.votes} agree)` : `${r.votes} of ${r.votes} runs agree`)
-      : (r.unsure ? "unsure (1 run)" : "1 run");
-    status = `<div class="status ${disagrees(r) ? "disagree" : "agree"}">${txt}</div>`;
-    body = rows(r) + details(r);
+    const r = m.result, why = unsureReasons(m);
+    const runs = r.votes > 1 ? `${r.agreement} of ${r.votes} runs agree` : "1 run";
+    if (m.fix) status = m.fix.wrong
+      ? `<div class="status disagree">I had that wrong</div><div class="small">Now <code>${esc(m.fix.block_id)}</code> ✓</div>`
+      : `<div class="status agree">Confirmed ✓</div>`;
+    else if (why.length) status = '<div class="status disagree">Unsure</div>'
+      + why.map((x) => `<div class="reason">${esc(x)}</div>`).join("") + `<div class="muted small">${runs}</div>`;
+    else status = `<div class="status agree">${runs}</div>`;
+    body = rows(m) + pickForm(m) + details(r);
   }
   d.innerHTML = `<div class="sel-head">${thumb}<div><div class="muted small">Marker ${m.id} · ${w}×${h} px</div>${status}</div></div>`
     + body + '<div style="margin-top:8px"><button class="link" id="remove">Remove marker</button></div>';
   $("remove").addEventListener("click", () => {
     m.el.remove(); markers = markers.filter((x) => x !== m); selected = null; renderAll();
   });
+  if (m.state !== "done") return;
+  d.querySelectorAll("button.row").forEach((b) => b.addEventListener("click", () => setFix(m, b.dataset.id)));
+  const go = () => {
+    const id = $("pickId").value.trim();
+    if (!id) return;
+    if (blockIds && !blockIds.has(id)) { $("pickMsg").textContent = `${id} is not a known block ID.`; return; }
+    setFix(m, id);
+  };
+  $("pickGo").addEventListener("click", go);
+  $("pickId").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+  if ($("undoPick")) $("undoPick").addEventListener("click", () => { m.fix = null; renderAll(); });
 }
-function rows(r) {
-  const cands = (r.top3_blocks && r.top3_blocks.length) ? r.top3_blocks
+// The user's pick, kept in the page only. Picking the top guess confirms it; any other block is a correction.
+function setFix(m, id) { m.fix = { block_id: id, wrong: id !== finalId(m.result) }; renderAll(); }
+function candidates(r) {
+  const c = (r.top3_blocks && r.top3_blocks.length) ? r.top3_blocks
     : (r.top3 && r.top3.length) ? r.top3 : [{ block_id: finalId(r), confidence: null }];
-  return '<div style="margin-top:12px"><div class="sec">Most likely blocks</div>' + cands.slice(0, 3).map((c, i) =>
-    `<div class="row${i === 0 ? " top" : ""}"><img src="${pic(c.block_id)}" alt="">
-      <div style="min-width:0"><code title="${esc(c.block_id)}">${esc(c.block_id)}</code>
-      <div class="bar"><span style="width:${c.confidence == null ? 0 : Math.round(c.confidence * 100)}%"></span></div></div>
-      <div class="pct">${pct(c.confidence)}</div></div>`).join("") + "</div>";
+  return c.slice(0, 3);
 }
+// The three guesses, no numbers: the top one plain, the other two "also possible". Each is a button: clicking it
+// picks that block. A typed pick that is not one of the three gets its own row.
+function rows(m) {
+  const cands = candidates(m.result), pickId = m.fix && m.fix.block_id;
+  const row = (id, i, note) => `<button type="button" class="row${i === 0 ? " top" : ""}${id === pickId ? " picked" : ""}" data-id="${esc(id)}">
+      <img src="${pic(id)}" alt=""><span style="min-width:0"><code title="${esc(id)}">${esc(id)}</code>${note ? `<span class="also">${note}</span>` : ""}</span></button>`;
+  let h = cands.map((c, i) => row(c.block_id, i, c.block_id === pickId ? "✓ your pick" : i ? "also possible" : "")).join("");
+  if (pickId && !cands.some((c) => c.block_id === pickId)) h += row(pickId, -1, "✓ your pick");
+  return '<div style="margin-top:12px"><div class="sec">Most likely blocks</div>' + h + "</div>";
+}
+function pickForm(m) {
+  return `<div style="margin-top:8px"><div class="sec">Pick the right block</div>
+    <div class="muted small">Click one of the three above, or type any block ID.</div>
+    <div class="pick"><input id="pickId" list="blockIds" placeholder="Type a block ID" autocomplete="off" spellcheck="false">
+    <button id="pickGo" class="secondary">Use</button></div><div id="pickMsg"></div>`
+    + (m.fix ? '<button class="link" id="undoPick" style="margin-top:4px">Undo my pick</button>' : "") + "</div>";
+}
+// Raw numbers only here, labelled as the model's own score.
 function details(r) {
-  let h = "";
+  let h = '<p class="note">Model\'s own score (not checked against accuracy).</p>';
+  const cands = candidates(r);
+  if (cands.some((c) => c.confidence != null)) h += '<div class="kv"><div class="muted">Block</div>' + cands.map((c) =>
+    `<div><code>${esc(c.block_id)}</code><span>${num(c.confidence)}</span></div>`).join("") + "</div>";
   if (r.materials_top3) {
     h += '<div class="kv"><div class="muted">Material</div>' + r.materials_top3.map((g) =>
-      `<div><code>${esc(g.material)}</code><span>${pct(g.confidence)}</span></div>`).join("") + "</div>";
-    h += `<div class="kv"><div class="muted">Shape</div><div><code>${esc(r.shape)}</code><span>${pct(r.shape_confidence)}</span></div></div>`;
+      `<div><code>${esc(g.material)}</code><span>${num(g.confidence)}</span></div>`).join("") + "</div>";
+    h += `<div class="kv"><div class="muted">Shape</div><div><code>${esc(r.shape)}</code><span>${num(r.shape_confidence)}</span></div></div>`;
     h += `<p>${esc(r.reason_shape || "")}</p><p>${esc(r.reason_material || "")}</p>`;
   } else {
     h += `<p>${esc(r.reason || "")}</p>`;
@@ -486,16 +577,30 @@ function renderList() {
   ul.innerHTML = "";
   markers.forEach((m) => {
     const li = document.createElement("li");
-    const id = m.state === "done" ? finalId(m.result) || "?" : m.state === "pending" ? "Identifying…" : "failed";
-    const st = m.state === "done" ? agreeWord(m.result) : "";
-    li.className = (selected === m.id ? "sel" : "") + (m.state === "done" && disagrees(m.result) ? " disagree" : "");
+    const id = m.state === "done" ? blockOf(m) || "?" : m.state === "pending" ? "Identifying…" : "failed";
+    const st = m.state !== "done" ? "" : m.fix ? "✓ confirmed" : isUnsure(m) ? "unsure" : "";
+    li.className = (selected === m.id ? "sel" : "") + (isUnsure(m) ? " disagree" : "") + (m.fix ? " confirmed" : "");
     li.innerHTML = `<span class="n">${m.id}</span><code>${esc(id)}</code><span class="st">${st}</span>`;
     li.addEventListener("click", () => select(m.id));
     ul.appendChild(li);
   });
 }
+// One row per block type (the block each identified marker stands for, picks included): its count of markers,
+// how many of them the user confirmed, and how many are flagged unsure.
+function renderInventory() {
+  const by = new Map();
+  markers.filter((m) => m.state === "done").forEach((m) => {
+    const k = blockOf(m) || "?", e = by.get(k) || { n: 0, ok: 0, un: 0 };
+    e.n++; if (m.fix) e.ok++; if (isUnsure(m)) e.un++; by.set(k, e);
+  });
+  $("inventory").hidden = !by.size;
+  $("inv").innerHTML = [...by].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([id, e]) =>
+    `<li><img src="${pic(id)}" alt=""><code title="${esc(id)}">${esc(id)}</code><span class="c">×${e.n}`
+    + (e.ok ? ` <span class="ok">✓${e.ok}</span>` : "") + (e.un ? ` <span class="un">${e.un} unsure</span>` : "")
+    + "</span></li>").join("");
+}
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
-renderDetail();
+renderAll();
 </script>
 </body>
 </html>
