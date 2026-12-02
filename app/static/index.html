@@ -6,167 +6,200 @@
 <title>Minecraft Block Identifier</title>
 <link rel="icon" href="data:,">
 <style>
+  /* One window, no page scroll: 44px top bar, then screenshot (fit) | 360px result panel (scrolls inside).
+     Under 1000px the panel goes below the screenshot, which is capped at 60% of the window height.
+     Base text 14px; nothing above 18px (the title). Spacing in steps of 4px and 8px. */
   :root { --bg:#f6f6f4; --panel:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#dcdcd6;
-          --box:#2f6fdf; --unsure:#e0592a; --sel:#1d9a55; }
+          --box:#2f6fdf; --unsure:#e0592a; --sel:#1d9a55; --err:#8a1c1c; }
   * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.45 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink); }
-  header { padding:12px 20px; border-bottom:1px solid var(--line); background:var(--panel);
-           display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; }
+  html, body { height:100%; }
+  body { margin:0; font:14px/1.4 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink);
+         display:flex; flex-direction:column; overflow:hidden; }
+  header { flex:none; height:44px; padding:0 12px; border-bottom:1px solid var(--line); background:var(--panel);
+           display:flex; align-items:center; gap:8px; white-space:nowrap; }
   h1 { font-size:18px; margin:0 8px 0 0; }
-  label.toggle, label.size { display:flex; gap:6px; align-items:center; color:var(--muted); user-select:none; }
-  label.size input { width:120px; }
-  button { font:inherit; padding:5px 12px; border-radius:6px; border:1px solid var(--box);
-           background:var(--box); color:#fff; cursor:pointer; }
+  button, .filebtn { font:inherit; font-size:13px; padding:4px 12px; border-radius:4px; border:1px solid var(--box);
+           background:var(--box); color:#fff; cursor:pointer; line-height:20px; }
   button.secondary { background:#fff; color:var(--box); }
   button:disabled { opacity:.5; cursor:default; }
-  main { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; padding:16px 20px; }
-  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
-  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; }
-  #stage { position:relative; display:inline-block; max-width:100%; touch-action:none; user-select:none; }
-  #shot { display:block; max-width:100%; height:auto; pointer-events:none; }
+  .filebtn input { display:none; }
+  label.toggle { display:flex; gap:4px; align-items:center; color:var(--muted); font-size:13px; user-select:none; }
+  #topinfo { margin-left:auto; font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; }
+  #topinfo.cap { color:var(--err); font-weight:600; }
+  main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) 360px;
+         grid-template-rows:minmax(0,1fr); gap:8px; padding:8px; }
+  #left { min-width:0; min-height:0; display:flex; flex-direction:column; gap:4px; }
+  #fit { flex:1 1 0; min-height:0; overflow:hidden; display:flex; justify-content:center; align-items:flex-start; }
+  #placeholder { color:var(--muted); padding:8px; }
+  #stage { position:relative; flex:none; touch-action:none; user-select:none; }
+  #shot { display:block; pointer-events:none; }
+  #below { flex:none; min-height:16px; font-size:12px; color:var(--muted); }
+  aside#panel { min-height:0; overflow-y:auto; background:var(--panel); border:1px solid var(--line); border-radius:8px;
+                padding:12px; display:flex; flex-direction:column; gap:12px; }
+  @media (max-width: 999px) {
+    body { overflow:auto; height:auto; min-height:100%; }
+    header { height:auto; min-height:44px; flex-wrap:wrap; padding:4px 12px; row-gap:4px; }
+    main { grid-template-columns:1fr; grid-template-rows:auto; flex:none; }
+    #fit { flex:none; }
+    aside#panel { overflow:visible; }
+  }
+
+  /* markers on the screenshot */
   #overlay { position:absolute; inset:0; cursor:crosshair; }
   .marker { position:absolute; border:2px solid var(--box); background:rgba(47,111,223,.10); cursor:pointer; }
   .marker:hover { background:rgba(47,111,223,.25); }
-  .marker.pending { border-style:dotted; background:rgba(47,111,223,.05); animation:pulse 1s ease-in-out infinite; }
+  .marker .num { position:absolute; left:-2px; top:-2px; min-width:16px; height:16px; padding:0 4px; background:var(--box);
+                 color:#fff; font-size:11px; line-height:16px; text-align:center; pointer-events:none; }
+  .marker.pending { border-style:dotted; }
+  .marker.pending::after { content:""; position:absolute; left:50%; top:50%; width:16px; height:16px; margin:-8px 0 0 -8px;
+                 border:2px solid rgba(255,255,255,.8); border-top-color:var(--box); border-radius:50%; animation:spin .8s linear infinite; }
   .marker.error { border-color:#b3261e; border-style:dotted; }
-  .marker.selected { border-color:var(--sel); border-width:3px; background:rgba(29,154,85,.15); }
-  body.show-unsure .marker.unsure { border-color:var(--unsure); border-style:dashed; border-width:3px;
-           background:rgba(224,89,42,.25); }
-  @keyframes pulse { 50% { opacity:.45; } }
-  .tag { position:absolute; left:-2px; top:0; transform:translateY(-100%); background:var(--box); color:#fff;
-         font-size:11px; padding:1px 5px; white-space:nowrap; display:none; pointer-events:none; }
-  .marker.revealed .tag { display:block; }
-  .marker.selected .tag { background:var(--sel); }
+  .marker.error .num { background:#b3261e; }
+  body.show-unsure .marker.disagree { border-color:var(--unsure); border-style:dashed; background:rgba(224,89,42,.22); }
+  body.show-unsure .marker.disagree .num { background:var(--unsure); }
+  .marker.selected, body.show-unsure .marker.disagree.selected { border-color:var(--sel); border-width:3px; border-style:solid; background:rgba(29,154,85,.18); z-index:2; }
+  .marker.selected .num { background:var(--sel); }
   #hover, #band { position:absolute; pointer-events:none; display:none; }
   #hover { border:1px dashed rgba(255,255,255,.95); outline:1px dashed rgba(0,0,0,.6); }
   #band { border:2px dashed var(--sel); background:rgba(29,154,85,.12); }
-  .guess { display:flex; gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
-  .guess:first-of-type { border-top:none; }
-  .guess img { width:64px; height:64px; image-rendering:pixelated; object-fit:contain; background:#eee; border-radius:4px; }
-  .bar { height:6px; background:#e5e5e0; border-radius:3px; margin-top:4px; }
-  .bar span { display:block; height:100%; background:var(--box); border-radius:3px; }
-  .muted { color:var(--muted); font-size:13px; }
-  .badge { display:inline-block; font-size:12px; padding:1px 7px; border-radius:10px; background:#fbe3d9; color:#9b3511; }
-  .badge.ok { background:#dff3e6; color:#17653a; }
-  .croprow { display:flex; gap:10px; align-items:center; margin:6px 0 4px; }
-  .croprow img { width:64px; height:64px; object-fit:contain; image-rendering:pixelated; background:#eee; border-radius:4px; }
-  #hint { margin:10px 20px 0; color:var(--muted); font-size:14px; }
-  .final { display:flex; gap:12px; align-items:center; margin:4px 0 8px; }
-  .final img { width:128px; height:128px; image-rendering:pixelated; object-fit:contain; background:#eee; border-radius:6px; }
-  .final code { font-size:15px; font-weight:600; }
-  h3 { font-size:13px; margin:12px 0 2px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
-  ul.reasons { margin:4px 0 0; padding-left:18px; color:#9b3511; font-size:13px; }
-  #error { display:none; margin:12px 20px 0; padding:10px 14px; border-radius:6px; background:#fde8e8; color:#8a1c1c; border:1px solid #f1b9b9; }
-  .spin::before { content:""; display:inline-block; width:12px; height:12px; margin-right:6px; border:2px solid var(--line);
-                  border-top-color:var(--box); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; }
-  @keyframes spin { to { transform:rotate(360deg); } }
-  #status { color:var(--muted); }
-  ul#inventory { list-style:none; margin:0; padding:0; }
-  ul#inventory li { display:flex; justify-content:space-between; gap:8px; padding:4px 0; border-top:1px solid var(--line); cursor:pointer; }
-  ul#inventory li:first-child { border-top:none; }
-  ul#inventory li.has-unsure .n { color:#9b3511; }
-  h2 { font-size:15px; margin:0 0 8px; }
-  aside { display:flex; flex-direction:column; gap:16px; }
-  code { font-size:13px; }
-  #light { display:none; margin:10px 20px 0; padding:8px 12px; border-radius:6px; background:#eef3fc; border:1px solid #c9d8f4;
-           font-size:14px; gap:10px; align-items:center; flex-wrap:wrap; }
-  #light.cal { background:#e9f6ee; border-color:#b9e0c7; }
   body.calibrating #overlay { cursor:cell; }
   body.calibrating #band { border-color:#c47f00; background:rgba(196,127,0,.15); }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  /* result panel */
+  .muted { color:var(--muted); }
+  .small { font-size:12px; }
+  code { font-size:13px; }
+  #error { display:none; color:var(--err); font-size:13px; }
+  .sel-head { display:flex; gap:8px; align-items:center; }
+  .sel-head img { width:64px; height:64px; object-fit:contain; image-rendering:pixelated; background:#eee; border-radius:4px; flex:none; }
+  .sel-head .ph { width:64px; height:64px; background:#eee; border-radius:4px; flex:none; }
+  .status { font-weight:600; }
+  .status.agree { color:#17653a; }
+  .status.disagree { color:#9b3511; }
+  .sec { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin:0 0 4px; }
+  .row { display:grid; grid-template-columns:48px minmax(0,1fr) 40px; gap:8px; align-items:center; padding:4px; border-radius:4px; }
+  .row img { width:48px; height:48px; image-rendering:pixelated; object-fit:contain; background:#eee; border-radius:4px; }
+  .row code { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .row .pct { text-align:right; font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .row .bar { height:4px; background:#e5e5e0; border-radius:2px; margin-top:4px; }
+  .row .bar span { display:block; height:100%; background:#9db8ec; border-radius:2px; }
+  .row.top { background:#eef3fc; }
+  .row.top code { font-weight:700; font-size:14px; }
+  .row.top .pct { color:var(--ink); font-weight:600; }
+  .row.top .bar span { background:var(--box); }
+  details summary { cursor:pointer; font-size:13px; color:var(--muted); }
+  details .kv { margin:4px 0 0; font-size:13px; }
+  details .kv div { display:flex; justify-content:space-between; gap:8px; }
+  details p { margin:4px 0 0; font-size:13px; }
+  button.link { background:none; border:none; padding:0; color:var(--box); font-size:12px; cursor:pointer; }
+  ul#mlist { list-style:none; margin:0; padding:0; }
+  ul#mlist li { display:grid; grid-template-columns:24px minmax(0,1fr) auto; gap:8px; padding:4px; border-radius:4px;
+                cursor:pointer; font-size:13px; }
+  ul#mlist li:hover { background:#f1f1ec; }
+  ul#mlist li.sel { background:#e6f4ec; }
+  ul#mlist li .n { color:var(--muted); font-variant-numeric:tabular-nums; }
+  ul#mlist li code { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  ul#mlist li .st { color:var(--muted); font-size:12px; }
+  body.show-unsure ul#mlist li.disagree .st { color:var(--unsure); font-weight:600; }
+  .spin::before { content:""; display:inline-block; width:12px; height:12px; margin-right:4px; border:2px solid var(--line);
+                  border-top-color:var(--box); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; }
   .calform { display:flex; flex-direction:column; gap:8px; margin-top:8px; }
-  .calform input { font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:6px; }
-  footer { padding:10px 20px 18px; color:var(--muted); font-size:13px; display:flex; gap:12px; flex-wrap:wrap; }
-  footer.cap { color:#8a1c1c; font-weight:600; }
-  details#palette summary { cursor:pointer; font-weight:600; font-size:15px; }
-  details#palette ul { list-style:none; margin:8px 0 0; padding:0; max-height:320px; overflow:auto; }
-  details#palette li { display:flex; gap:8px; align-items:center; padding:3px 0; border-top:1px solid var(--line); font-size:13px; }
-  details#palette li img { width:28px; height:28px; image-rendering:pixelated; object-fit:contain; background:#eee; border-radius:3px; }
-  .cand { display:flex; gap:10px; align-items:center; padding:6px 0; border-top:1px solid var(--line); }
-  .cand:first-of-type { border-top:none; }
-  .cand img { width:72px; height:72px; image-rendering:pixelated; object-fit:contain; background:#eee; border-radius:4px; }
-  .cand.top img { width:112px; height:112px; }
-  .agree { display:inline-block; font-size:12px; padding:1px 7px; border-radius:10px; background:#eef3fc; color:#24489b; margin-left:6px; }
-  .calnote { font-size:13px; color:#17653a; margin:6px 0 0; }
+  .calform input { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:4px; }
 </style>
 </head>
 <body>
 <header>
   <h1>Minecraft Block Identifier</h1>
-  <input type="file" id="file" accept="image/png,image/jpeg">
-  <label class="size" title="Side of the square identified when you click once">Click size
-    <input type="range" id="size" min="16" max="256" step="8" value="64"> <span id="sizeVal">64 px</span></label>
-  <button id="suggest" class="secondary" disabled title="Finds regions automatically; coarse on mixed walls">Suggest regions (experimental)</button>
+  <label class="filebtn">Choose file<input type="file" id="file" accept="image/png,image/jpeg"></label>
   <button id="clear" class="secondary" disabled>Clear markers</button>
-  <button id="calibrate" class="secondary" disabled title="Mark one block whose ID you know; its colours correct every later box of this screenshot">Calibrate</button>
   <label class="toggle"><input type="checkbox" id="unsureToggle"> Show unsure blocks</label>
-  <span id="status"></span>
+  <span id="topinfo"></span>
 </header>
-<div id="hint">Drag a box around one block (or one visible face) to identify it. A single click identifies a square of the click size.</div>
-<div id="error" role="alert"></div>
-<div id="light" role="status"></div>
+<!-- Not on the page (kept working, settings unchanged): click-size slider (a single click uses CLICK_CROP_PX),
+     "Suggest regions", calibration, the auto-exposure banner and the "Blocks in this build" palette panel
+     (APP_PALETTE is now off by default). Remove `hidden` to bring a control back. -->
+<div id="offpage" hidden>
+  <input type="range" id="size" min="16" max="256" step="8" value="64"> <span id="sizeVal">64 px</span>
+  <button id="suggest" class="secondary" disabled>Suggest regions (experimental)</button>
+  <button id="calibrate" class="secondary" disabled>Calibrate</button>
+  <div id="light"></div>
+  <details id="palette"><summary>Blocks in this build</summary><div id="paletteBody"></div></details>
+</div>
 <datalist id="blockIds"></datalist>
 <main>
-  <section class="panel">
-    <div id="placeholder" class="muted">Upload a PNG or JPG Minecraft screenshot. Then drag a box around one block
-      to identify it. Each identified spot stays as a marker; click a marker to see its label.</div>
-    <div id="stage" hidden>
-      <img id="shot" alt="Uploaded screenshot">
-      <div id="overlay"><div id="hover"></div><div id="band"></div></div>
+  <section id="left">
+    <div id="fit">
+      <div id="placeholder">Choose a PNG or JPG Minecraft screenshot.</div>
+      <div id="stage" hidden>
+        <img id="shot" alt="Uploaded screenshot">
+        <div id="overlay"><div id="hover"></div><div id="band"></div></div>
+      </div>
     </div>
-    <p id="meta" class="muted"></p>
+    <div id="below"></div>
   </section>
-  <aside>
-    <div class="panel"><h2>Selected spot</h2><div id="detail" class="muted">Drag a box around a block to identify it.</div></div>
-    <div class="panel"><details id="palette"><summary>Blocks in this build</summary><div id="paletteBody" class="muted">Upload a screenshot.</div></details></div>
-    <div class="panel"><h2>Inventory</h2><ul id="inventory"><li class="muted">No markers yet.</li></ul></div>
+  <aside id="panel">
+    <div id="error" role="alert"></div>
+    <div id="detail"></div>
+    <div id="markers" hidden><div class="sec">Markers</div><ul id="mlist"></ul></div>
   </aside>
 </main>
-<footer id="footer"><span id="spend">App spend: …</span><span id="cfgline"></span></footer>
 <script>
 const $ = (id) => document.getElementById(id);
 const DRAG_PX = 5;          // display pixels of movement before a press becomes a drag
 const MIN_BOX = 4;          // screenshot pixels; smaller drags count as a click
+const NARROW = matchMedia("(max-width: 999px)");
 let cfg = { method: "E", click_crop_px: 64 };
-let markers = [], selected = null, nextId = 1, pending = 0, press = null;
-// Lighting correction for the WHOLE screenshot: the auto-exposure gain comes from /api/exposure (computed from the
-// full screenshot once per upload); calibration factors from /api/calibrate. Sent with every box.
+let markers = [], selected = null, nextId = 1, press = null, lastSpend = null;
+// Lighting correction for the WHOLE screenshot: the auto-exposure gain comes from /api/screenshot (computed from the
+// full screenshot once per upload); calibration factors from /api/calibrate (off the page). Sent with every box.
 let correction = { gain: 1, factors: [1, 1, 1], calibrated_with: null }, exposureInfo = null;
 let calibrating = false, calBox = null;
 let shot = null;            // {id, gain, palette, ...} from /api/screenshot (the whole screenshot, uploaded once)
 let shotFile = null;
 
 fetch("/api/config").then((r) => r.json()).then((c) => {
-  cfg = c; $("size").value = c.click_crop_px; sizeLabel(); meta(); renderCfg();
+  cfg = c; $("size").value = c.click_crop_px; sizeLabel(); renderTop();
 }).catch(() => {});
 fetch("/api/spend").then((r) => r.json()).then(renderSpend).catch(() => {});
 
 const img = $("shot"), overlay = $("overlay");
 const natW = () => img.naturalWidth, natH = () => img.naturalHeight;
 const scale = () => img.getBoundingClientRect().width / natW();   // display px per screenshot px
-const clickSize = () => Number($("size").value);
+const clickSize = () => Number($("size").value);                  // = CLICK_CROP_PX (the slider is off the page)
 
 function sizeLabel() { $("sizeVal").textContent = `${clickSize()} px`; }
 $("size").addEventListener("input", sizeLabel);
-$("unsureToggle").addEventListener("change", (e) => { document.body.classList.toggle("show-unsure", e.target.checked); renderInventory(); });
-$("clear").addEventListener("click", () => { markers.forEach((m) => m.el.remove()); markers = []; selected = null; renderAll(); });
+$("unsureToggle").addEventListener("change", (e) => { document.body.classList.toggle("show-unsure", e.target.checked); });
+$("clear").addEventListener("click", () => { markers.forEach((m) => m.el.remove()); markers = []; selected = null; nextId = 1; showError(""); renderAll(); });
 $("suggest").addEventListener("click", suggest);
 $("calibrate").addEventListener("click", () => setCalibrating(!calibrating));
-fetch("/api/block_ids").then((r) => r.json()).then((ids) => {
-  $("blockIds").innerHTML = ids.map((id) => `<option value="${id}">`).join("");
-}).catch(() => {});
 
 $("file").addEventListener("change", () => {
   const f = $("file").files[0];
-  markers.forEach((m) => m.el.remove()); markers = []; selected = null; showError("");
+  markers.forEach((m) => m.el.remove()); markers = []; selected = null; nextId = 1; showError("");
   if (!f) return;
   correction = { gain: 1, factors: [1, 1, 1], calibrated_with: null }; exposureInfo = null; setCalibrating(false);
-  shot = null; shotFile = f;
+  shot = null; shotFile = f; $("below").textContent = "";
   img.onload = () => { $("stage").hidden = false; $("placeholder").hidden = true; $("suggest").disabled = false;
-    $("calibrate").disabled = false; renderAll(); };
+    $("calibrate").disabled = false; fitShot(); renderAll(); };
   uploadShot(f);
   img.onerror = () => showError("That file could not be shown as an image.");
   img.src = URL.createObjectURL(f);
 });
+
+// ---------- fit the screenshot: whole image visible, never cropped, at any window size ----------
+// Markers are placed in % of the image and pointer positions are divided by the displayed scale, so boxes always
+// map to the original screenshot's pixels.
+function fitShot() {
+  if (!natW()) return;
+  const fit = $("fit"), cw = fit.clientWidth;
+  const ch = NARROW.matches ? window.innerHeight * 0.6 : fit.clientHeight;
+  const s = Math.min(cw / natW(), ch / natH());
+  img.style.width = Math.floor(natW() * s) + "px"; img.style.height = Math.floor(natH() * s) + "px";
+}
+new ResizeObserver(fitShot).observe($("fit"));
+window.addEventListener("resize", fitShot);
 
 // ---------- pointer: click = square crop, drag = box ----------
 function toNat(ev) {
@@ -214,28 +247,24 @@ function boxFrom(a, b) {
 
 // ---------- markers ----------
 function addMarker(box, source, state) {
-  const m = { id: nextId++, box, source, state, result: null, error: "", revealed: false, cropUrl: "" };
+  const m = { id: nextId++, box, source, state, result: null, error: "", cropUrl: "" };
   const el = document.createElement("div");
-  el.className = "marker"; el.title = "Click to show this spot's label and details";
-  el.innerHTML = '<span class="tag"></span>';
-  el.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); select(m.id, true); });
+  el.className = "marker"; el.title = `Marker ${m.id}`;
+  el.innerHTML = `<span class="num">${m.id}</span>`;
+  el.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); select(m.id); });
   overlay.appendChild(el); m.el = el; place(el, box);
   markers.push(m); updateMarker(m);
   return m;
 }
 function finalId(r) { return r ? (r.block_id || (r.top3 && r.top3[0] && r.top3[0].block_id) || null) : null; }
+// Disagree = the runs did not all agree (votes); with one run, the method's unsure flag.
+function disagrees(r) { return !!r && (r.votes > 1 ? r.agreement < r.votes : !!r.unsure); }
+function agreeWord(r) { return r.votes > 1 ? (disagrees(r) ? "disagree" : "agree") : (r.unsure ? "unsure" : "1 run"); }
 function updateMarker(m) {
-  const top = m.result && finalId(m.result) ? { block_id: finalId(m.result) } : null;
-  m.el.className = "marker " + m.state + (m.result && m.result.unsure ? " unsure" : "")
-    + (m.revealed ? " revealed" : "") + (selected === m.id ? " selected" : "");
-  m.el.querySelector(".tag").textContent = m.state === "pending" ? "…" : m.state === "error" ? "failed" : top ? top.block_id : "?";
+  m.el.className = "marker " + m.state + (m.state === "done" && disagrees(m.result) ? " disagree" : "")
+    + (selected === m.id ? " selected" : "");
 }
-function select(id, reveal = false) {
-  selected = id;
-  const m = markers.find((x) => x.id === id);
-  if (m && reveal) m.revealed = true;  // on-image labels stay hidden until the marker itself is clicked
-  markers.forEach(updateMarker); renderDetail();
-}
+function select(id) { selected = id; renderAll(); }
 function cropBlob(box) {
   const [x0, y0, x1, y1] = box, c = document.createElement("canvas");
   c.width = x1 - x0; c.height = y1 - y0;
@@ -243,19 +272,11 @@ function cropBlob(box) {
   return new Promise((res) => c.toBlob(res, "image/png"));
 }
 const isFG = () => ["F", "G", "H", "H2", "H3"].includes(cfg.method);
-function contextBox(box) {   // 3x the box, clipped to the screenshot (the model sees the surroundings)
-  const w = box[2] - box[0], h = box[3] - box[1];
-  let x0 = Math.max(0, box[0] - w), y0 = Math.max(0, box[1] - h);
-  const x1 = Math.min(natW(), x0 + 3 * w), y1 = Math.min(natH(), y0 + 3 * h);
-  x0 = Math.max(0, x1 - 3 * w); y0 = Math.max(0, y1 - 3 * h);
-  return [Math.round(x0), Math.round(y0), Math.round(x1), Math.round(y1)];
-}
-// The whole screenshot goes to the server once: auto-exposure for the whole screenshot, and the palette pass.
+// The whole screenshot goes to the server once: auto-exposure for the whole screenshot (and the palette pass when
+// APP_PALETTE=1; its result goes to the off-page panel).
 let shotPromise = null;
 function uploadShot(f) {
   const body = new FormData(); body.append("file", f);
-  $("paletteBody").className = "muted";
-  $("paletteBody").innerHTML = cfg.palette ? '<span class="spin">Looking at the whole screenshot…</span>' : "The palette pass is off (APP_PALETTE=0).";
   shotPromise = fetch("/api/screenshot", { method: "POST", body }).then(async (r) => {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.detail || `Upload failed (${r.status})`);
@@ -270,40 +291,35 @@ function uploadShot(f) {
 function renderPalette() {
   const b = $("paletteBody");
   if (!shot) return;
-  if (shot.palette_error) { b.className = "muted"; b.textContent = shot.palette_error; return; }
-  if (!shot.palette) { b.className = "muted"; b.textContent = "The palette pass is off (APP_PALETTE=0)."; return; }
-  b.className = "";
-  b.innerHTML = `<p class="muted" style="margin:6px 0 0">${shot.palette.length} blocks the build likely uses, from one look at
-    the whole screenshot${cfg.palette_hint ? "; given to every box as a hint" : " (shown only; not given to the box calls)"}.</p>
-    <ul>${shot.palette.map((x) => `<li><img src="/api/blocks/${encodeURIComponent(x.block_id)}.png" alt="">
-    <span><code>${esc(x.block_id)}</code> <span class="muted">${esc(x.where || "")}</span></span></li>`).join("")}</ul>`;
+  if (shot.palette_error) { b.textContent = shot.palette_error; return; }
+  if (!shot.palette) { b.textContent = "The palette pass is off (APP_PALETTE=0)."; return; }
+  b.innerHTML = `<ul>${shot.palette.map((x) => `<li><code>${esc(x.block_id)}</code> ${esc(x.where || "")}</li>`).join("")}</ul>`;
 }
-function renderSpend(sp) {
-  if (!sp) return;
-  const f = $("footer");
-  f.className = sp.cap_reached ? "cap" : "";
-  $("spend").textContent = sp.cap_reached
-    ? `App spending cap reached: $${sp.usd.toFixed(2)} of $${sp.cap_usd.toFixed(2)}. No more model calls; raise APP_CEILING_USD in .env and restart to continue.`
-    : `App spend: $${sp.usd.toFixed(4)} of the $${sp.cap_usd.toFixed(2)} cap (${sp.calls} calls).`;
+function modelName() {
+  return { "claude-haiku-5-5": "Claude Haiku", "claude-sonnet-5-5": "Claude Sonnet",
+           "claude-opus-5-5": "Claude Opus", "claude-fable-5-2": "Claude Fable" }[cfg.model] || cfg.model || "";
 }
-function renderCfg() {
-  if (!cfg.model) return;
+function renderSpend(sp) { if (sp) { lastSpend = sp; renderTop(); } }
+function renderTop() {
+  const t = $("topinfo"), sp = lastSpend, who = modelName();
+  t.className = sp && sp.cap_reached ? "cap" : "";
+  const spend = !sp ? "" : sp.cap_reached ? `app spending cap reached ($${sp.usd.toFixed(2)} of $${sp.cap_usd.toFixed(2)})`
+    : `app spend $${sp.usd.toFixed(2)} of $${sp.cap_usd.toFixed(2)}`;
+  t.textContent = [who, spend].filter(Boolean).join(" · ");
   const bits = [`method ${cfg.method}`, cfg.model, `effort ${cfg.effort}`];
   if (cfg.votes > 1) bits.push(`vote of ${cfg.votes}`);
-  if (cfg.palette_hint) bits.push("palette hint");
-  if (cfg.context) bits.push("whole-screenshot context");
-  if (cfg.options !== 13) bits.push(`${cfg.options} options`);
-  if (cfg.shape_filter) bits.push("shape filter");
-  $("cfgline").textContent = "· " + bits.join(", ");
+  t.title = bits.join(", ") + (sp ? `\nApp spend: $${sp.usd.toFixed(4)} of the $${sp.cap_usd.toFixed(2)} cap (${sp.calls} calls).`
+    + (sp.cap_reached ? "\nNo more model calls; raise APP_CEILING_USD in .env and restart to continue." : "") : "");
 }
 async function identify(box, kind) {
   const m = addMarker(box, kind, "pending");
   m.started = Date.now();
-  select(m.id); busy(+1);
+  select(m.id);
   const tick = setInterval(() => { if (selected === m.id && m.state === "pending") renderDetail(); }, 1000);
   try {
     const blob = await cropBlob(box);
     m.cropUrl = URL.createObjectURL(blob);
+    renderDetail();
     let data;
     if (isFG()) {
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -330,13 +346,14 @@ async function identify(box, kind) {
   } catch (e) {
     m.state = "error"; m.error = e.message; showError("Identification failed: " + e.message);
   } finally {
-    clearInterval(tick); busy(-1); updateMarker(m); renderAll();
+    clearInterval(tick); renderAll();
   }
 }
+// "Suggest regions" (off the page; the button is in #offpage).
 async function suggest() {
   const f = $("file").files[0];
   if (!f) return;
-  $("suggest").disabled = true; busy(+1, "Finding regions… this can take 10–30 seconds");
+  $("suggest").disabled = true;
   try {
     const body = new FormData(); body.append("file", f);
     const resp = await fetch("/api/analyze", { method: "POST", body });
@@ -344,7 +361,6 @@ async function suggest() {
     if (!resp.ok) throw new Error(data.detail || `Request failed (${resp.status})`);
     markers.filter((m) => m.source === "suggested").forEach((m) => m.el.remove());
     markers = markers.filter((m) => m.source !== "suggested");
-    // Larger regions first so smaller ones sit on top and stay clickable.
     const area = (b) => (b[2] - b[0]) * (b[3] - b[1]);
     data.regions.sort((a, b) => area(b.box) - area(a.box)).forEach((r) => {
       const b = r.box, box = [b[0] * natW(), b[1] * natH(), b[2] * natW(), b[3] * natH()].map(Math.round);
@@ -354,11 +370,12 @@ async function suggest() {
   } catch (e) {
     showError("Suggest regions failed: " + e.message);
   } finally {
-    $("suggest").disabled = false; busy(-1); renderAll();
+    $("suggest").disabled = false; renderAll();
   }
 }
 
 // ---------- lighting ----------
+// Calibration (off the page; the button is in #offpage).
 function setCalibrating(on) {
   calibrating = on; calBox = null;
   document.body.classList.toggle("calibrating", on);
@@ -366,13 +383,14 @@ function setCalibrating(on) {
   $("band").style.display = "none";
   if (on) {
     selected = null; markers.forEach(updateMarker);
-    const d = $("detail"); d.className = "";
-    d.innerHTML = "<p><strong>Calibrate:</strong> drag a box on one block whose ID you know (a full face works best).</p>";
+    $("detail").innerHTML = "<p><strong>Calibrate:</strong> drag a box on one block whose ID you know (a full face works best).</p>";
   } else renderDetail();
 }
 function renderCalibration() {
-  const d = $("detail"); d.className = "";
-  d.innerHTML = `<p><strong>Calibrate</strong> with this block (${calBox[2] - calBox[0]}×${calBox[3] - calBox[1]} px):</p>
+  if (!$("blockIds").options.length) fetch("/api/block_ids").then((r) => r.json()).then((ids) => {
+    $("blockIds").innerHTML = ids.map((id) => `<option value="${id}">`).join("");
+  }).catch(() => {});
+  $("detail").innerHTML = `<p><strong>Calibrate</strong> with this block (${calBox[2] - calBox[0]}×${calBox[3] - calBox[1]} px):</p>
     <div class="calform"><input id="calId" list="blockIds" placeholder="Type to search block IDs" autocomplete="off">
     <button id="calGo">Use as calibration</button></div>`;
   $("calId").focus();
@@ -382,7 +400,6 @@ function renderCalibration() {
 async function submitCalibration() {
   const id = $("calId").value.trim();
   if (!id) return;
-  busy(+1, "Calibrating…");
   try {
     const body = new FormData();
     body.append("file", await cropBlob(calBox), "calibration.png");
@@ -395,129 +412,88 @@ async function submitCalibration() {
     correction = data.correction; showError(""); setCalibrating(false); renderLight();
   } catch (e) {
     showError("Calibration failed: " + e.message);
-  } finally { busy(-1); }
+  }
 }
+// Auto-exposure: small grey text under the screenshot (it replaces the banner).
 function renderLight() {
-  const el = $("light");
-  if (!exposureInfo && !correction.calibrated_with) { el.style.display = "none"; return; }
-  el.style.display = "flex";
-  el.className = correction.calibrated_with ? "cal" : "";
   const g = correction.gain, f = correction.factors;
-  const auto = g > 1.0001 ? `Auto-exposure: whole screenshot brightened ×${g.toFixed(2)}`
-                          : "Auto-exposure: screenshot is bright enough, no change";
-  el.innerHTML = correction.calibrated_with
-    ? `<span><strong>Calibration active</strong> from <code>${esc(correction.calibrated_with)}</code>: ×${g.toFixed(2)}, then R ×${f[0].toFixed(2)}, G ×${f[1].toFixed(2)}, B ×${f[2].toFixed(2)} for every new box.</span>
-       <button class="secondary" id="calClear">Clear calibration</button>`
-    : `<span>${auto}.</span>`;
-  if (correction.calibrated_with) $("calClear").addEventListener("click", () => {
-    correction = { gain: correction.gain, factors: [1, 1, 1], calibrated_with: null }; renderLight();
-  });
+  if (!exposureInfo && !correction.calibrated_with) { $("below").textContent = ""; return; }
+  $("below").textContent = correction.calibrated_with
+    ? `Calibrated from ${correction.calibrated_with}: ×${g.toFixed(2)}, then R ×${f[0].toFixed(2)}, G ×${f[1].toFixed(2)}, B ×${f[2].toFixed(2)}.`
+    : g > 1.0001 ? `Auto-exposure: screenshot brightened ×${g.toFixed(2)} before identifying.`
+                 : "Auto-exposure: screenshot is bright enough, no change.";
 }
 
-// ---------- panels ----------
-function busy(d, msg) {
-  pending += d;
-  $("status").className = pending ? "spin" : "";
-  $("status").textContent = pending ? (msg || `Identifying ${pending} spot${pending > 1 ? "s" : ""}…`) : "";
-}
+// ---------- result panel ----------
 function showError(msg) { $("error").textContent = msg; $("error").style.display = msg ? "block" : "none"; }
-function meta() {
-  const done = markers.filter((m) => m.state === "done"), u = done.filter((m) => m.result.unsure).length;
-  const who = { "claude-haiku-5-5": "Claude Haiku", "claude-sonnet-5-5": "Claude Sonnet",
-                "claude-opus-5-5": "Claude Opus", "claude-fable-5-2": "Claude Fable" }[cfg.model] || cfg.model || "Claude Haiku";
-  const how = { D: "texture lookup only", E: "old: texture lookup + Claude Haiku", F: `material + shape, ${who}`,
-                G: `material + shape, ${who}`, H: `material from the lookup + shape from ${who}`,
-                H2: `lookup material (${who} decides close calls) + shape from ${who}`,
-                H3: `hybrid: lookup decides full cubes, ${who} the rest` }[cfg.method] || cfg.method;
-  $("meta").textContent = `${markers.length} marker${markers.length === 1 ? "" : "s"}, ${u} unsure · method ${cfg.method} (${how})`;
+function renderAll() {
+  $("clear").disabled = !markers.length; markers.forEach(updateMarker); renderDetail(); renderList();
 }
-function renderAll() { $("clear").disabled = !markers.length; markers.forEach(updateMarker); renderDetail(); renderInventory(); meta(); }
+const pic = (id) => `/api/blocks/${encodeURIComponent(id)}.png`;
+const pct = (c) => c == null ? "–" : `${Math.round(c * 100)}%`;
 
 function renderDetail() {
+  if (calibrating) return;
   const m = markers.find((x) => x.id === selected), d = $("detail");
-  if (!m) { d.className = "muted"; d.textContent = "Drag a box around a block to identify it."; return; }
-  d.className = "";
+  if (!m) { d.innerHTML = '<p class="muted" style="margin:0">Drag a box around one block.</p>'; return; }
+  const thumb = m.cropUrl ? `<img src="${m.cropUrl}" alt="Selected spot">` : '<div class="ph"></div>';
   const w = m.box[2] - m.box[0], h = m.box[3] - m.box[1];
-  const src = { click: "Your click", box: "Your box", suggested: "Suggested region" }[m.source];
-  const head = `<div class="croprow">${m.cropUrl ? `<img src="${m.cropUrl}" alt="Identified area">` : ""}
-    <div><div>${src} <span class="muted">· ${w}×${h} px</span></div>
-    ${m.state === "done" ? (m.result.unsure ? '<span class="badge">unsure</span>' : '<span class="badge ok">confident</span>') : ""}</div></div>`;
-  let body = "";
+  let status, body = "";
   if (m.state === "pending") {
     const sec = Math.round((Date.now() - (m.started || Date.now())) / 1000);
-    const runs = cfg.votes > 1 ? `${cfg.votes} runs, ` : "";
-    body = `<p class="spin muted">Identifying… ${sec} s (${runs}usually 5–20 s)</p>`;
-  }
-  else if (m.state === "error") body = `<p class="muted">Failed: ${esc(m.error)}</p>`;
-  else if (m.result.materials_top3) body = detailFG(m.result);
-  else {
+    status = `<div class="spin">Identifying…</div><div class="muted small">${sec} s${cfg.votes > 1 ? ` · ${cfg.votes} runs` : ""}</div>`;
+  } else if (m.state === "error") {
+    status = `<div class="status disagree">Failed</div><div class="muted small">${esc(m.error)}</div>`;
+  } else {
     const r = m.result;
-    body = (r.top3 || []).map((g) => {
-      const c = g.confidence, line = c == null ? `texture distance ${Number(g.distance).toFixed(0)}` : `${Math.round(c * 100)}% confidence`;
-      return `<div class="guess"><img src="/api/blocks/${encodeURIComponent(g.block_id)}.png" alt="${esc(g.block_id)}">
-        <div style="flex:1"><code>${esc(g.block_id)}</code><div class="muted">${line}</div>
-        ${c == null ? "" : `<div class="bar"><span style="width:${Math.round(c * 100)}%"></span></div>`}</div></div>`;
-    }).join("") || '<p class="muted">No valid guesses.</p>';
-    body += `<p style="margin:8px 0 0"><strong>Why:</strong> ${esc(r.reason || "")}</p>`;
-    if (r.description) body += `<p class="muted" style="margin:6px 0 0">Region finder: ${esc(r.description)}</p>`;
-    const lk = r.lookup_top && r.lookup_top[0];
-    if (lk) body += `<p class="muted" style="margin:6px 0 0">Nearest flat texture: <code>${esc(lk.block_id)}</code> (distance ${Number(lk.distance).toFixed(0)})</p>`;
+    const txt = r.votes > 1 ? (disagrees(r) ? `runs disagree (${r.agreement} of ${r.votes} agree)` : `${r.votes} of ${r.votes} runs agree`)
+      : (r.unsure ? "unsure (1 run)" : "1 run");
+    status = `<div class="status ${disagrees(r) ? "disagree" : "agree"}">${txt}</div>`;
+    body = rows(r) + details(r);
   }
-  d.innerHTML = head + body + '<p style="margin:10px 0 0"><button class="secondary" id="remove">Remove marker</button></p>';
+  d.innerHTML = `<div class="sel-head">${thumb}<div><div class="muted small">Marker ${m.id} · ${w}×${h} px</div>${status}</div></div>`
+    + body + '<div style="margin-top:8px"><button class="link" id="remove">Remove marker</button></div>';
   $("remove").addEventListener("click", () => {
     m.el.remove(); markers = markers.filter((x) => x !== m); selected = null; renderAll();
   });
 }
-function renderInventory() {
-  const inv = $("inventory"), counts = new Map();
-  markers.filter((m) => m.state === "done" && finalId(m.result)).forEach((m) => {
-    const id = finalId(m.result), c = counts.get(id) || { n: 0, unsure: 0 };
-    c.n++; if (m.result.unsure) c.unsure++; counts.set(id, c);
-  });
-  inv.innerHTML = "";
-  if (!counts.size) { inv.innerHTML = '<li class="muted">No markers yet.</li>'; return; }
-  const showU = $("unsureToggle").checked;
-  [...counts.entries()].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).forEach(([id, c]) => {
-    const li = document.createElement("li");
-    if (showU && c.unsure) li.className = "has-unsure";
-    li.innerHTML = `<code>${esc(id)}</code><span class="muted n">${c.n} marker${c.n > 1 ? "s" : ""}${showU && c.unsure ? `, ${c.unsure} unsure` : ""}</span>`;
-    li.addEventListener("click", () => {
-      const m = markers.find((x) => x.state === "done" && finalId(x.result) === id);
-      if (m) select(m.id);
-    });
-    inv.appendChild(li);
-  });
-}
-function bar(c) { return `<div class="bar"><span style="width:${Math.round(c * 100)}%"></span></div>`; }
-function detailFG(r) {
-  const pic = (id) => `/api/blocks/${encodeURIComponent(id)}.png`;
-  const agree = r.votes > 1 ? `<span class="agree">${r.agreement === r.votes ? `${r.votes} of ${r.votes} runs agree`
-    : r.agreement > 1 ? `${r.agreement} of ${r.votes} runs agree` : `the ${r.votes} runs all differ`}</span>` : "";
+function rows(r) {
   const cands = (r.top3_blocks && r.top3_blocks.length) ? r.top3_blocks
-    : [{ block_id: r.block_id, material: r.material, shape: r.shape, exact: r.exact, confidence: null }];
-  let h = "<h3>Most likely blocks</h3>" + cands.map((c, i) => {
-    const conf = c.confidence == null ? "" : `${Math.round(c.confidence * 100)}% confidence (material × shape)`;
-    return `<div class="cand${i === 0 ? " top" : ""}"><img src="${pic(c.block_id)}" alt="${esc(c.block_id)}"><div style="flex:1">
-      <code>${esc(c.block_id)}</code>${i === 0 ? agree : ""}
-      <div class="muted">${esc(c.material)} + ${esc(c.shape)}${c.exact ? "" : " (that combination does not exist)"}</div>
-      ${conf ? `<div class="muted">${conf}</div>${bar(c.confidence)}` : ""}</div></div>`;
-  }).join("");
-  if (r.correction && r.correction.calibrated_with)
-    h += `<p class="calnote">Colours corrected by the calibration set from <code>${esc(r.correction.calibrated_with)}</code>.</p>`;
-  if (r.unsure) h += `<ul class="reasons">${r.unsure_reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
-  h += "<h3>Material</h3>" + r.materials_top3.map((g) => {
-    const lk = r.lookup && r.lookup.top.find((x) => x.material === g.material);
-    const conf = g.confidence == null ? `texture distance ${Number(g.distance).toFixed(3)}` : `${Math.round(g.confidence * 100)}% confidence`;
-    return `<div class="guess"><img src="${pic(g.material)}" alt="${esc(g.material)}"><div style="flex:1"><code>${esc(g.material)}</code>
-      <div class="muted">${conf}${lk ? ` · matched: ${esc(lk.face_label)}` : ""}</div>${g.confidence == null ? "" : bar(g.confidence)}</div></div>`;
-  }).join("");
-  h += `<h3>Shape</h3><div><code>${esc(r.shape)}</code> <span class="muted">${Math.round(r.shape_confidence * 100)}% confidence</span>${bar(r.shape_confidence)}</div>`;
-  h += `<p style="margin:10px 0 0"><strong>Shape:</strong> ${esc(r.reason_shape)}</p><p style="margin:4px 0 0"><strong>Material:</strong> ${esc(r.reason_material)}</p>`;
-  const lk = r.lookup && r.lookup.top[0];
-  if (lk) h += `<p class="muted" style="margin:6px 0 0">Texture lookup (${esc(r.lookup.mode)}): <code>${esc(lk.material)}</code>, matched: ${esc(lk.face_label)}</p>`;
-  return h;
+    : (r.top3 && r.top3.length) ? r.top3 : [{ block_id: finalId(r), confidence: null }];
+  return '<div style="margin-top:12px"><div class="sec">Most likely blocks</div>' + cands.slice(0, 3).map((c, i) =>
+    `<div class="row${i === 0 ? " top" : ""}"><img src="${pic(c.block_id)}" alt="">
+      <div style="min-width:0"><code title="${esc(c.block_id)}">${esc(c.block_id)}</code>
+      <div class="bar"><span style="width:${c.confidence == null ? 0 : Math.round(c.confidence * 100)}%"></span></div></div>
+      <div class="pct">${pct(c.confidence)}</div></div>`).join("") + "</div>";
+}
+function details(r) {
+  let h = "";
+  if (r.materials_top3) {
+    h += '<div class="kv"><div class="muted">Material</div>' + r.materials_top3.map((g) =>
+      `<div><code>${esc(g.material)}</code><span>${pct(g.confidence)}</span></div>`).join("") + "</div>";
+    h += `<div class="kv"><div class="muted">Shape</div><div><code>${esc(r.shape)}</code><span>${pct(r.shape_confidence)}</span></div></div>`;
+    h += `<p>${esc(r.reason_shape || "")}</p><p>${esc(r.reason_material || "")}</p>`;
+  } else {
+    h += `<p>${esc(r.reason || "")}</p>`;
+  }
+  return `<details style="margin-top:8px"><summary>Details</summary>${h}</details>`;
+}
+function renderList() {
+  const ul = $("mlist");
+  $("markers").hidden = !markers.length;
+  ul.innerHTML = "";
+  markers.forEach((m) => {
+    const li = document.createElement("li");
+    const id = m.state === "done" ? finalId(m.result) || "?" : m.state === "pending" ? "Identifying…" : "failed";
+    const st = m.state === "done" ? agreeWord(m.result) : "";
+    li.className = (selected === m.id ? "sel" : "") + (m.state === "done" && disagrees(m.result) ? " disagree" : "");
+    li.innerHTML = `<span class="n">${m.id}</span><code>${esc(id)}</code><span class="st">${st}</span>`;
+    li.addEventListener("click", () => select(m.id));
+    ul.appendChild(li);
+  });
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+renderDetail();
 </script>
 </body>
 </html>

@@ -54,8 +54,8 @@ In plain terms:
 
   The drop shows how optimistic numbers are when they are measured on the boxes they were chosen on.
 - **Cost per box of the default: $0.1105** on the held-out boxes (3 runs; $0.1097 on the development
-  boxes). The app also runs one palette pass per uploaded screenshot, about $0.04 with Fable (4
-  development screenshots: $0.040-0.044 each).
+  boxes). With `APP_PALETTE=1` (off by default since the compact page) the app also runs one palette
+  pass per uploaded screenshot, about $0.04 with Fable (4 development screenshots: $0.040-0.044 each).
   - With the app's $15 cap, that is about 130 boxes.
   - `APP_VOTES=1` gives the same held-out accuracy at $0.038 per box, without the agreement flag.
 
@@ -138,14 +138,13 @@ The app now sends `APP_EFFORT` (default `medium`) on every call, so app and eval
    - **Auto-exposure** (`app/light.py`): one gain for the whole screenshot (99th-percentile luminance
      brought to 240, gain 1-4, never per box), applied before the lookup and before any image goes to
      the model.
-   - **Palette pass** (`APP_PALETTE=1`): one Fable call lists up to 25 blocks the build likely uses.
-     The list is shown in the collapsible "Blocks in this build" panel. It is not given to the box
-     calls (`APP_PALETTE_HINT=0`): as a hint it cost Sonnet 4 of 27 boxes.
-   - **Calibrate (optional):** box a block you know and pick its ID. Per-channel factors then
-     correct every later box of the screenshot. The result panel says which block the calibration
-     was set from.
+   - **Palette pass** (`APP_PALETTE=1`, off by default): one Fable call lists up to 25 blocks the
+     build likely uses. The page no longer shows it. It is not given to the box calls
+     (`APP_PALETTE_HINT=0`): as a hint it cost Sonnet 4 of 27 boxes.
+   - **Calibration** (`/api/calibrate`): per-channel factors from a block you know. The route still
+     works; the page no longer has the button (the control is kept hidden in `index.html`).
 2. **You draw a box** around one block or one visible face. (A single click identifies a square of
-   the click-size slider instead.)
+   `CLICK_CROP_PX`, default 64 screenshot pixels, instead.)
 3. **Call 1, shape and first guesses.** A cached block first shows one labelled example picture per
    shape (11 shapes). Then the model sees a context view (3x the box, box outlined in red) and the box
    enlarged, and answers with a **shape**, a confidence, up to **3 material guesses** and one sentence.
@@ -226,7 +225,7 @@ python3.11 -m uvicorn app.main:app --port 8000
 | `APP_MODEL` | `claude-fable-5-2` | model for every call of the method |
 | `APP_EFFORT` | `medium` | effort for every call |
 | `APP_VOTES` | `3` | runs per box; majority material and majority shape |
-| `APP_PALETTE` | `1` | palette pass on upload, shown in a panel |
+| `APP_PALETTE` | `0` | palette pass on upload (not shown on the page) |
 | `APP_PALETTE_HINT` | `0` | also give the palette to every box's calls as a hint |
 | `APP_CONTEXT` | `0` | whole screenshot (downscaled, box outlined) in the shape call |
 | `APP_OPTIONS` | `13` | material options in call 2 |
@@ -235,16 +234,19 @@ python3.11 -m uvicorn app.main:app --port 8000
 | `SPEND_LEDGER`, `SPEND_CEILING_USD` | `cache/spend_key2.json`, `25` | the evals' ledger and cap |
 | `HAIKU_` / `SONNET_` / `OPUS_` / `FABLE_CEILING_USD` | unset | optional per-model caps (evals) |
 
-The page footer shows the app's spend against its cap. When the cap is reached, every model call is
-refused, and the footer and the result panel say so and how to raise it.
+The top bar shows the model and the app's spend against its cap. When the cap is reached, every
+model call is refused, and the top bar and the result panel say so (hover the top bar for how to
+raise it).
 
-Using the app:
-- **Drag a box** around one block. Each box shows its own loading state with the elapsed seconds; a
+Using the app (the page fits one window, 1280x800 and up; only the result panel scrolls):
+- **Drag a box** around one block. The marker shows a spinner and the panel says "Identifying…"; a
   voted box takes several seconds.
-- Every identified spot stays as a marker. Click it for the 3 most likely blocks, the runs'
-  agreement, the material top 3, the shape and both reasons.
-- **Show unsure blocks** highlights unsure markers.
-- The **Inventory** counts final blocks.
+- Every identified spot stays as a numbered marker. The panel shows the selected spot: its crop,
+  whether the runs agree (for example "3 of 3 runs agree"), the 3 most likely blocks with
+  confidence bars, and a collapsed **Details** section (material top 3, shape, both reasons).
+- The marker list under it has one line per marker; click a line to select that marker.
+- **Show unsure blocks** colours markers whose runs disagree.
+- Under 1000px wide the panel moves below the screenshot.
 
 Scored test on your own screenshots: on `/score` upload a screenshot, drag a box, type the true block
 ID. Each label is saved to `samples/fixture_real_<name>.json` (git-ignored). Which screenshots are

@@ -132,9 +132,10 @@ class Settings:
             app_ledger=Path(env("APP_LEDGER", str(REPO_ROOT / "cache" / "app_spend.json"))),
             app_ceiling_usd=float(env("APP_CEILING_USD", "15")),
             app_effort=env("APP_EFFORT", "medium"),
-            # The palette pass runs on upload and is shown (about $0.04 per screenshot with Fable); giving it to the
+            # The palette pass (about $0.04 per screenshot with Fable) is off by default since the compact page
+            # (feat/ui-compact) no longer shows its panel; APP_PALETTE=1 still runs it on upload. Giving it to the
             # box calls as a hint cost Sonnet 4 of 27 boxes (eval/REAL_DEV.md), so the hint is off.
-            app_palette=env("APP_PALETTE", "1") == "1",
+            app_palette=env("APP_PALETTE", "0") == "1",
             app_palette_hint=env("APP_PALETTE_HINT", "0") == "1",
             app_context=env("APP_CONTEXT", "0") == "1",
             app_options=int(env("APP_OPTIONS", "13")),
