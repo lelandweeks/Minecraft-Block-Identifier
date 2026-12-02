@@ -234,19 +234,21 @@ python3.11 -m uvicorn app.main:app --port 8000
 | `SPEND_LEDGER`, `SPEND_CEILING_USD` | `cache/spend_key2.json`, `25` | the evals' ledger and cap |
 | `HAIKU_` / `SONNET_` / `OPUS_` / `FABLE_CEILING_USD` | unset | optional per-model caps (evals) |
 
-The top bar shows the model and the app's spend against its cap. When the cap is reached, every
-model call is refused, and the top bar and the result panel say so (hover the top bar for how to
-raise it).
+The app checks its spend against the cap on every call, but the top bar shows nothing about it until
+the cap is reached. Then every model call is refused, the top bar shows "Spend cap reached" (hover it
+for the amount and how to raise the cap) and the result panel says so.
 
-Using the app (the page fits one window, 1280x800 and up; only the result panel scrolls):
-- **Drag a box** around one block. The marker shows a spinner and the panel says "Identifying…"; a
-  voted box takes several seconds.
+Using the app (the page fits one window from 700px wide; only the result panel scrolls):
+- **Drag a box** around one block. A single click uses a fixed square and is less accurate; the
+  panel says so until the first marker exists. The marker shows a spinner and the panel says
+  "Identifying…"; a voted box takes several seconds.
 - Every identified spot stays as a numbered marker. The panel shows the selected spot: its crop,
   whether the runs agree (for example "3 of 3 runs agree"), the 3 most likely blocks with
   confidence bars, and a collapsed **Details** section (material top 3, shape, both reasons).
 - The marker list under it has one line per marker; click a line to select that marker.
 - **Show unsure blocks** colours markers whose runs disagree.
-- Under 1000px wide the panel moves below the screenshot.
+- The auto-exposure line sits in the bottom-left corner of the screenshot.
+- Under 700px wide the panel moves below the screenshot.
 
 Scored test on your own screenshots: on `/score` upload a screenshot, drag a box, type the true block
 ID. Each label is saved to `samples/fixture_real_<name>.json` (git-ignored). Which screenshots are

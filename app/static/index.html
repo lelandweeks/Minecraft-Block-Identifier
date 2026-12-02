@@ -6,39 +6,42 @@
 <title>Minecraft Block Identifier</title>
 <link rel="icon" href="data:,">
 <style>
-  /* One window, no page scroll: 44px top bar, then screenshot (fit) | 360px result panel (scrolls inside).
-     Under 1000px the panel goes below the screenshot, which is capped at 60% of the window height.
-     Base text 14px; nothing above 18px (the title). Spacing in steps of 4px and 8px. */
+  /* One window, no page scroll from 700px wide: 36px top bar (one row), then screenshot (fit) | 300px result
+     panel (scrolls inside). Under 700px the panel goes below the screenshot, which is capped at 60% of the
+     window height. Body 13px; nothing above 16px (the title). Spacing in steps of 4px and 8px. */
   :root { --bg:#f6f6f4; --panel:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#dcdcd6;
           --box:#2f6fdf; --unsure:#e0592a; --sel:#1d9a55; --err:#8a1c1c; }
   * { box-sizing: border-box; }
   html, body { height:100%; }
-  body { margin:0; font:14px/1.4 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink);
+  body { margin:0; font:13px/1.4 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink);
          display:flex; flex-direction:column; overflow:hidden; }
-  header { flex:none; height:44px; padding:0 12px; border-bottom:1px solid var(--line); background:var(--panel);
+  header { flex:none; height:36px; padding:0 8px; border-bottom:1px solid var(--line); background:var(--panel);
            display:flex; align-items:center; gap:8px; white-space:nowrap; }
-  h1 { font-size:18px; margin:0 8px 0 0; }
-  button, .filebtn { font:inherit; font-size:13px; padding:4px 12px; border-radius:4px; border:1px solid var(--box);
+  h1 { font-size:16px; margin:0; }
+  button, .filebtn { font:inherit; font-size:13px; padding:4px 10px; border-radius:4px; border:1px solid var(--box);
            background:var(--box); color:#fff; cursor:pointer; line-height:20px; }
   button.secondary { background:#fff; color:var(--box); }
   button:disabled { opacity:.5; cursor:default; }
   .filebtn input { display:none; }
   label.toggle { display:flex; gap:4px; align-items:center; color:var(--muted); font-size:13px; user-select:none; }
-  #topinfo { margin-left:auto; font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; }
-  #topinfo.cap { color:var(--err); font-weight:600; }
-  main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) 360px;
+  #topinfo { margin-left:auto; min-width:0; font-size:12px; color:var(--err); font-weight:600; overflow:hidden; text-overflow:ellipsis; }
+  main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) 300px;
          grid-template-rows:minmax(0,1fr); gap:8px; padding:8px; }
-  #left { min-width:0; min-height:0; display:flex; flex-direction:column; gap:4px; }
+  #left { min-width:0; min-height:0; display:flex; flex-direction:column; }
   #fit { flex:1 1 0; min-height:0; overflow:hidden; display:flex; justify-content:center; align-items:flex-start; }
   #placeholder { color:var(--muted); padding:8px; }
   #stage { position:relative; flex:none; touch-action:none; user-select:none; }
   #shot { display:block; pointer-events:none; }
-  #below { flex:none; min-height:16px; font-size:12px; color:var(--muted); }
+  /* auto-exposure line, overlaid in the screenshot's bottom-left corner (under the markers, never takes clicks) */
+  #below { position:absolute; left:4px; bottom:4px; max-width:calc(100% - 8px); padding:0 4px; border-radius:2px;
+           font-size:11px; line-height:16px; color:#555; background:rgba(255,255,255,.75); pointer-events:none;
+           white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #below:empty { display:none; }
   aside#panel { min-height:0; overflow-y:auto; background:var(--panel); border:1px solid var(--line); border-radius:8px;
                 padding:12px; display:flex; flex-direction:column; gap:12px; }
-  @media (max-width: 999px) {
+  @media (max-width: 699px) {
     body { overflow:auto; height:auto; min-height:100%; }
-    header { height:auto; min-height:44px; flex-wrap:wrap; padding:4px 12px; row-gap:4px; }
+    header { height:auto; min-height:36px; flex-wrap:wrap; padding:4px 8px; row-gap:4px; }
     main { grid-template-columns:1fr; grid-template-rows:auto; flex:none; }
     #fit { flex:none; }
     aside#panel { overflow:visible; }
@@ -70,22 +73,23 @@
   .muted { color:var(--muted); }
   .small { font-size:12px; }
   code { font-size:13px; }
+  #hint { margin:0; }
   #error { display:none; color:var(--err); font-size:13px; }
   .sel-head { display:flex; gap:8px; align-items:center; }
-  .sel-head img { width:64px; height:64px; object-fit:contain; image-rendering:pixelated; background:#eee; border-radius:4px; flex:none; }
-  .sel-head .ph { width:64px; height:64px; background:#eee; border-radius:4px; flex:none; }
-  .status { font-weight:600; }
+  .sel-head img { width:48px; height:48px; object-fit:contain; image-rendering:pixelated; background:#eee; border-radius:4px; flex:none; }
+  .sel-head .ph { width:48px; height:48px; background:#eee; border-radius:4px; flex:none; }
+  .status { font-weight:600; font-size:13px; }
   .status.agree { color:#17653a; }
   .status.disagree { color:#9b3511; }
   .sec { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin:0 0 4px; }
-  .row { display:grid; grid-template-columns:48px minmax(0,1fr) 40px; gap:8px; align-items:center; padding:4px; border-radius:4px; }
-  .row img { width:48px; height:48px; image-rendering:pixelated; object-fit:contain; background:#eee; border-radius:4px; }
+  .row { display:grid; grid-template-columns:36px minmax(0,1fr) 40px; gap:8px; align-items:center; padding:4px; border-radius:4px; }
+  .row img { width:36px; height:36px; image-rendering:pixelated; object-fit:contain; background:#eee; border-radius:4px; }
   .row code { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .row .pct { text-align:right; font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums; }
   .row .bar { height:4px; background:#e5e5e0; border-radius:2px; margin-top:4px; }
   .row .bar span { display:block; height:100%; background:#9db8ec; border-radius:2px; }
   .row.top { background:#eef3fc; }
-  .row.top code { font-weight:700; font-size:14px; }
+  .row.top code { font-weight:700; }
   .row.top .pct { color:var(--ink); font-weight:600; }
   .row.top .bar span { background:var(--box); }
   details summary { cursor:pointer; font-size:13px; color:var(--muted); }
@@ -133,10 +137,10 @@
       <div id="placeholder">Choose a PNG or JPG Minecraft screenshot.</div>
       <div id="stage" hidden>
         <img id="shot" alt="Uploaded screenshot">
+        <div id="below"></div>
         <div id="overlay"><div id="hover"></div><div id="band"></div></div>
       </div>
     </div>
-    <div id="below"></div>
   </section>
   <aside id="panel">
     <div id="error" role="alert"></div>
@@ -148,7 +152,7 @@
 const $ = (id) => document.getElementById(id);
 const DRAG_PX = 5;          // display pixels of movement before a press becomes a drag
 const MIN_BOX = 4;          // screenshot pixels; smaller drags count as a click
-const NARROW = matchMedia("(max-width: 999px)");
+const NARROW = matchMedia("(max-width: 699px)");
 let cfg = { method: "E", click_crop_px: 64 };
 let markers = [], selected = null, nextId = 1, press = null, lastSpend = null;
 // Lighting correction for the WHOLE screenshot: the auto-exposure gain comes from /api/screenshot (computed from the
@@ -295,21 +299,15 @@ function renderPalette() {
   if (!shot.palette) { b.textContent = "The palette pass is off (APP_PALETTE=0)."; return; }
   b.innerHTML = `<ul>${shot.palette.map((x) => `<li><code>${esc(x.block_id)}</code> ${esc(x.where || "")}</li>`).join("")}</ul>`;
 }
-function modelName() {
-  return { "claude-haiku-5-5": "Claude Haiku", "claude-sonnet-5-5": "Claude Sonnet",
-           "claude-opus-5-5": "Claude Opus", "claude-fable-5-2": "Claude Fable" }[cfg.model] || cfg.model || "";
-}
+// The spend check stays (every /api/spend and identify answer updates lastSpend); the top bar says something
+// only when the app's cap is reached.
 function renderSpend(sp) { if (sp) { lastSpend = sp; renderTop(); } }
 function renderTop() {
-  const t = $("topinfo"), sp = lastSpend, who = modelName();
-  t.className = sp && sp.cap_reached ? "cap" : "";
-  const spend = !sp ? "" : sp.cap_reached ? `app spending cap reached ($${sp.usd.toFixed(2)} of $${sp.cap_usd.toFixed(2)})`
-    : `app spend $${sp.usd.toFixed(2)} of $${sp.cap_usd.toFixed(2)}`;
-  t.textContent = [who, spend].filter(Boolean).join(" · ");
-  const bits = [`method ${cfg.method}`, cfg.model, `effort ${cfg.effort}`];
-  if (cfg.votes > 1) bits.push(`vote of ${cfg.votes}`);
-  t.title = bits.join(", ") + (sp ? `\nApp spend: $${sp.usd.toFixed(4)} of the $${sp.cap_usd.toFixed(2)} cap (${sp.calls} calls).`
-    + (sp.cap_reached ? "\nNo more model calls; raise APP_CEILING_USD in .env and restart to continue." : "") : "");
+  const t = $("topinfo"), sp = lastSpend;
+  if (!sp || !sp.cap_reached) { t.textContent = ""; t.title = ""; return; }
+  t.textContent = "Spend cap reached";
+  t.title = `App spending cap reached: $${sp.usd.toFixed(2)} of $${sp.cap_usd.toFixed(2)} (${sp.calls} calls).`
+    + "\nNo more model calls; raise APP_CEILING_USD in .env and restart to continue.";
 }
 async function identify(box, kind) {
   const m = addMarker(box, kind, "pending");
@@ -414,7 +412,7 @@ async function submitCalibration() {
     showError("Calibration failed: " + e.message);
   }
 }
-// Auto-exposure: small grey text under the screenshot (it replaces the banner).
+// Auto-exposure: one line of small grey text overlaid in the screenshot's bottom-left corner.
 function renderLight() {
   const g = correction.gain, f = correction.factors;
   if (!exposureInfo && !correction.calibrated_with) { $("below").textContent = ""; return; }
@@ -435,7 +433,11 @@ const pct = (c) => c == null ? "–" : `${Math.round(c * 100)}%`;
 function renderDetail() {
   if (calibrating) return;
   const m = markers.find((x) => x.id === selected), d = $("detail");
-  if (!m) { d.innerHTML = '<p class="muted" style="margin:0">Drag a box around one block.</p>'; return; }
+  if (!m) {
+    d.innerHTML = markers.length ? '<p class="muted" id="hint">Select a marker to see its result.</p>'
+      : '<p class="muted" id="hint">Drag a box around one block. Clicks use a fixed square and are less accurate.</p>';
+    return;
+  }
   const thumb = m.cropUrl ? `<img src="${m.cropUrl}" alt="Selected spot">` : '<div class="ph"></div>';
   const w = m.box[2] - m.box[0], h = m.box[3] - m.box[1];
   let status, body = "";
