@@ -2,7 +2,7 @@
 
 Class project demo. Upload Minecraft screenshots of one build, drag a box around a block, and get the block
 as **material + shape** (for example `tuff_bricks` + `stairs` = `tuff_brick_stairs`): the 3 most likely
-blocks with pictures, the reasons, and an unsure flag. Blocks you confirm or correct become examples
+blocks with pictures, the reasons, and one of three states: likely right, check this, unsure. Blocks you confirm or correct become examples
 for the rest of the build ([Project memory](#project-memory)). A separate eval measures accuracy
 against hand-labelled ground truth; `/evals` shows every result.
 
@@ -43,6 +43,33 @@ orderings, summed; "memory off" is the same boxes without memory):
 
 A check fixes a box only if the true block is among the three guesses shown. Flags and the model's own
 score: [Evals](#evals-pr-9). Full tables: [eval/LEARNING.md](eval/LEARNING.md), [eval/EVALS6.md](eval/EVALS6.md).
+
+**The app's real default, memory on and 3 runs** (PR #10, measured once): second build, k = 10,
+ordering 1: **21 of 31 exact**, the same as one run with memory on those boxes (21 of 31; the same 21
+boxes right); 3 runs without memory got 19 of 31. The two extra runs added cost and no accuracy here
+(`eval/run_memory_votes.py`, `eval/results_memory_votes.json`).
+
+## The three states (PR #10)
+
+Each identified marker shows one state (`app/states.py`; the page uses the same rule):
+
+- **Likely right**: the top block's score (material score x shape score, means over the 3 runs) is
+  0.75 or higher and the 3 runs agree.
+- **Unsure**: the runs disagree, or the box is too dark.
+- **Check this**: everything else.
+
+From the stored runs of the default (memory off, 3 runs; no new calls, `python -m eval.run_evals6`):
+
+| State | Second build (41 boxes) | Crimson Hearth (58 boxes) |
+|---|---|---|
+| Likely right | **10 right of 10** | **16 right of 16** |
+| Check this | 13 right of 26 | 14 right of 30 |
+| Unsure | 3 right of 5 | 3 right of 12 |
+
+The 0.75 band was fixed in PR #9 before its runs were looked at. The states were built afterwards, on
+these same 99 boxes, after seeing that band right on 26 of 26. So the table describes these runs; it is
+not a fresh test, and a third build would be the first real one. On the memory-on run above, 8 of the
+31 boxes were Likely right (8 right), 23 Check this (13 right) and none Unsure.
 
 ## Held-out result, PR #5 (Crimson Hearth; now development data)
 
@@ -210,9 +237,9 @@ machine except the model calls themselves.
 
 **Several screenshots.** **Add screenshot** adds one to the project; the thumbnail strip under the
 screenshot switches between them (number and marker count on each). Markers stay with their screenshot.
-The inventory, the unsure count, the memory and the carry-over prompt cover the whole project.
-**Copy list** and **Download CSV** export the inventory, headed "Estimate" with the confirmed and unsure
-counts.
+The inventory, the "to check" count, the memory and the carry-over prompt cover the whole project.
+**Copy list** and **Download CSV** export the inventory, headed "Estimate", with the confirmed count and
+the count in each state.
 
 **Demo mode** (`APP_DEMO=1`). `samples/demo_script.json` (git-ignored) is an ordered list of steps:
 screenshot, box, optional correction (the block the presenter picks).
@@ -220,9 +247,10 @@ screenshot, box, optional correction (the block the presenter picks).
   cache. Each step gets the corrections of earlier steps as memory.
 - In the page, a box that overlaps the next scripted box (30% of the smaller box) on the same screenshot
   snaps to it and answers at once. A "demo mode" tag shows in the top bar. Any other box runs live.
-- A starter script for Crimson Hearth is in place. Its steps: the door; a shutter the model calls
-  `iron_trapdoor` (pick `pale_oak_trapdoor`); a second shutter, which the memory then gets right; the
-  front step; a roof stair.
+- A starter script for Crimson Hearth is in place. Its steps: the door (Likely right); the front step
+  (Unsure: it comes before any correction, so it is still flagged); a shutter the model calls
+  `iron_trapdoor` (pick `pale_oak_trapdoor`); a second shutter, which the memory then gets right
+  (Check this, tagged "matches a block you confirmed"); a roof stair (Check this).
 - If the presenter confirms blocks the script does not list, later steps no longer match the cache and
   run live.
 
@@ -284,8 +312,9 @@ runs; 4 equal bands, fixed before looking):
 | 0.50-0.75 | 7 of 12 | 7 of 9 |
 | 0.75-1.00 | **16 of 16** | **10 of 10** |
 
-Every box scored 0.75 or more was right on both builds (26 of 26). The page still shows the score only
-in Details, labelled "not checked against accuracy" (see Open decisions).
+Every box scored 0.75 or more was right on both builds (26 of 26). Since PR #10 the page uses this band
+for its **Likely right** state ([The three states](#the-three-states-pr-10)); the raw score is still only
+in Details.
 
 ## How a block is chosen (the default)
 
@@ -319,9 +348,10 @@ in Details, labelled "not checked against accuracy" (see Open decisions).
      material x shape);
    - "3 of 3 runs agree";
    - then the material and shape detail.
-9. **Unsure flag:** the 3 runs do not all agree on both material and shape. With `APP_VOTES=1`, Fable
-   uses the rule tuned on the 27 boxes instead: shape confidence < 0.55 or top-two material gap
-   < 0.15.
+9. **State:** unsure when the 3 runs do not all agree on both material and shape (or the box is too
+   dark); likely right when they agree and the top block's score is 0.75 or more; check this otherwise.
+   With `APP_VOTES=1`, unsure uses the rule tuned on the 27 boxes instead (shape confidence < 0.55 or
+   top-two material gap < 0.15), and no box can be likely right.
 
 ### Methods and models
 
@@ -409,10 +439,17 @@ shots `samples/ui_730.png`, `samples/ui_1280.png`, git-ignored):
   the first guess plain, the other two "also possible". No percentages. A collapsed **Details**
   section has the raw numbers, labelled "model's own score (not checked against accuracy)", the
   shape and both reasons.
-- **Unsure:** a marker is flagged when the 3 runs disagreed, or when the box is too dark (its block
-  pixels average below `DARK_LUMA` = 21 after correction, `app/light.py`), even if the runs agree. The
-  panel says which: "the 3 runs disagreed" or "too dark: try a daytime screenshot". The top bar always
-  shows the count, for example "2 of 7 unsure". **Show unsure blocks** (on by default) colours them.
+- **States** ([The three states](#the-three-states-pr-10)), told apart by the marker's outline, not
+  colour alone: **Likely right** solid blue; **Check this** dashed amber; **Unsure** double orange line
+  with "?" on its number; confirmed solid green with ✓. A key sits under the marker list. Unsure
+  happens when the 3 runs disagreed, or when the box is too dark (its block pixels average below
+  `DARK_LUMA` = 21 after correction, `app/light.py`), even if the runs agree; the panel says which:
+  "the 3 runs disagreed" or "too dark: try a daytime screenshot". The top bar always shows
+  **"N to check"**: Check this + Unsure over the whole project, not counting confirmed markers.
+  **Show states** (on by default) draws the outlines. The selected marker gets a green ring outside
+  its outline.
+- **"matches a block you confirmed"**: a small tag in the panel when the top answer is a block type
+  you already confirmed on another marker of the project.
 - **Pick the right block:** click one of the three guesses, or type any block ID (autocomplete from
   `/api/block_ids`). Picking another block shows "I had that wrong"; picking the first guess confirms
   it. Either way the marker becomes confirmed (solid green outline, check mark), is no longer
@@ -422,10 +459,10 @@ shots `samples/ui_730.png`, `samples/ui_1280.png`, git-ignored):
   only, by **Share my corrections**, off by default).
 - The marker list has one line per marker on the shown screenshot (**Clear this screenshot** removes
   them); click a line to select that marker. Under it, **Inventory** covers the whole project: one line
-  per block type, how many markers, how many of them confirmed (✓) and how many unsure; **Copy list**
-  and **Download CSV** export it.
-- Top bar: **Add screenshot**, **Open project**, **Save project**, **Show unsure**, the project's
-  unsure count, and "demo mode" when `APP_DEMO=1`. Under the screenshot, the thumbnail strip.
+  per block type, how many markers, how many of them confirmed (✓), and under it how many are likely
+  right, check this and unsure; **Copy list** and **Download CSV** export it.
+- Top bar: **Add screenshot**, **Open project**, **Save project**, **Show states**, the project's
+  "N to check" count, and "demo mode" when `APP_DEMO=1`. Under the screenshot, the thumbnail strip.
 - The auto-exposure line sits in the bottom-left corner of the screenshot.
 - Under 700px wide the panel moves below the screenshot.
 
@@ -573,7 +610,14 @@ PR #2 and #3 (conditions A-H2, the unmasked lookup, the per-pixel diagnosis, the
 
 ## Open decisions
 
-PR #9:
+PR #10:
+1. **Keep 3 runs now that memory is on?** On 31 held-out boxes, 3 runs with memory got the same 21 as one
+   run with memory, at about 3x the cost. The 3 runs are what make **Unsure** (disagreement) and the
+   agreement half of **Likely right** possible; with one run no box can be Likely right.
+2. **Test the states on a third build.** Every state number so far is on the boxes the 0.75 band was
+   seen on.
+
+PR #9 (2 and 4 were done in PR #10):
 1. **Keep memory on by default?** It helped on block types already confirmed (51 of 56 vs 42 on the
    held-out build) and hurt slightly on new ones (69 of 120 vs 73), +5 of 176 in all, at about 1.2x
    the cost per run.

@@ -1,7 +1,7 @@
 """Data for the /evals page, read from the committed result files at request time (no model calls).
 
-charts(): the five charts (model comparison, development against held-out, learning curve, flag comparison, builder
-simulation). Every chart carries its box count and whether its set is held-out.
+charts(): the charts (model comparison, development against held-out, learning curve, flag comparison, builder
+simulation, the app's three states). Every chart carries its box count and whether its set is held-out.
 reports(): every eval report (eval/*.md), newest first by the date of the last commit that touched it.
 """
 from __future__ import annotations
@@ -137,6 +137,51 @@ def flags_and_builder() -> list[dict]:
     return out
 
 
+STATE_SETS = (("heldout", "second build (held-out in PR #9)"), ("dev", "58 Crimson Hearth (development)"))
+
+
+def states_chart() -> list[dict]:
+    """The app's three states (app/states.py) on the stored default runs: right of boxes in each state."""
+    from app.states import LABEL
+    ev6 = _load("results_evals6.json")
+    bars = [{"label": f"{LABEL[k]}, {'second build' if s == 'heldout' else 'Crimson Hearth'}", "right": v["right"],
+             "n": v["n"]} for s, _ in STATE_SETS if "states" in ev6.get(s, {}) for k, v in ev6[s]["states"].items()]
+    if not bars:
+        return []
+    return [{"id": "states", "kind": "bars", "title": "The app's states: how many were right",
+             "n_boxes": sum(ev6[s]["n"] for s, _ in STATE_SETS if s in ev6), "held_out": "mixed",
+             "note": STATES_NOTE, "bars": bars}]
+
+
+STATES_NOTE = ("Likely right = top score 0.75 or higher and the 3 runs agree; Unsure = the runs disagree or the box is "
+               "too dark; Check this = the rest. The 0.75 band was fixed in PR #9 before this was built, but the states "
+               "were built on these same boxes after seeing it, so this is not a fresh test.")
+
+
+def states_table() -> str:
+    from app.states import LABEL
+    ev6 = _load("results_evals6.json")
+    sets = [(s, t) for s, t in STATE_SETS if "states" in ev6.get(s, {})]
+    if not sets:
+        return ""
+    head = "".join(f"<th>{t}</th>" for _, t in sets)
+    rows = "".join(f"<tr><td>{LABEL[k]}</td>" + "".join(
+        f"<td>{ev6[s]['states'][k]['right']} right of {ev6[s]['states'][k]['n']}</td>" for s, _ in sets) + "</tr>"
+                   for k in ("likely", "check", "unsure"))
+    return (f"<h2>The app's three states</h2><table><thead><tr><th>State</th>{head}</tr></thead><tbody>{rows}</tbody>"
+            f"</table><p class=\"note\">{STATES_NOTE}</p>")
+
+
+def memory_votes() -> str:
+    m = _load("results_memory_votes.json").get("summary")
+    if not m:
+        return ""
+    return (f"<p>The app's real default (memory on, 3 runs), measured once on the second build at k = {m['k']}, "
+            f"ordering {m['seed']}: <strong>{m['exact_3runs_memory']} of {m['n']} exact</strong>, against "
+            f"{m['exact_1run_memory']} of {m['n']} with one run and memory, and {m['exact_3runs_no_memory']} of "
+            f"{m['n']} with 3 runs and no memory, on the same boxes.</p>")
+
+
 def charts() -> list[dict]:
     out = []
     for f in (model_comparison, dev_vs_heldout):
@@ -144,7 +189,7 @@ def charts() -> list[dict]:
             out.append(f())
         except (SystemExit, KeyError, FileNotFoundError) as e:   # a result file is missing on this machine
             out.append({"id": f.__name__, "kind": "missing", "title": f.__name__, "note": str(e)})
-    out += learning() + flags_and_builder()
+    out += states_chart() + learning() + flags_and_builder()
     return out
 
 
@@ -215,4 +260,4 @@ def lead() -> str:
               f"</strong>. Block type already confirmed: {sk('seen_on')} of {sk('seen_n')} with memory, {sk('seen_off')} "
               f"without. Not yet confirmed: {sk('unseen_on')} of {sk('unseen_n')} with memory, {sk('unseen_off')} without."
               f"</p><ul>{rows}</ul>")
-    return h
+    return h + memory_votes() + states_table()
