@@ -178,6 +178,14 @@
   .carry { border:1px solid var(--unsure); background:#fdf1ec; border-radius:4px; padding:8px; margin-bottom:12px; font-size:13px; }
   .carry code { font-size:12px; }
   .carry-btns { display:flex; gap:8px; margin-top:8px; }
+  button.wrap { white-space:normal; text-align:left; width:100%; }
+  ul#chlist { list-style:none; margin:4px 0 0; padding:0; }
+  ul#chlist li { display:grid; grid-template-columns:64px minmax(0,1fr); gap:8px; padding:4px; border-radius:4px; cursor:pointer; font-size:13px; }
+  ul#chlist li:hover { background:#f1f1ec; }
+  ul#chlist li .n { color:var(--muted); }
+  ul#chlist li code { font-size:12px; word-break:break-all; }
+  ul#chlist li .also { display:block; font-size:12px; color:var(--muted); }
+  details.before summary code { font-size:12px; }
   .calform { display:flex; flex-direction:column; gap:8px; margin-top:8px; }
   .calform input { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:4px; }
 
@@ -259,6 +267,7 @@
   <aside id="panel">
     <div id="error" role="alert"></div>
     <div id="detail"></div>
+    <div id="recheck" hidden></div>
     <div id="markers" hidden><div class="sec sec-row"><span>Markers</span><button class="link" id="clear" title="Remove every marker on this screenshot">Clear this screenshot</button></div><ul id="mlist"></ul>
       <div class="key" aria-label="Marker outlines"><span><i></i>likely right</span><span><i class="check"></i>check this</span><span><i class="unsure"></i>unsure ?</span><span><i class="confirmed"></i>confirmed ✓</span></div></div>
     <div id="inventory" hidden><div class="sec sec-row"><span>Inventory</span><span class="invbtns"><button class="link" id="copyInv" title="Copy the estimate as text">Copy list</button><button class="link" id="csvInv" title="Download the estimate as a CSV file">Download CSV</button></span></div>
@@ -548,24 +557,7 @@ async function identify(box, kind) {
   try {
     let data;
     if (isFG()) {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        if (!s.sid) await (s.promise || uploadShot(s));
-        const body = new FormData();
-        body.append("screenshot_id", s.sid);
-        body.append("box", JSON.stringify(box));
-        body.append("correction", JSON.stringify(s.correction));
-        const conf = cfg.memory ? confirmations() : [];   // learning from the builder's confirmed blocks (APP_MEMORY)
-        if (conf.length) body.append("memory", JSON.stringify(conf.map((c) =>
-          ({ block_id: c.block_id, crop: c.crop, correction: c.correction, screenshot: c.screenshot,
-             screenshot_id: c.shot, box: c.box }))));
-        const resp = await fetch("/api/identify_box", { method: "POST", body });
-        data = await resp.json().catch(() => ({}));
-        if (resp.status === 410 && attempt === 0) { s.sid = null; await uploadShot(s); continue; }
-        if (resp.status === 429) { fetch("/api/spend").then((r) => r.json()).then(renderSpend).catch(() => {}); }
-        if (!resp.ok) throw new Error(data.detail || `Request failed (${resp.status})`);
-        break;
-      }
-      renderSpend(data.app_spend);
+      data = await identifyBox(s, box, { memory: memoryPayload() });
     } else {
       const body = new FormData(); body.append("file", await dataUrlBlob(m.crop), "crop.png");
       const resp = await fetch("/api/identify", { method: "POST", body });
@@ -579,6 +571,148 @@ async function identify(box, kind) {
     clearInterval(tick); renderAll();
   }
 }
+// The project's confirmed blocks as /api/identify_box's memory (APP_MEMORY): marker and 3D part picks alike.
+function memoryPayload() {
+  const conf = cfg.memory ? confirmations() : [];
+  return conf.map((c) => ({ block_id: c.block_id, crop: c.crop, correction: c.correction, screenshot: c.screenshot,
+                            screenshot_id: c.shot, box: c.box }));
+}
+// One /api/identify_box request for a box on screenshot s (uploaded again if the server lost it). opt: memory (list),
+// votes (fewer runs than the app's), whole_build (a 3D part's reconstruction block: the answer then has .part).
+async function identifyBox(s, box, opt) {
+  let data;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!s.sid) await (s.promise || uploadShot(s));
+    const body = new FormData();
+    body.append("screenshot_id", s.sid);
+    body.append("box", JSON.stringify(box));
+    body.append("correction", JSON.stringify(s.correction));
+    if (opt.memory && opt.memory.length) body.append("memory", JSON.stringify(opt.memory));
+    if (opt.votes) body.append("votes", String(opt.votes));
+    if (opt.whole_build != null) body.append("whole_build", opt.whole_build);
+    const resp = await fetch("/api/identify_box", { method: "POST", body });
+    data = await resp.json().catch(() => ({}));
+    if (resp.status === 410 && attempt === 0) { s.sid = null; await uploadShot(s); continue; }
+    if (resp.status === 429) { fetch("/api/spend").then((r) => r.json()).then(renderSpend).catch(() => {}); }
+    if (!resp.ok) { const e = new Error(data.detail || `Request failed (${resp.status})`); e.status = resp.status; throw e; }
+    break;
+  }
+  renderSpend(data.app_spend);
+  return data;
+}
+
+// ---------- re-check with my corrections (app/recheck.py) ----------
+// Every unconfirmed marker and every unconfirmed 3D part runs again with the project's confirmed blocks as examples.
+// The cost is shown and asked first. A confirmed block is never changed (also one confirmed while the re-check runs).
+// The old answer stays with the marker or part (history) and can be viewed; the changed ones are listed afterwards.
+let recheck = null;   // {running, done, total, k, at, changed: [{kind, id, from, to}], failed, error}
+function recheckTargets() {
+  const ms = markers.filter((m) => m.state === "done" && m.result && m.result.top3_blocks && !m.fix);
+  const M = project.model;
+  const ps = M ? M.data.parts.map((p, i) => i).filter((i) => !M.fixes[i] && partState(i) !== "unknown"
+    && partBox(M.data.parts[i]) && project.shots.some((s) => s.key === partBox(M.data.parts[i]).shot)) : [];
+  return { ms, ps };
+}
+const recheckRuns = (t) => t.ms.length * (cfg.votes || 1) + t.ps.length * (cfg.recheck_part_votes || 1);
+const recheckUsd = (t) => recheckRuns(t) * (cfg.recheck_run_usd || 0);
+const plural = (n, w, ws) => `${n} ${n === 1 ? w : ws || w + "s"}`;
+function renderRecheck() {
+  const el = $("recheck"), t = recheckTargets(), n = t.ms.length + t.ps.length, k = confirmations().length;
+  const can = isFG() && cfg.memory && k > 0 && n > 0;
+  el.hidden = !(can || recheck);
+  if (el.hidden) return;
+  let h = "";
+  if (recheck && recheck.running) h = `<div class="spin">Re-checking ${recheck.done} of ${recheck.total}…</div>`;
+  else if (can) h = `<button id="recheckGo" class="secondary wrap" title="Run every marker and 3D part you have not confirmed again, with your confirmed blocks as examples">`
+    + `Re-check with my corrections (${plural(n, "box", "boxes")}, about $${recheckUsd(t).toFixed(2)})</button>`;
+  if (recheck && !recheck.running) {
+    const c = recheck.changed;
+    h += `<div class="sec sec-row" style="margin-top:8px"><span>Changed after your corrections</span><button class="link" id="recheckClose">Close</button></div>`
+      + `<div class="muted small">Re-checked ${plural(recheck.total, "box", "boxes")} with your ${plural(recheck.k, "confirmed block")}`
+      + ` (${esc(recheck.at)}): ${c.length ? `${c.length} changed` : "no answer changed"}${recheck.failed ? `, ${recheck.failed} failed` : ""}.`
+      + ` Confirmed blocks were not touched. Each changed one keeps its old answer under “Before the re-check”.</div>`
+      + (recheck.error ? `<div class="reason">${esc(recheck.error)}</div>` : "")
+      + (c.length ? '<ul id="chlist">' + c.map((x, j) => `<li data-j="${j}"><span class="n">${x.kind === "part" ? "Part" : "Marker " + x.id}</span>`
+        + `<span><code>${esc(x.from || "?")}</code> → <code>${esc(x.to || "?")}</code>`
+        + (x.kind === "part" ? `<span class="also">${esc(x.name || "")}</span>` : "") + "</span></li>").join("") + "</ul>" : "");
+  }
+  el.innerHTML = h;
+  if ($("recheckGo")) $("recheckGo").addEventListener("click", runRecheck);
+  if ($("recheckClose")) $("recheckClose").addEventListener("click", () => { recheck = null; project.dirty = true; renderAll(); });
+  el.querySelectorAll("#chlist li").forEach((li) => li.addEventListener("click", () => {
+    const x = recheck.changed[Number(li.dataset.j)];
+    if (x.kind === "part") { if (view !== "model") setView("model"); selectPart(x.id); } else select(x.id);
+  }));
+}
+async function runRecheck() {
+  const t = recheckTargets(), n = t.ms.length + t.ps.length, k = confirmations().length, M = project.model;
+  if (!n) return;
+  const runs = recheckRuns(t), usd = recheckUsd(t);
+  const room = lastSpend ? lastSpend.cap_usd - lastSpend.usd : Infinity;
+  if (usd > room) { showError(`The re-check would cost about $${usd.toFixed(2)}; the app's cap leaves $${room.toFixed(2)}. `
+    + "Raise APP_CEILING_USD in .env to continue."); return; }
+  const what = [t.ms.length ? plural(t.ms.length, "marker") : "", t.ps.length ? plural(t.ps.length, "3D model part") : ""].filter(Boolean).join(" and ");
+  if (!confirm(`Re-check ${what} with your ${plural(k, "confirmed block")} as examples?
+
+This makes ${runs} model runs `
+    + `(${cfg.votes || 1} per marker, ${cfg.recheck_part_votes || 1} per part) and costs about $${usd.toFixed(2)} `
+    + `(answers already in the cache cost nothing). Confirmed blocks are not changed. Continue?`)) return;
+  showError("");
+  if (t.ps.length && M.data.parts.some((p) => !("whole_build" in p))) {   // a model saved before parts carried it
+    const wb = await fetch(`/api/model/whole_build?keys=${project.shots.map((s) => s.key).join(",")}&parts=${M.data.parts.length}`)
+      .then((r) => r.json()).catch(() => ({ blocks: null }));
+    M.data.parts.forEach((p, i) => { if (!("whole_build" in p)) p.whole_build = wb.blocks ? wb.blocks[i]
+      : ((p.options.find((o) => o.source === "whole-build") || {}).block_id || null); });
+  }
+  const mem = memoryPayload(), at = new Date().toLocaleString();
+  recheck = { running: true, done: 0, total: n, k, at, changed: [], failed: 0, error: "" };
+  renderRecheck();
+  const jobs = t.ms.map((m) => () => recheckMarker(m, mem, at)).concat(t.ps.map((i) => () => recheckPart(M, i, mem, at)));
+  let next = 0, stop = false;
+  const worker = async () => {
+    while (next < jobs.length && !stop) {
+      const j = jobs[next++];
+      try { await j(); } catch (e) { recheck.failed++; recheck.error = e.message; if (e.status === 429) stop = true; }
+      recheck.done++; renderRecheck(); renderFlags(); renderInventory(); renderList();
+    }
+  };
+  await Promise.all([0, 1, 2, 3].map(worker));
+  recheck.running = false; project.dirty = true;
+  if (window.view3d && project.model === M) window.view3d.refresh();
+  renderAll();
+}
+async function recheckMarker(m, mem, at) {
+  const data = await identifyBox(shotOf(m), m.box, { memory: mem });
+  if (m.fix || !markers.includes(m)) return;            // confirmed (or removed) while the re-check ran: untouched
+  const from = finalId(m.result);
+  m.history = (m.history || []).concat([{ result: m.result, state: stateOf(m), at }]);
+  m.result = data;
+  if (finalId(data) !== from) recheck.changed.push({ kind: "marker", id: m.id, from, to: finalId(data) });
+  updateMarker(m);
+}
+async function recheckPart(M, i, mem, at) {
+  const p = M.data.parts[i], b = partBox(p), s = project.shots.find((x) => x.key === b.shot);
+  const data = await identifyBox(s, b.box, { memory: mem, votes: cfg.recheck_part_votes || 1, whole_build: p.whole_build || "" });
+  if (M.fixes[i] || project.model !== M) return;        // confirmed while the re-check ran: untouched
+  const from = (p.options[0] || {}).block_id || null;
+  p.history = (p.history || []).concat([{ options: p.options, state: p.state, score: p.score, at }]);
+  Object.assign(p, { options: data.part.options, state: data.part.state, score: data.part.score, source: "identify",
+                     best: { shot: b.shot, box: b.box } });
+  const to = (p.options[0] || {}).block_id || null;
+  if (to !== from) recheck.changed.push({ kind: "part", id: i, name: p.name, from, to });
+}
+// The answer before the last re-check, for a marker or a part (read only).
+function beforeHtml(hist, kind) {
+  if (!hist || !hist.length) return "";
+  const h = hist[hist.length - 1];
+  const ids = kind === "part" ? h.options.map((o) => o.block_id) : candidates(h.result).map((c) => c.block_id);
+  return `<details class="before" style="margin-top:8px"><summary>Before the re-check: <code>${esc(ids[0] || "?")}</code> `
+    + `(${esc((STATE_LABEL[h.state] || PART_STATE_TEXT[h.state] || h.state || "").toLowerCase())})</summary>`
+    + `<p class="note">The answer before you re-checked with your corrections (${esc(h.at)}).</p>`
+    + ids.map((id, j) => `<div class="row" style="cursor:default"><img src="${pic(id)}" alt=""><span><code>${esc(id)}</code>`
+      + `<span class="also">${j ? "also possible" : "first guess"}</span></span></div>`).join("") + "</details>";
+}
+
 // "Suggest regions" (off the page; the button is in #offpage).
 async function suggest() {
   const s = cur();
@@ -631,8 +765,9 @@ function projectJSON() {
     screenshots: project.shots.map((s) => ({ key: s.key, name: s.name, correction: s.correction })),
     markers: markers.map((m) => ({ id: m.id, shot: m.shot, box: m.box, source: m.source,
       state: m.state === "pending" ? "error" : m.state, error: m.state === "pending" ? "not finished when saved" : m.error,
-      result: m.result, fix: m.fix, crop: m.crop })),
-    confirmations: confirmations(), model3d: project.model, inventory_source: invSrc };
+      result: m.result, fix: m.fix, crop: m.crop, history: m.history || [] })),
+    confirmations: confirmations(), model3d: project.model, inventory_source: invSrc,
+    recheck: recheck && !recheck.running ? recheck : null };
 }
 async function saveProject() {
   if (!project.shots.length) return;
@@ -687,6 +822,7 @@ async function openProject(name) {
     });
     nextId = Math.max(nextId, d.nextId || 1);
     invSrc = d.inventory_source === "model" && project.model ? "model" : "markers";
+    recheck = d.recheck || null;
     showError("");
     if (shots.length) showShot(shots.some((s) => s.key === d.current) ? d.current : shots[0].key); else renderAll();
   } catch (e) { showError("Open failed: " + e.message); }
@@ -743,7 +879,7 @@ function renderLight() {
 // ---------- result panel ----------
 function showError(msg) { $("error").textContent = msg; $("error").style.display = msg ? "block" : "none"; }
 function renderAll() {
-  markers.forEach(updateMarker); renderDetail(); renderList(); renderInventory(); renderFlags(); renderProject(); renderStrip();
+  markers.forEach(updateMarker); renderDetail(); renderRecheck(); renderList(); renderInventory(); renderFlags(); renderProject(); renderStrip();
   $("saveProj").disabled = !project.shots.length;
   $("tabs").hidden = !project.shots.length;
   renderV3Bar();
@@ -800,7 +936,7 @@ function renderDetail() {
     else status = `<div class="status check">Check this</div><div class="muted small">${runs}, `
       + (r.votes > 1 ? "but the guess is not strong" : "no runs to compare") + "</div>";
     if (matchesConfirmed(m)) status += '<div><span class="tag">matches a block you confirmed</span></div>';
-    body = rows(m) + pickForm(m) + details(r);
+    body = rows(m) + beforeHtml(m.history, "marker") + pickForm(m) + details(r);
   }
   d.innerHTML = carryBox() + `<div class="sel-head">${thumb}<div><div class="muted small">Marker ${m.id} · ${w}×${h} px</div>${status}</div></div>`
     + body + '<div style="margin-top:8px"><button class="link" id="remove">Remove marker</button></div>';
@@ -1156,7 +1292,7 @@ function renderPartDetail() {
   d.innerHTML = carryBox() + `<div class="sel-head">${thumb}<div><div class="muted small">Part: ${esc(p.name)} · ${p.blocks} block${p.blocks === 1 ? "" : "s"}`
     + (shotNo ? ` · seen in screenshot ${shotNo}` : "") + `</div>${status}</div></div>`
     + (p.many ? `<div class="many">${esc(M.data.messages.many)}</div>` : "")
-    + partRows(i) + `<div style="margin-top:8px"><div class="sec">Pick the right block</div>
+    + partRows(i) + beforeHtml(p.history, "part") + `<div style="margin-top:8px"><div class="sec">Pick the right block</div>
     <div class="muted small">${p.options.length ? "Click one of the blocks above, or type any block ID." : "Type any block ID."} It applies to the whole part.</div>
     <div class="pick"><input id="pickId" list="blockIds" placeholder="Type a block ID" autocomplete="off" spellcheck="false">
     <button id="pickGo" class="secondary">Use</button></div><div id="pickMsg"></div>`

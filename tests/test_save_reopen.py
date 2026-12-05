@@ -7,20 +7,11 @@ temporary folder (PROJECTS_DIR) and never changed. The browser test needs Playwr
 app with an empty ledger and a $0 cap, so no model call can be made.
 """
 import json
-import os
 import shutil
-import socket
-import subprocess
-import sys
-import time
-import urllib.request
 
 import pytest
 
-from app.config import REPO_ROOT
-
-CHERRY = REPO_ROOT / "samples" / "projects" / "cherry_house"
-needs_cherry = pytest.mark.skipif(not (CHERRY / "project.json").is_file(), reason="samples/projects/cherry_house absent")
+from tests.browser_util import CHERRY, app_server, chrome, copy_cherry, needs_cherry, open_project
 
 
 @pytest.fixture()
@@ -60,43 +51,10 @@ def test_api_round_trip_keeps_every_field(projects_copy):
     assert (CHERRY / "project.json").read_bytes() == original   # the real project is untouched
 
 
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
 @needs_cherry
-def test_browser_save_reload_open(projects_copy, tmp_path):
-    sync_api = pytest.importorskip("playwright.sync_api")
-    port = _free_port()
-    env = {**os.environ, "PROJECTS_DIR": str(projects_copy), "APP_LEDGER": str(tmp_path / "ledger.json"),
-           "APP_CEILING_USD": "0", "APP_DEMO": "0", "ANTHROPIC_BASE_URL": "http://127.0.0.1:9"}
-    srv = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port)], cwd=REPO_ROOT,
-                           env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    url = f"http://127.0.0.1:{port}"
-    try:
-        for _ in range(120):
-            try:
-                urllib.request.urlopen(url + "/api/projects", timeout=1)
-                break
-            except OSError:
-                time.sleep(0.5)
-        else:
-            pytest.fail("the app did not start")
-        try:
-            pw = sync_api.sync_playwright().start()
-            browser = pw.chromium.launch(channel="chrome", args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader"])
-        except Exception as e:   # no Chrome on this machine
-            pytest.skip(f"no browser: {e}")
-        try:
-            before, after, errors = _flow(browser, url)
-        finally:
-            browser.close()
-            pw.stop()
-    finally:
-        srv.terminate()
-        srv.wait(10)
+def test_browser_save_reload_open(tmp_path):
+    with app_server(copy_cherry(tmp_path), tmp_path) as url, chrome() as browser:
+        before, after, errors = _flow(browser, url)
     assert not errors
     assert [m for m in after["markers"] if m["id"] == 3][0]["fix"] == {"block_id": "oak_planks", "wrong": True}
     assert after["model"]["fixes"]["0"]["wrong"] and after["model"]["states"][0] == "confirmed"
@@ -121,15 +79,9 @@ def _flow(browser, url):
     pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.on("dialog", lambda d: d.accept("cherry_e2e") if d.type == "prompt" else d.accept())
 
-    def open_project(name):
-        pg.click("#openProj")
-        pg.click(f'.plist button.row[data-name="{name}"]')
-        pg.wait_for_function("project.shots.length > 0 && markers.length > 0", timeout=20000)
-
     pg.goto(url)
     pg.wait_for_timeout(500)
-    open_project("cherry_house")
-    assert pg.inner_text("#error") == ""
+    open_project(pg, "cherry_house")
     pg.evaluate("select(3)")                       # correct a marker: type another block
     pg.fill("#pickId", "oak_planks")
     pg.click("#pickGo")
@@ -143,7 +95,6 @@ def _flow(browser, url):
     pg.wait_for_function("!project.dirty && project.name === 'cherry_e2e'", timeout=20000)
     pg.reload()
     pg.wait_for_timeout(500)
-    open_project("cherry_e2e")
-    assert pg.inner_text("#error") == ""
+    open_project(pg, "cherry_e2e")
     after = pg.evaluate(SNAP)
     return before, after, errors
