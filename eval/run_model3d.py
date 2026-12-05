@@ -2,6 +2,7 @@
 
     python -m eval.run_model3d smoke                      # call 1 on one screenshot; projected cost of the stage
     python -m eval.run_model3d reconstruct --build cherry # A2: calls 1, 2, critique rounds (cached on disk)
+    python -m eval.run_model3d guesses --build cherry     # A3: identify pipeline per part (smoke on one part first)
     python -m eval.run_model3d render --build cherry      # images of the kept round: 4 corners and the top
 
 Outputs go to samples/model3d/<build>/ (git-ignored). Spend: $25 of new spend on the active key for PR #11, both
@@ -18,6 +19,7 @@ import sys
 
 from app.client import BudgetExceeded, ModelClient, ModelError
 from app.config import REPO_ROOT
+from app.model3d import guesses as G
 from app.model3d import reconstruct as RC
 from app.model3d import render as R
 from app.model3d import spec as S
@@ -115,7 +117,8 @@ async def cmd_reconstruct(a) -> int:
     def say(step, i, n):
         print(f"  [{a.build}] {step} {i}/{n}  (PR #11 spent ${spent():.4f})", flush=True)
     try:
-        r = await RC.reconstruct(client, shots, out_dir, rounds=a.rounds, progress=say)
+        r = await RC.reconstruct(client, shots, out_dir, rounds=a.rounds, progress=say,
+                                 critique_max_tokens=a.critique_max_tokens)
     except BudgetExceeded as e:
         print(f"[budget] {e}")
         return 1
@@ -125,7 +128,8 @@ async def cmd_reconstruct(a) -> int:
               f"{c['blocks']} (unknown {c['unknown_blocks']}), warnings {len(x['warnings'])}, cost ${x['cost']:.4f}")
     print(f"  kept round {r['kept']}; new spend this run ${r['cost']:.4f}")
     (out_dir / "reconstruct.json").write_text(json.dumps({
-        "kept": r["kept"], "views_call1": r["views"], "cost_usd": r["cost"],
+        "kept": r["kept"], "views_call1": r["views"], "cost_usd": r["cost"], "rounds_asked": a.rounds,
+        "critique_max_tokens": a.critique_max_tokens,
         "ratings": [x["rating"] for x in r["rounds"]]}, indent=1))
     _print_budget("done", 0.0)
     return 0
@@ -134,6 +138,36 @@ async def cmd_reconstruct(a) -> int:
 def kept_spec(build: str) -> tuple[S.BuildSpec, dict]:
     meta = json.loads((OUT / build / "reconstruct.json").read_text())
     return RC.load_round(OUT / build / f"round{meta['kept']}.json")
+
+
+async def cmd_guesses(a) -> int:
+    spec, meta = kept_spec(a.build)
+    shots = shots_of(a.build)
+    client = ModelClient()
+    todo = [i for i, p in enumerate(spec.parts) if p.evidence]
+    with_box = [i for i in todo if G.best_evidence(spec.parts[i]) is not None]
+    print(f"[guesses] {a.build}: kept round {meta['round']}, {len(spec.parts)} parts, {len(todo)} with evidence, "
+          f"{len(with_box)} with a block box")
+    if not with_box:
+        return 1
+    corrections = [G.light.Correction(G.light.exposure_gain(s.img)) for s in shots]
+    first = spec.parts[with_box[0]]
+    g = await G.guess_part(client, first, shots, corrections)
+    per = g.get("cost_at_call") or g["cost"]
+    print(f"[smoke] part '{first.name}': {g['block_id']} score {g['score']} state {g['state']} "
+          f"cost ${per:.4f} (new ${g['cost']:.4f})")
+    if not _print_budget(f"guesses for {len(with_box) - 1} more parts", per * (len(with_box) - 1)):
+        return 1
+    spec, cost = await G.guess_all(client, spec, shots,
+                                   lambda s, i, n: print(f"  {s} {i}/{n}", flush=True) if i % 10 == 0 or i == n else None)
+    out = OUT / a.build / "model.json"
+    c = S.counts(spec)
+    states = {k: sum(1 for p in spec.parts if p.state == k) for k in S.STATES}
+    out.write_text(json.dumps({"round": meta["round"], "counts": c, "states": states, "new_cost_usd": cost,
+                               "spec": S.dump(spec)}, indent=1))
+    print(f"[guesses] states {states}; new spend ${cost + g['cost']:.4f}; saved {out.relative_to(REPO_ROOT)}")
+    _print_budget("done", 0.0)
+    return 0
 
 
 def cmd_render(a) -> int:
@@ -149,16 +183,17 @@ def cmd_render(a) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["smoke", "reconstruct", "render"])
+    ap.add_argument("cmd", choices=["smoke", "reconstruct", "guesses", "render"])
     ap.add_argument("--build", choices=list(BUILDS), default="cherry")
     ap.add_argument("--rounds", type=int, default=RC.ROUNDS)
     ap.add_argument("--round", type=int, default=None)
+    ap.add_argument("--critique-max-tokens", type=int, default=RC.SPEC_MAX_TOKENS)
     ap.add_argument("--call1-usd", type=float, default=0.05, help="measured call 1 cost (from smoke) for projections")
     a = ap.parse_args()
     if a.cmd == "render":
         return cmd_render(a)
     try:
-        return asyncio.run({"smoke": cmd_smoke, "reconstruct": cmd_reconstruct}[a.cmd](a))
+        return asyncio.run({"smoke": cmd_smoke, "reconstruct": cmd_reconstruct, "guesses": cmd_guesses}[a.cmd](a))
     except ModelError as e:
         print(f"[error] {e}")
         return 1

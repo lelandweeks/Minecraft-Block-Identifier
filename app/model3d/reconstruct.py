@@ -280,13 +280,14 @@ def _critique_content(shots: list[Shot], spec: S.BuildSpec, renders) -> list[dic
     return content
 
 
-async def critique(client: ModelClient, shots: list[Shot], spec: S.BuildSpec, renders) -> tuple[dict, ToolResult]:
+async def critique(client: ModelClient, shots: list[Shot], spec: S.BuildSpec, renders,
+                   max_tokens: int = SPEC_MAX_TOKENS) -> tuple[dict, ToolResult]:
     content = _critique_content(shots, spec, renders) + [{"type": "text", "text": (
         "Compare each render with its screenshot: overall size and proportions, block counts, roof shape and "
         "height, where windows, doors and details are, and block colours. Rate the current model, list the main "
         "differences, then give the full corrected model.")}]
     res = await client.call_tool(system=SYSTEM_SPEC, messages=[{"role": "user", "content": content}],
-                                 tool=TOOL_CRITIQUE, max_tokens=SPEC_MAX_TOKENS, model=MODEL, effort=EFFORT_SPEC,
+                                 tool=TOOL_CRITIQUE, max_tokens=max_tokens, model=MODEL, effort=EFFORT_SPEC,
                                  stream=True)
     return res.data, res
 
@@ -314,10 +315,11 @@ def _cost(res: ToolResult) -> float:
 
 
 async def reconstruct(client: ModelClient, shots: list[Shot], out_dir: Path | None = None, rounds: int = ROUNDS,
-                      progress=None) -> dict:
+                      progress=None, critique_max_tokens: int = SPEC_MAX_TOKENS) -> dict:
     """The whole stage: call 1 per screenshot, call 2, `rounds` critique rounds and a last rating. Returns
     {"rounds": [{spec, warnings, rating, differences, cost}], "kept": index, "views": call 1 answers, "cost"}.
-    `out_dir` gets round<n>.json and round<n>_view<k>.png (the renders the model was shown)."""
+    `out_dir` gets round<n>.json and round<n>_view<k>.png (the renders the model was shown).
+    A critique that runs out of output tokens ends the loop: that round's spec is then rated by the last call."""
     say = progress or (lambda *_: None)
     cost = 0.0
     say("views", 0, len(shots))
@@ -334,7 +336,13 @@ async def reconstruct(client: ModelClient, shots: list[Shot], out_dir: Path | No
         cur = rounds_out[-1]
         rend = renders_for(cur["spec"])
         _save_round(out_dir, n - 1, cur, rend)
-        data, res = await critique(client, shots, cur["spec"], rend)
+        try:
+            data, res = await critique(client, shots, cur["spec"], rend, critique_max_tokens)
+        except ModelError as e:
+            if "output tokens" not in str(e):
+                raise
+            cur["warnings"] = cur["warnings"] + [f"critique round {n} ran out of output tokens; loop ended"]
+            break
         cost += _cost(res)
         cur["rating"], cur["differences"] = _rating(data), list(data.get("differences") or [])[:20]
         try:
