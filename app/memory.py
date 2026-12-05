@@ -31,8 +31,9 @@ N_EXAMPLES = 6
 PER_ID = 2
 EXAMPLE_MIN, EXAMPLE_MAX = 128, 256   # side of each example crop as shown (nearest-neighbour upscale)
 
-# The wording, frozen after the development learning curve (eval/LEARNING.md). Variant A is the one stated in the
-# prompt for this round; the others were compared on the development boxes only.
+# Frozen after the development learning curve (eval/LEARNING.md, 58 Crimson Hearth boxes, one ordering): 6 examples
+# with wording A, 6 with wording B and 3 with wording A got 63, 63 and 62 of 86 exact over k = 10 and 20; the rule
+# (most exact, tie -> fewer examples, then A) kept 6 and A. Differences are within noise.
 WORDING = {
     "A": {
         "head": ("Blocks the builder has already confirmed in this build, nearest in colour to the boxed block. "

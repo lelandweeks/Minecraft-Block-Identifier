@@ -125,8 +125,9 @@ class Settings:
             max_references=int(env("MAX_REFERENCES", "12")),
             # PR #5 runs on a new API key ($80 limit) with a new ledger, cache/spend_key2.json; cache/spend.json is
             # the first key's ledger, kept as history (PRs #1-#4: $5.0369). Ceiling for PR #5's evals: $25.
+            # PR #9: $30 of new spend on the same key, on top of the $10.0265 this ledger held when PR #9 started.
             spend_ledger=Path(env("SPEND_LEDGER", str(REPO_ROOT / "cache" / "spend_key2.json"))),
-            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "25")),
+            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "40.0265")),
             model_ceilings={k: float(v) for k, v in (
                 ("claude-haiku-5-5", env("HAIKU_CEILING_USD")), ("claude-sonnet-5-5", env("SONNET_CEILING_USD")),
                 ("claude-opus-5-5", env("OPUS_CEILING_USD")), ("claude-fable-5-2", env("FABLE_CEILING_USD"))) if v},
