@@ -11,7 +11,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, UnidentifiedImageError
 
-from app import assets, fixture, light, lookup, markers, matlookup, pipeline, realfix, shapes
+from app import assets, fixture, light, lookup, markers, matlookup, pipeline, projects, realfix, shapes
 from app.client import PRICES, BudgetExceeded, ModelClient, ModelError
 from app.config import ConfigError, settings
 from app.verify import analyze, identify_crop
@@ -290,6 +290,51 @@ async def analyze_upload(file: UploadFile = File(...)) -> JSONResponse:
     result = await _run(analyze(get_client(), img))
     result["spend"] = get_client().spend.summary()
     return JSONResponse(result)
+
+
+# ---------- projects: saved only on "Save project" (samples/projects/, git-ignored) ----------
+
+@app.post("/api/project/save")
+async def project_save(name: str = Form(...), project: str = Form(...),
+                       shots: list[UploadFile] = File(default=[])) -> dict:
+    """Write the project the page holds: `project` = its JSON (screenshots listed by key); `shots` = screenshot files
+    named <key> (only those not saved under this name before need to be sent)."""
+    try:
+        data = json.loads(project)
+        assert isinstance(data, dict)
+    except (ValueError, AssertionError):
+        raise HTTPException(400, "project must be a JSON object.")
+    files = []
+    for f in shots:
+        b = await f.read()
+        if len(b) > MAX_UPLOAD_BYTES:
+            raise HTTPException(400, "A screenshot is larger than 20 MB.")
+        files.append((Path(f.filename or "").stem, f.content_type, b))
+    try:
+        return projects.save(name, data, files)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/projects")
+def project_list() -> list[dict]:
+    return projects.list_all()
+
+
+@app.get("/api/project/{name}")
+def project_open(name: str) -> dict:
+    try:
+        return projects.load(name)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.get("/api/project/{name}/shot/{key}")
+def project_shot(name: str, key: str) -> FileResponse:
+    try:
+        return FileResponse(projects.shot_path(name, key))
+    except ValueError as e:
+        raise HTTPException(404, str(e))
 
 
 # ---------- shape-wall fixture page ----------
