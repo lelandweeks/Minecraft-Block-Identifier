@@ -27,6 +27,13 @@ from PIL import Image
 
 from app import lookup, mask as fgmask, shapes
 
+# SIMILARITY GATE (PR #12): a confirmed crop is shown as an example (and its material joins call 2's options) only when
+# its colour distance (COLOUR FEATURE) to the new box is at most GATE_DISTANCE. With no crop that close, nothing is
+# added and the request is the plain pipeline's. None = no gate. Chosen and tested in eval/GATE.md: on Crimson Hearth
+# (k = 10) the candidates 15.8 and 23.2 tied at 36 of 48 exact, the rule took the larger; on the cherry blossom house
+# (k = 10) it got 23 of 31 against 21 of 31 without it (not yet confirmed 14 vs 12 of 21, already confirmed 9 vs 9 of
+# 10), so it is kept. One run per box; both builds used before.
+GATE_DISTANCE: float | None = 23.2
 N_EXAMPLES = 6
 PER_ID = 2
 EXAMPLE_MIN, EXAMPLE_MAX = 128, 256   # side of each example crop as shown (nearest-neighbour upscale)
@@ -75,9 +82,20 @@ def colour_feature(crop: Image.Image) -> np.ndarray:
 
 
 def _ranked(memory: list[Confirmed], target: np.ndarray) -> list[tuple[float, Confirmed]]:
-    out = [(float(np.linalg.norm(c.feature - target)), c) for c in memory]
+    out = [(distance(c, target), c) for c in memory]
     out.sort(key=lambda x: (x[0], x[1].block_id))
     return out
+
+
+def distance(c: Confirmed, target: np.ndarray) -> float:
+    return float(np.linalg.norm(c.feature - target))
+
+
+def gated(memory: list[Confirmed], target: np.ndarray, max_distance: float | None) -> list[Confirmed]:
+    """The confirmations close enough to the new box to be shown (all of them when max_distance is None)."""
+    if max_distance is None:
+        return list(memory)
+    return [c for c in memory if distance(c, target) <= max_distance]
 
 
 def choose_examples(memory: list[Confirmed], target: np.ndarray, n: int = N_EXAMPLES,

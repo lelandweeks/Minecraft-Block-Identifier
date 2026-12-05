@@ -12,10 +12,17 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Defaults for this Mac. Override with the env vars named in Settings.load().
-DEFAULT_RENDERS_DIR = "/Users/leland/projects/blocks/apps/web/public/renders/block"
-DEFAULT_TEXTURES_DIR = "/Users/leland/projects/blocks/apps/web/public/textures/block"
+BLOCKS_REPO = Path("/Users/leland/projects/blocks")
+# The pictures and textures as of a fixed commit of the blocks repo (python -m app.pin_assets), used when present, so
+# the requests (and so the disk cache) do not change when that repo moves on.
+PINNED_DIR = REPO_ROOT / "cache" / "assets_pinned"
+DEFAULT_RENDERS_DIR = str(PINNED_DIR / "renders") if (PINNED_DIR / "renders").is_dir() \
+    else "/Users/leland/projects/blocks/apps/web/public/renders/block"
+DEFAULT_TEXTURES_DIR = str(PINNED_DIR / "textures") if (PINNED_DIR / "textures").is_dir() \
+    else "/Users/leland/projects/blocks/apps/web/public/textures/block"
 DEFAULT_GROUNDTRUTH_DIR = "/Users/leland/projects/mc-blk-intelli/data/test_screenshots"
-DEFAULT_FACE_TEXTURES_DIR = "/Users/leland/projects/blocks/apps/web/public/textures/face"
+DEFAULT_FACE_TEXTURES_DIR = str(PINNED_DIR / "face") if (PINNED_DIR / "face").is_dir() \
+    else "/Users/leland/projects/blocks/apps/web/public/textures/face"
 DEFAULT_BLOCKS_JSON = "/Users/leland/projects/blocks/packages/palette-data/src/generated/blocks.json"
 
 PLACEHOLDER_KEYS = {"", "your-key-here", "sk-ant-...", "changeme"}
@@ -131,8 +138,10 @@ class Settings:
             # PR #11 (3D model): $25 of new spend on the key (both ledgers); this ledger held $36.4174 and the app
             # ledger $1.5203 when it started. The eval ledger's ceiling is the start plus the whole $25; the stage
             # scripts also stop on the two ledgers together (eval/run_model3d.py).
+            # PR #12 (corrections): $15 of new spend on both ledgers together (eval/budget12.py); this ledger held
+            # $54.8479 and the app ledger $3.0936 when it started. The eval ledger's ceiling is the start plus $15.
             spend_ledger=Path(env("SPEND_LEDGER", str(REPO_ROOT / "cache" / "spend_key2.json"))),
-            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "61.4174")),
+            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "69.8479")),
             model_ceilings={k: float(v) for k, v in (
                 ("claude-haiku-5-5", env("HAIKU_CEILING_USD")), ("claude-sonnet-5-5", env("SONNET_CEILING_USD")),
                 ("claude-opus-5-5", env("OPUS_CEILING_USD")), ("claude-fable-5-2", env("FABLE_CEILING_USD"))) if v},
