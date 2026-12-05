@@ -424,12 +424,14 @@ def project_shot(name: str, key: str) -> FileResponse:
 
 @app.get("/api/model/plan")
 def model_plan(keys: str = "") -> dict:
-    """Before "Build model": the projected cost of a live build and the room left under the app's cap."""
+    """Before "Build model": whether demo mode will replay a saved build for these screenshots, else the projected
+    cost of a live build and the room left under the app's cap."""
     from app.model3d import view
     ks = [k for k in keys.split(",") if k]
+    saved = view.match_saved(ks) if settings.app_demo else None
     info = spend_info()
-    return {"saved": None, "demo": settings.app_demo, "n_screenshots": len(ks),
-            "projected_usd": view.projected_usd(len(ks)),
+    return {"saved": saved, "demo": settings.app_demo, "n_screenshots": len(ks),
+            "projected_usd": 0.0 if saved else view.projected_usd(len(ks)),
             "room_usd": round(info["cap_usd"] - info["usd"], 2), "caption": view.CAPTION}
 
 
@@ -437,13 +439,18 @@ def model_plan(keys: str = "") -> dict:
 async def model_build(keys: str = Form(...)) -> dict:
     """Start building the 3D model for the project's screenshots (ids from /api/screenshot, in the project's order).
     Returns a job; poll /api/model/job/<id> for progress and the model."""
-    from app.model3d import jobs
+    from app.model3d import jobs, view
     try:
         ks = [str(k) for k in json.loads(keys)]
     except ValueError:
         raise HTTPException(400, "keys must be a JSON list of screenshot ids.")
     if not ks:
         raise HTTPException(400, "The project has no screenshots.")
+    saved = view.match_saved(ks) if settings.app_demo else None
+    if saved:
+        job = jobs.new_job("replay")
+        asyncio.create_task(jobs.replay_saved(job, saved))
+        return jobs.public(job)
     missing = [k for k in ks if k not in _shots]
     if missing:
         raise HTTPException(410, "The server no longer has some screenshots; upload them again.")

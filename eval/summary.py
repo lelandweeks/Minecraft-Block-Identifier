@@ -260,4 +260,36 @@ def lead() -> str:
               f"</strong>. Block type already confirmed: {sk('seen_on')} of {sk('seen_n')} with memory, {sk('seen_off')} "
               f"without. Not yet confirmed: {sk('unseen_on')} of {sk('unseen_n')} with memory, {sk('unseen_off')} without."
               f"</p><ul>{rows}</ul>")
-    return h + memory_votes() + states_table()
+    return h + memory_votes() + states_table() + model3d_table()
+
+
+def model3d_table() -> str:
+    """PR #11: the 3D model of both builds (eval/results_model3d.json, eval/MODEL3D.md)."""
+    r = _load("results_model3d.json")
+    if not r.get("builds"):
+        return ""
+    names = {"cherry": "Cherry blossom house", "crimson": "Crimson Hearth"}
+    bs = [b for b in ("cherry", "crimson") if b in r["builds"]]
+    col = lambda f: "".join(f"<td>{f(r['builds'][b])}</td>" for b in bs)
+    lc = lambda x: x["label_check"]
+    rows = [
+        ("Screenshots", col(lambda x: f"{x['screenshots'] - (1 if x is r['builds'].get('crimson') else 0)}"
+                                      + (" (+1 sent by mistake)" if x is r['builds'].get('crimson') else ""))),
+        ("Parts", col(lambda x: x["counts"]["parts"])),
+        ("Unknown share (blocks)", col(lambda x: f"{x['viewer']['unknown_blocks']} of {x['viewer']['blocks']}")),
+        ("Likely right / check this / unsure / unknown (parts)",
+         col(lambda x: " / ".join(str(x["viewer"]["states"][k]) for k in ("likely", "check", "unsure", "unknown")))),
+        ("Label check: labels that matched a part", col(lambda x: f"{lc(x)['matched']} of {lc(x)['labels']}")),
+        ("Exact / same material / same shape", col(lambda x: f"{lc(x)['exact']} / {lc(x)['material']} / {lc(x)['shape']} "
+                                                            f"of {lc(x)['matched']}")),
+        ("Reconstruction call's own block, exact", col(lambda x: f"{lc(x)['reconstruction_exact']} of {lc(x)['matched']}")),
+        ("When the two guesses agree: labels right", col(lambda x: f"{x['viewer']['agreement']['right']} of "
+                                                                   f"{x['viewer']['agreement']['labels_in_agreeing_parts']}")),
+    ]
+    head = "".join(f"<th>{names[b]}</th>" for b in bs)
+    body = "".join(f"<tr><td>{k}</td>{v}</tr>" for k, v in rows)
+    return (f"<h2>3D model</h2><table><thead><tr><th></th>{head}</tr></thead><tbody>{body}</tbody></table>"
+            "<p class=\"note\">The label check compares block labels only; nothing checks the geometry. Both builds' "
+            "labels were used before (PRs #5-#10), so none of this is a fresh test. One identify run per part, so no "
+            "part can be likely right by the app's rule; agreement between the two guesses was under the 85% bar on "
+            "both builds, so it does not make a part likely right either (eval/MODEL3D.md).</p>")

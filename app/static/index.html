@@ -1073,7 +1073,7 @@ function renderV3Bar() {
     $("v3prog").textContent = `${st.label}${st.n > 1 ? ` ${st.i} of ${st.n}` : ""}…`;
   } else if (project.model) {
     const ps = project.model.data.parts, n = (k) => ps.filter((p, i) => partState(i) === k).length;
-    $("v3prog").textContent = `${ps.length} parts · ${n("unknown")} unknown`;
+    $("v3prog").textContent = `${ps.length} parts · ${n("unknown")} unknown` + (project.model.data.saved ? " · demo replay" : "");
   } else $("v3prog").textContent = "";
 }
 $("buildModel").addEventListener("click", buildModel);
@@ -1124,7 +1124,7 @@ const KEY3D = '<div class="key" aria-label="Part outlines"><span><i></i>likely r
 function renderPartDetail() {
   const d = $("detail"), M = project.model;
   if (job && job.status === "running") {
-    d.innerHTML = `<div class="sec">Building the 3D model</div>${stepsHtml()}`;
+    d.innerHTML = `<div class="sec">Building the 3D model</div>${job.kind === "replay" ? '<div class="muted small">Demo mode: replaying the saved build, no model calls.</div>' : ""}${stepsHtml()}`;
     return;
   }
   if (!M) {

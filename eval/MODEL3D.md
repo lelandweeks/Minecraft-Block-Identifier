@@ -65,3 +65,26 @@ anything, and nothing was changed after seeing it.
 | **Total** | **18.4304** |
 
 Spec calls wrote 23k-46k output tokens each (projection assumed 25k at first; corrected after the cherry run).
+
+## Part states in the viewer (stage B)
+
+Each part with evidence has two guesses: the identify pipeline's (one run on its best evidence box) and the
+reconstruction call's own block. The user set the rule before these agreement numbers were computed: agreeing parts would be
+"likely right" if, when the two agree, the label check's labels were right at least 85% of the time on both builds.
+From the existing label check (no new calls; "agree" = the pipeline's top block equals the reconstruction's block):
+
+| | Cherry | Crimson |
+|---|---|---|
+| Parts where the two guesses agree | 18 of 80 | 8 of 80 |
+| Labels in agreeing parts, right | 9 of 12 (75%) | 4 of 5 (80%) |
+
+Under 85% on both builds: **agreement did not help**, so no part is "likely right". The two guesses naming
+different materials makes a part "unsure"; every other part with evidence is "check this".
+
+| Parts | Likely right | Check this | Unsure | Unknown |
+|---|---|---|---|---|
+| Cherry | 0 | 31 | 49 | 0 |
+| Crimson | 0 | 9 | 71 | 0 |
+
+The rule was chosen on boxes already used (both builds' labels were used in PRs #5-#10, and the label check above),
+so it is not a fresh test. Numbers: `eval/results_model3d.json` (`viewer`, `state_rule`).

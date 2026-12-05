@@ -19,7 +19,13 @@ may contain more than one block." (a part that large may hold several blocks; no
 """
 from __future__ import annotations
 
+import hashlib
+import json
+from functools import lru_cache
+from pathlib import Path
+
 from app import shapes
+from app.config import REPO_ROOT
 from app.model3d import spec as S
 
 AGREE_LIKELY = False
@@ -28,6 +34,9 @@ LARGE_PART = 40
 WHOLE_BUILD = "from the whole-build view"
 MANY_BLOCKS = "This part may contain more than one block."
 CAPTION = "This model is the AI's estimate of the build's shape. Unknown parts are not guessed."
+SAVED_DIR = REPO_ROOT / "samples" / "model3d"
+# Screenshots that were sent with a saved build by mistake: shown nowhere (they show no part of the build).
+SENT_BY_MISTAKE = {"crimson": {"IMG_0628"}}
 
 
 def part_state(p: S.Part) -> str:
@@ -88,6 +97,58 @@ def page_model(spec: S.BuildSpec, shot_keys: list[str | None], hidden_shots: set
             "bounds": [[min(xs), min(ys), min(zs)], [max(xs), max(ys), max(zs)]],
             "messages": {"many": MANY_BLOCKS, "whole_build": WHOLE_BUILD},
             "rule": {"agree_likely": AGREE_LIKELY, "measured": AGREEMENT_MEASURED, "large_part": LARGE_PART}}
+
+
+# ---------- saved builds (samples/model3d/<build>/model.json from stage A; replayed in demo mode) ----------
+
+def file_key(path: Path) -> str:
+    """The page's key for a screenshot file and the server's screenshot id: sha256 of the bytes, first 16 hex."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+
+
+@lru_cache(maxsize=8)
+def _saved(build: str) -> tuple[S.BuildSpec, list[str | None], frozenset[int]] | None:
+    p = SAVED_DIR / build / "model.json"
+    if not p.is_file():
+        return None
+    d = json.loads(p.read_text())
+    spec, _ = S.validate(d["spec"])
+    keys, hidden = [], set()
+    for k, name in enumerate(spec.screenshots, 1):
+        f = REPO_ROOT / "samples" / f"real_{name}.png"
+        if d.get("screenshot_keys"):   # a build made in the app
+            keys.append(d["screenshot_keys"][k - 1])
+        else:
+            keys.append(file_key(f) if f.is_file() else None)
+        if name in SENT_BY_MISTAKE.get(build, set()):
+            hidden.add(k)
+    return spec, keys, frozenset(hidden)
+
+
+def saved_builds() -> list[str]:
+    return sorted(p.parent.name for p in SAVED_DIR.glob("*/model.json"))
+
+
+def match_saved(page_keys: list[str]) -> str | None:
+    """The saved build whose screenshots (those not sent by mistake) are all in the page's project."""
+    have = set(page_keys)
+    for b in saved_builds():
+        s = _saved(b)
+        if s is None:
+            continue
+        _, keys, hidden = s
+        need = {k for i, k in enumerate(keys, 1) if i not in hidden}
+        if need and None not in need and need <= have:
+            return b
+    return None
+
+
+def saved_model(build: str) -> dict:
+    spec, keys, hidden = _saved(build)
+    out = page_model(spec, keys, set(hidden))
+    out["saved"] = build
+    out["hidden_screenshots"] = [spec.screenshots[k - 1] for k in sorted(hidden)]
+    return out
 
 
 # ---------- cost of a live build (measured on the two builds of PR #11) ----------

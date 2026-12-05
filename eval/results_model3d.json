@@ -472,7 +472,24 @@
      "material": false,
      "shape": false
     }
-   ]
+   ],
+   "viewer": {
+    "states": {
+     "likely": 0,
+     "check": 31,
+     "unsure": 49,
+     "unknown": 0
+    },
+    "unknown_blocks": 0,
+    "blocks": 810,
+    "unknown_share": 0.0,
+    "parts_over_40_blocks": 3,
+    "agreement": {
+     "labels_in_agreeing_parts": 12,
+     "right": 9,
+     "agreeing_parts": 18
+    }
+   }
   },
   "crimson": {
    "screenshots": 8,
@@ -1001,7 +1018,29 @@
      "material": false,
      "shape": false
     }
-   ]
+   ],
+   "viewer": {
+    "states": {
+     "likely": 0,
+     "check": 9,
+     "unsure": 71,
+     "unknown": 0
+    },
+    "unknown_blocks": 0,
+    "blocks": 672,
+    "unknown_share": 0.0,
+    "parts_over_40_blocks": 2,
+    "agreement": {
+     "labels_in_agreeing_parts": 5,
+     "right": 4,
+     "agreeing_parts": 8
+    }
+   }
   }
+ },
+ "state_rule": {
+  "bar": 0.85,
+  "agree_likely": false,
+  "note": "Agree = the identify pipeline's top block equals the reconstruction call's block. Measured with the A4 label check on boxes already used (both builds' labels were used before), before the rule was applied. Under the 85% bar on both builds, so agreement does not make a part likely right; different materials -> unsure; otherwise check this."
  }
 }

@@ -50,3 +50,14 @@ def test_unknown_part_has_no_options_and_large_parts_flagged():
 
 def test_projected_cost_is_positive():
     assert V.projected_usd(5) > V.projected_usd(1) > 0
+
+
+def test_saved_build_matches_without_the_screenshot_sent_by_mistake(monkeypatch):
+    sp, _ = S.validate({"screenshots": ["a", "b", "IMG"], "parts": [part("wall", g(["stone"], "stone"))]})
+    V._saved.cache_clear()
+    monkeypatch.setattr(V, "saved_builds", lambda: ["crimson"])
+    monkeypatch.setattr(V, "_saved", lambda b: (sp, ["ka", "kb", "kimg"], frozenset({3})))
+    assert V.match_saved(["kb", "ka", "other"]) == "crimson"     # order and extra screenshots do not matter
+    assert V.match_saved(["ka"]) is None                         # every screenshot of the build is needed
+    monkeypatch.setattr(V, "_saved", lambda b: (sp, ["ka", "kb", "kimg"], frozenset()))
+    assert V.match_saved(["ka", "kb"]) is None                   # unless it was sent by mistake

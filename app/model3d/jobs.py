@@ -1,6 +1,8 @@
 """Build-model jobs for the page: stage A (reconstruct.py, then guesses.py) for the project's screenshots, with
 progress per step. Live builds use the app's client (its own ledger and cap); every call is cached on disk, so the
-same screenshots in the same order replay for free.
+same screenshots in the same order replay for free. In demo mode (APP_DEMO=1) a project holding every screenshot of a
+saved build (samples/model3d/<build>/model.json, made by eval/run_model3d.py) replays that saved result step by step,
+with no model call.
 """
 from __future__ import annotations
 
@@ -46,6 +48,20 @@ def _progress(job: dict):
         if step == "guesses" and i == n:
             job["steps"][-1]["done"] = True
     return say
+
+
+async def replay_saved(job: dict, build: str, delay: float = 0.35) -> None:
+    """Demo: walk the steps of the saved stage-A run, then return its model (no model call)."""
+    say = _progress(job)
+    meta = json.loads((V.SAVED_DIR / build / "reconstruct.json").read_text())
+    n_rounds = len(meta["ratings"]) - 1
+    for step, n in (("views", 1), ("spec", 1), ("critique", max(1, n_rounds)), ("rating", 1), ("guesses", 1)):
+        for i in range(n + 1):
+            say(step, i, n)
+            await asyncio.sleep(delay / max(1, n))
+    job["model"] = V.saved_model(build)
+    job["model"]["replayed"] = True
+    job["status"] = "done"
 
 
 async def run_live(job: dict, client: ModelClient, shots: list[dict], keys: list[str]) -> None:
