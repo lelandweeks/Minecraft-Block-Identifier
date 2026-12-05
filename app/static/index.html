@@ -139,6 +139,9 @@
   ul#inv li .un { color:var(--unsure); }
   .spin::before { content:""; display:inline-block; width:12px; height:12px; margin-right:4px; border:2px solid var(--line);
                   border-top-color:var(--box); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; }
+  .carry { border:1px solid var(--unsure); background:#fdf1ec; border-radius:4px; padding:8px; margin-bottom:12px; font-size:13px; }
+  .carry code { font-size:12px; }
+  .carry-btns { display:flex; gap:8px; margin-top:8px; }
   .calform { display:flex; flex-direction:column; gap:8px; margin-top:8px; }
   .calform input { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:4px; }
 </style>
@@ -624,9 +627,10 @@ function renderDetail() {
   if (calibrating) return;
   const m = markers.find((x) => x.id === selected), d = $("detail");
   if (!m) {
-    d.innerHTML = (here().length ? '<p class="muted" id="hint">Select a marker to see its result.</p>'
+    d.innerHTML = carryBox() + (here().length ? '<p class="muted" id="hint">Select a marker to see its result.</p>'
       : '<p class="muted" id="hint">Drag a box around one block. Clicks use a fixed square and are less accurate.</p>')
       + `<p class="muted" id="accuracy" style="margin:8px 0 0">${ACCURACY}</p>`;
+    wireCarry();
     return;
   }
   const thumb = m.crop ? `<img src="${m.crop}" alt="Selected spot">` : '<div class="ph"></div>';
@@ -648,8 +652,9 @@ function renderDetail() {
     else status = `<div class="status agree">${runs}</div>`;
     body = rows(m) + pickForm(m) + details(r);
   }
-  d.innerHTML = `<div class="sel-head">${thumb}<div><div class="muted small">Marker ${m.id} · ${w}×${h} px</div>${status}</div></div>`
+  d.innerHTML = carryBox() + `<div class="sel-head">${thumb}<div><div class="muted small">Marker ${m.id} · ${w}×${h} px</div>${status}</div></div>`
     + body + '<div style="margin-top:8px"><button class="link" id="remove">Remove marker</button></div>';
+  wireCarry();
   $("remove").addEventListener("click", () => {
     m.el.remove(); markers = markers.filter((x) => x !== m); selected = null; project.dirty = true; renderAll();
   });
@@ -668,7 +673,46 @@ function renderDetail() {
 // The builder's pick. Picking the top guess confirms it; any other block is a correction. Either way the marker
 // becomes a confirmed block of the project.
 function setFix(m, id) {
-  m.fix = { block_id: id, wrong: id !== finalId(m.result) }; project.dirty = true; renderAll();
+  m.fix = { block_id: id, wrong: id !== finalId(m.result) }; project.dirty = true;
+  if (!(carry && carry.at >= 0 && carry.ids.includes(m.id))) offerCarry(m);   // while reviewing, keep the list
+  renderAll();
+}
+// ---------- correction carry-over ----------
+// After a correction X -> Y, the other markers in the project whose original top guess was also X and that the
+// builder has not picked yet. The page only offers to step through them; it never changes them.
+let carry = null;   // {from, to, ids: [marker ids], at: index of the one shown, or -1 before "Review them"}
+const sameGuess = (from, except) => markers.filter((x) => x !== except && x.state === "done" && !x.fix
+  && finalId(x.result) === from).map((x) => x.id);
+function offerCarry(m) {
+  const from = finalId(m.result);
+  const ids = m.fix && m.fix.wrong ? sameGuess(from, m) : [];
+  carry = ids.length ? { from, to: m.fix.block_id, ids, at: -1 } : null;
+}
+function carryStep(d) {
+  if (!carry) return;
+  const left = carry.ids.filter((id) => { const x = markers.find((y) => y.id === id); return x && !x.fix; });
+  if (!left.length) { carry = null; renderAll(); return; }
+  const i = carry.at < 0 ? 0 : (left.indexOf(selected) + d + left.length) % left.length;
+  carry.ids = left; carry.at = i; select(left[i]);
+}
+function carryBox() {
+  if (!carry) return "";
+  const n = carry.ids.length;
+  if (carry.at < 0) return `<div class="carry" id="carry">You changed <code>${esc(carry.from)}</code> to <code>${esc(carry.to)}</code>.
+    ${n} other marker${n === 1 ? "" : "s"} say${n === 1 ? "s" : ""} <code>${esc(carry.from)}</code>. Review ${n === 1 ? "it" : "them"}?
+    <div class="carry-btns"><button id="carryGo">Review ${n === 1 ? "it" : "them"}</button><button class="secondary" id="carryNo">No</button></div></div>`;
+  const pos = carry.ids.indexOf(selected);
+  return `<div class="carry" id="carry">Reviewing markers that said <code>${esc(carry.from)}</code>`
+    + (pos >= 0 ? `: ${pos + 1} of ${n}.` : ".") + ` You changed one to <code>${esc(carry.to)}</code>; nothing changes unless you pick.
+    <div class="carry-btns">${n > 1 ? '<button class="secondary" id="carryPrev">Previous</button><button class="secondary" id="carryNext">Next</button>' : ""}`
+    + `<button class="secondary" id="carryNo">Done</button></div></div>`;
+}
+function wireCarry() {
+  if (!$("carry")) return;
+  if ($("carryGo")) $("carryGo").addEventListener("click", () => carryStep(0));
+  if ($("carryNext")) $("carryNext").addEventListener("click", () => carryStep(1));
+  if ($("carryPrev")) $("carryPrev").addEventListener("click", () => carryStep(-1));
+  $("carryNo").addEventListener("click", () => { carry = null; renderAll(); });
 }
 function candidates(r) {
   const c = (r.top3_blocks && r.top3_blocks.length) ? r.top3_blocks
