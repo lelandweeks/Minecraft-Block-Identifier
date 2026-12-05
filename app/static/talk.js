@@ -1,0 +1,585 @@
+// The presentation page (/talk). One three.js scene holds every slide side by side; the camera slides from one to the
+// next. Text is HTML on a 16:9 stage over the canvas. All text and numbers come from /static/talk.json; bars and
+// block grids are drawn from the numbers written there. Textures (/api/textures/<id>.png) and the saved 3D model
+// (/api/talk/model/<build>) are read from the local folders at runtime; when one is missing the block is drawn in a
+// plain colour. No model calls.
+//
+// Keys: right / left arrow (also PageDown / PageUp, Space) = next / previous step or slide, Home, End, F = full
+// screen, H = hide the slide number. /talk#4 opens slide 4; /talk#4.2 opens it at step 2. /talk?fps shows the frame
+// rate next to the slide number.
+import * as THREE from "three";
+import { cellBoxes, mergeBoxes, TINT } from "/static/model3d.js";
+
+const FOV = 30, CAM_Z = 20;                       // at z = 0 the 16:9 stage is VW x VH scene units
+const VH = 2 * CAM_Z * Math.tan(THREE.MathUtils.degToRad(FOV / 2)), VW = VH * 16 / 9;
+const SPACING = 36, MOVE_S = 0.7, REVEAL_S = 0.45;
+const BG = 0x14161a, CELL_OFF = 0x3a3f48, PLAIN = 0xcfd2d6, LINE = 0x5a606b;
+
+const stage = document.getElementById("stage"), hud = document.getElementById("hud"), err = document.getElementById("err");
+const canvas = document.getElementById("gl");
+const showFps = new URLSearchParams(location.search).has("fps");
+
+let renderer, scene, camera, accent = new THREE.Color(0xf2a53a);
+let slides = [], cur = 0, move = null, fps = 0;
+
+// ---------- small helpers ----------
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const ease = (p) => 1 - Math.pow(1 - clamp01(p), 3);
+const easeInOut = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+function rng(seed) {   // the same drift on every load
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+// "5 of 27" -> { to: 5, of: 27 }; "10 → 13 of 16" -> { from: 10, to: 13, of: 16 }; no numbers -> null
+function parseCount(text) {
+  const s = String(text || "");
+  let m = s.match(/(\d+)\s*(?:→|->)\s*(\d+)\s+of\s+(\d+)/);
+  if (m) return { from: +m[1], to: +m[2], of: +m[3] };
+  m = s.match(/(\d+)\s+of\s+(\d+)/);
+  return m ? { from: +m[1], to: +m[1], of: +m[2] } : null;
+}
+
+// ---------- block materials: a plain colour at once, the texture when (and if) it arrives ----------
+const FALLBACK = {
+  pale_oak_trapdoor: 0xe3d9d3, birch_trapdoor: 0xd7c98d, iron_trapdoor: 0xcacaca, pale_oak_planks: 0xe3d9d3,
+  polished_tuff: 0x636b68, polished_tuff_stairs: 0x636b68, tuff_bricks: 0x5f6764, stone_bricks: 0x7b7b7b,
+  andesite: 0x8a8b8a, cobblestone: 0x808080, cherry_planks: 0xe2b3ac, spruce_planks: 0x73553a, red_sandstone: 0xb5622a,
+  copper_block: 0xc06c50, iron_block: 0xd8d8d8, gold_block: 0xf0d23c, diamond_block: 0x62dcd6,
+};
+function fallbackColor(id) {
+  if (FALLBACK[id] != null) return FALLBACK[id];
+  let h = 0;
+  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return new THREE.Color().setHSL((h % 360) / 360, 0.18, 0.42 + ((h >> 9) % 20) / 100).getHex();
+}
+const loader = new THREE.TextureLoader(), matCache = new Map();
+function blockMat(id, dim = 1) {
+  const key = `${id}|${dim}`;
+  if (matCache.has(key)) return matCache.get(key);
+  const mat = new THREE.MeshLambertMaterial({ color: new THREE.Color(id ? fallbackColor(id) : 0x8a8a8a).multiplyScalar(dim) });
+  matCache.set(key, mat);
+  if (id) {
+    loader.load(`/api/textures/${encodeURIComponent(id)}.png`, (t) => {
+      t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
+      mat.map = t; mat.alphaTest = 0.1; mat.side = THREE.DoubleSide;
+      mat.color.set(TINT.test(id) ? 0x86c45a : 0xffffff).multiplyScalar(dim);
+      mat.needsUpdate = true;
+    }, undefined, () => {});   // missing texture: the plain colour stays
+  }
+  return mat;
+}
+const geoCache = new Map();
+function shapeGeo(kind) {   // unit block centred on the origin
+  if (geoCache.has(kind)) return geoCache.get(kind);
+  const boxes = {
+    cube: [[-0.5, -0.5, -0.5, 0.5, 0.5, 0.5]],
+    trapdoor: [[-0.5, -0.5, -0.094, 0.5, 0.5, 0.094]],          // standing, so the face shows as it turns
+    panel: [[-0.5, -0.5, -0.06, 0.5, 0.5, 0.06]],
+    stairs: [[-0.5, -0.5, -0.5, 0.5, 0, 0.5], [-0.5, 0, -0.5, 0.5, 0.5, 0]],
+    slab: [[-0.5, -0.25, -0.5, 0.5, 0.25, 0.5]],
+  }[kind];
+  const g = mergeBoxes(boxes);
+  geoCache.set(kind, g);
+  return g;
+}
+const kindOf = (id) => (/_trapdoor$/.test(id) ? "trapdoor" : /_stairs$/.test(id) ? "stairs" : /_slab$/.test(id) ? "slab" : "cube");
+function blockMesh(id, size, opts = {}) {
+  const m = new THREE.Mesh(shapeGeo(opts.kind || kindOf(id)), opts.material || blockMat(id, opts.dim || 1));
+  m.scale.setScalar(size);
+  return m;
+}
+function outline(size, dash) {   // an accent wire box; dash = [dash, gap] or null
+  const g = new THREE.EdgesGeometry(new THREE.BoxGeometry(size, size, size));
+  const mat = dash ? new THREE.LineDashedMaterial({ color: accent, dashSize: dash[0], gapSize: dash[1] })
+                   : new THREE.LineBasicMaterial({ color: accent });
+  const l = new THREE.LineSegments(g, mat);
+  if (dash) l.computeLineDistances();
+  return l;
+}
+
+// ---------- a slide: its HTML, its group in the scene, things that appear on a step, labels that follow blocks ----------
+class Slide {
+  constructor(data, i) {
+    this.data = data; this.i = i; this.step = 0;
+    this.group = new THREE.Group();
+    this.group.position.x = i * SPACING;
+    this.group.visible = false;
+    this.revs = [];       // { step, delay, clock, p, apply(eased, raw) }
+    this.labels = [];     // { el, pos (in the group), rev, anchor }
+    this.ticks = [];      // (t, dt) => void, called while the slide is on screen
+    this.layouts = [];    // () => void, called after a resize
+    this.el = el("section", `slide L-${data.layout || "left"} S-${(data.scene || {}).type || "none"}`);
+    this.stepEls = [];
+    if (data.heading) this.el.append(el("h1", "", data.heading));
+    if (data.lines && data.lines.length) {
+      const box = el("div", "lines");
+      data.lines.forEach((ln, k) => {
+        const p = el("p", "line" + (ln.bullet ? " bullet" : "") + (ln.accent ? " accent" : ""), ln.text);
+        if (ln.source) p.append(el("span", "src", `(${ln.source})`));
+        this.addStepEl(p, ln.step != null ? ln.step : k + 1);
+        ln._el = p;
+        box.append(p);
+      });
+      this.el.append(box);
+    }
+    if (data.caption) {
+      const c = el("p", "caption", data.caption.text != null ? data.caption.text : data.caption);
+      this.addStepEl(c, data.caption.step || 0);
+      this.el.append(c);
+    }
+    if (data.credit) this.el.append(el("p", "credit", data.credit));
+    if (data.footer) this.el.append(el("p", "footer", data.footer));
+    stage.append(this.el);
+    scene.add(this.group);
+  }
+  addStepEl(e, step) { e.dataset.step = step; this.stepEls.push([e, step]); }
+  rev(step, delay, apply) {
+    const r = { step: step || 0, delay: delay || 0, clock: 0, p: 0, e: 0, apply };
+    this.revs.push(r);
+    return r;
+  }
+  // An object that grows in on a step.
+  appear(obj, step, delay) {
+    const s0 = obj.scale.clone();
+    obj.visible = false;
+    return this.rev(step, delay, (e) => { obj.visible = e > 0.001; obj.scale.copy(s0).multiplyScalar(Math.max(e, 0.001)); });
+  }
+  label(text, pos, opts = {}) {
+    const e = el("div", "lbl " + (opts.cls || ""), text);
+    this.el.append(e);
+    this.labels.push({ el: e, pos, rev: opts.rev || null, anchor: opts.anchor || "top" });
+    return e;
+  }
+  get maxStep() {
+    return Math.max(0, ...this.stepEls.map(([, s]) => s), ...this.revs.map((r) => r.step));
+  }
+  setStep(step, instant) {
+    this.step = step;
+    for (const [e, s] of this.stepEls) e.classList.toggle("on", step >= s);
+    if (instant) for (const r of this.revs) r.clock = step >= r.step ? 99 : 0;
+  }
+  update(t, dt) {
+    for (const r of this.revs) {
+      if (this.step >= r.step) { r.clock += dt; r.p = clamp01((r.clock - r.delay) / REVEAL_S); }
+      else { r.clock = 0; r.p = Math.max(0, r.p - dt / 0.2); }
+      r.e = ease(r.p);
+      if (r.apply) r.apply(r.e, r);
+    }
+    for (const f of this.ticks) f(t, dt);
+  }
+  placeLabels(rect) {
+    const v = new THREE.Vector3();
+    for (const l of this.labels) {
+      v.copy(l.pos); this.group.localToWorld(v); v.project(camera);
+      const x = (v.x * 0.5 + 0.5) * innerWidth - rect.left, y = (-v.y * 0.5 + 0.5) * innerHeight - rect.top;
+      l.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, ${l.anchor === "bottom" ? "-100%" : "0"})`;
+      l.el.style.opacity = l.rev ? l.rev.e.toFixed(3) : "1";
+    }
+  }
+}
+
+// ---------- scenes ----------
+const SCENES = {};
+const modelCache = new Map();
+function loadModel(build) {
+  if (!modelCache.has(build)) {
+    modelCache.set(build, fetch(`/api/talk/model/${encodeURIComponent(build)}`)
+      .then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  }
+  return modelCache.get(build);
+}
+// The saved model as one group, centred on the origin and scaled to fit; null when the data is unusable.
+function modelGroup(model, dim) {
+  if (!model || !Array.isArray(model.voxels) || !model.voxels.length || !Array.isArray(model.parts)) return null;
+  const occ = new Map();
+  for (const v of model.voxels) occ.set(`${v[0]},${v[1]},${v[2]}`, v);
+  const perPart = model.parts.map(() => []);
+  for (const [x, y, z, pi, form, facing, half] of model.voxels) {
+    if (!perPart[pi]) continue;
+    const nb = (dx, dz) => { const o = occ.get(`${x + dx},${y},${z + dz}`); return !!o && (o[4] === "post" || o[4] === "cube"); };
+    for (const b of cellBoxes(form, facing, half, nb, model.parts[pi].pane)) {
+      perPart[pi].push([x + b[0], y + b[1], -(z + b[5]), x + b[3], y + b[4], -(z + b[2])]);
+    }
+  }
+  const g = new THREE.Group();
+  model.parts.forEach((p, i) => {
+    if (!perPart[i].length) return;
+    const id = (p.options && p.options[0] && p.options[0].block_id) || p.whole_build || null;
+    g.add(new THREE.Mesh(mergeBoxes(perPart[i]), blockMat(id, dim)));
+  });
+  const box = new THREE.Box3().setFromObject(g), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+  g.position.copy(c).multiplyScalar(-1);
+  const out = new THREE.Group();
+  out.add(g);
+  out.scale.setScalar(3.7 / (0.5 * size.length() || 1));   // its bounding sphere fits beside the text at every angle
+  return out;
+}
+SCENES.model = (s, sc) => {
+  const dim = sc.dim ? 0.6 : 1;
+  const tilt = new THREE.Group(), pivot = new THREE.Group();
+  tilt.position.set(4.7, 0.3, -1);
+  tilt.rotation.x = 0.32;
+  tilt.add(pivot);
+  s.group.add(tilt);
+  let shown = blockMesh(sc.fallback_block || "stone_bricks", 3, { dim });   // until (or unless) the saved model loads
+  pivot.add(shown);
+  if (sc.build) {
+    loadModel(sc.build).then((m) => {
+      let g = null;
+      try { g = modelGroup(m, dim); } catch (e) { g = null; }
+      if (g) { pivot.remove(shown); pivot.add(g); }
+    });
+  }
+  s.ticks.push((t) => { pivot.rotation.y = t * 0.22; });
+};
+
+SCENES.lookalikes = (s, sc) => {
+  const rows = sc.rows || [], cx = 4.3, size = 1.45;
+  const rev = s.rev(sc.names_step || 1, 0, null);
+  rows.forEach((row, ri) => {
+    const y = rows.length > 1 ? 1.75 - ri * (3.9 / (rows.length - 1)) : -0.2;
+    const gap = Math.min(3.0, 7.6 / Math.max(1, row.length - 1));
+    row.forEach((id, k) => {
+      const x = cx + (k - (row.length - 1) / 2) * gap;
+      const hold = new THREE.Group(), m = blockMesh(id, size);
+      hold.position.set(x, y, 0); hold.rotation.x = 0.3;
+      hold.add(m); s.group.add(hold);
+      s.ticks.push((t) => { m.rotation.y = t * 0.5 + k * 0.9 + ri * 0.5; });
+      s.label(id, new THREE.Vector3(x, y - size * 0.86, 0), { cls: "mono", rev });
+    });
+  });
+};
+
+SCENES.candidates = (s, sc) => {
+  const main = new THREE.Vector3(1.7, 0.1, 0);
+  const hold = new THREE.Group(), m = blockMesh(sc.block, 2.4);
+  hold.position.copy(main); hold.rotation.x = 0.3; hold.add(m); s.group.add(hold);
+  s.ticks.push((t) => { m.rotation.y = t * 0.4; });
+  (sc.candidates || []).forEach((id, k) => {
+    const to = new THREE.Vector3(4.5 + k * 1.75, 0.1, 0);
+    const h = new THREE.Group(), c = blockMesh(id, 1.2);
+    h.rotation.x = 0.3; h.add(c); h.visible = false; s.group.add(h);
+    s.rev(sc.candidates_step || 1, k * 0.12, (e) => {
+      h.visible = e > 0.001;
+      h.position.lerpVectors(main, to, e);
+      h.scale.setScalar(Math.max(e, 0.001));
+    });
+    s.ticks.push((t) => { c.rotation.y = t * 0.4 + 0.5 + k * 0.4; });
+  });
+};
+
+SCENES.flow = (s, sc) => {
+  const L = sc.labels || {}, step = sc.step || 1, mat = sc.material || "stone_bricks", block = sc.block || mat;
+  const P = { box: [-7.7, -0.3], views: [-4.1, -0.3], shape: [-0.3, 1.75], material: [-0.3, -2.35], block: [3.7, -0.3], state: [7.4, -0.3] };
+  const D = { box: 0, views: 0.4, shape: 0.8, material: 0.8, block: 1.2, state: 1.6 };
+  const sway = (obj, ph) => s.ticks.push((t) => { obj.rotation.y = 0.55 + Math.sin(t * 0.6 + ph) * 0.35; });
+  const node = (key, build, labelDrop) => {
+    const g = new THREE.Group();
+    g.position.set(P[key][0], P[key][1], 0);
+    build(g);
+    s.group.add(g);
+    const r = s.appear(g, step, D[key]);
+    if (L[key]) s.label(L[key], new THREE.Vector3(P[key][0], P[key][1] - labelDrop, 0), { rev: r });
+  };
+  const tilted = (g) => { const h = new THREE.Group(); h.rotation.x = 0.3; g.add(h); return h; };
+  node("box", (g) => {
+    const h = tilted(g), m = blockMesh(mat, 1.4);
+    m.add(outline(1.18, null));
+    h.add(m); sway(m, 0);
+  }, 1.35);
+  node("views", (g) => {
+    const h = tilted(g);
+    const near = blockMesh(mat, 1.15); near.position.x = -0.95; h.add(near); sway(near, 1);
+    const wall = new THREE.Group(); wall.position.x = 0.95;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const c = blockMesh(mat, 0.5, { dim: a || b ? 0.6 : 1 }); c.position.set(a * 0.54, b * 0.54, 0);
+      if (!a && !b) c.add(outline(1.1, null));
+      wall.add(c);
+    }
+    h.add(wall); sway(wall, 2);
+  }, 1.35);
+  node("shape", (g) => {
+    const m = blockMesh(block, 1.3, { kind: "stairs", material: new THREE.MeshLambertMaterial({ color: PLAIN }) });
+    tilted(g).add(m); sway(m, 3);
+  }, 1.2);
+  node("material", (g) => {
+    const m = blockMesh(mat, 1.3, { kind: "panel" });
+    tilted(g).add(m); sway(m, 4);
+  }, 1.2);
+  node("block", (g) => {
+    const m = blockMesh(block, 1.7, { kind: kindOf(block) });
+    tilted(g).add(m); sway(m, 5);
+  }, 1.5);
+  node("state", (g) => {   // three states, told apart by line pattern as in the app: solid, dashed, dotted
+    const h = tilted(g);
+    [null, [0.25, 0.18], [0.07, 0.09]].forEach((dash, k) => {
+      const c = blockMesh(mat, 0.62, { dim: 0.75 }); c.position.x = (k - 1) * 0.95;
+      c.add(outline(1.25, dash)); c.rotation.y = 0.55;
+      h.add(c);
+    });
+  }, 1.0);
+  const lineMat = new THREE.MeshBasicMaterial({ color: LINE });
+  const link = (a, b, delay, ra, rb) => {   // an arrow from node a to node b
+    const A = new THREE.Vector2(...P[a]), B = new THREE.Vector2(...P[b]), d = B.clone().sub(A), len = d.length();
+    d.normalize();
+    const from = A.clone().addScaledVector(d, ra), to = B.clone().addScaledVector(d, -rb), n = from.distanceTo(to);
+    const g = new THREE.Group();
+    g.position.set(from.x, from.y, 0); g.rotation.z = Math.atan2(d.y, d.x);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1, 0.05, 0.05), lineMat);
+    bar.scale.x = n - 0.2; bar.position.x = (n - 0.2) / 2;
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.3, 12), lineMat);
+    head.rotation.z = -Math.PI / 2; head.position.x = n - 0.15;
+    g.add(bar, head); g.visible = false; s.group.add(g);
+    s.rev(step, delay, (e) => { g.visible = e > 0.001; g.scale.x = Math.max(e, 0.001); });
+    return len;
+  };
+  link("box", "views", 0.25, 1.15, 1.75);
+  link("views", "shape", 0.65, 1.75, 1.05);
+  link("views", "material", 0.65, 1.75, 1.05);
+  link("shape", "block", 1.05, 1.05, 1.3);
+  link("material", "block", 1.05, 1.05, 1.3);
+  link("block", "state", 1.45, 1.3, 1.5);
+};
+
+SCENES.drift = (s, sc) => {
+  const ids = sc.blocks || ["stone_bricks"], per = sc.side ? 4 : 5, rnd = rng(7 + s.i);
+  const x0 = sc.side === "right" ? 2.5 : -12, x1 = 12, dummy = new THREE.Object3D();
+  ids.forEach((id) => {
+    const mesh = new THREE.InstancedMesh(shapeGeo("cube"), blockMat(id, sc.side ? 0.55 : 0.42), per);
+    mesh.frustumCulled = false;
+    const items = [];
+    for (let k = 0; k < per; k++) {
+      items.push({ x: x0 + rnd() * (x1 - x0), y: -8 + rnd() * 16, z: -9 + rnd() * 7, size: 0.6 + rnd() * 0.8,
+                   v: 0.12 + rnd() * 0.2, rx: rnd() * 6, ry: rnd() * 6, w: 0.1 + rnd() * 0.25 });
+    }
+    s.group.add(mesh);
+    s.ticks.push((t) => {
+      items.forEach((it, k) => {
+        dummy.position.set(it.x, ((it.y + t * it.v + 8) % 16) - 8, it.z);
+        dummy.rotation.set(it.rx + t * it.w, it.ry + t * it.w * 0.7, 0);
+        dummy.scale.setScalar(it.size);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(k, dummy.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    });
+  });
+};
+
+// Bars of stacked blocks: one block per box, every bar the same full height, so the filled share is the accuracy.
+SCENES.bars = (s, sc) => {
+  const groups = sc.groups || [], total = groups.reduce((n, g) => n + g.bars.length, 0);
+  const y0 = -3.2, H = 4.9, w = 1.1, left = -7.8, right = 7.4;
+  // x positions: bars 2 units apart inside a group, the groups spread over the width
+  const span = right - left, gapIn = 2.0, free = span - groups.reduce((n, g) => n + (g.bars.length - 1) * gapIn, 0);
+  const gapOut = groups.length > 1 ? free / (groups.length - 1) : 0;
+  const offMat = new THREE.MeshLambertMaterial({ color: CELL_OFF, transparent: true, opacity: 0.75 });
+  const dummy = new THREE.Object3D();
+  let x = total ? left : 0;
+  groups.forEach((g, gi) => {
+    const xs = [];
+    g.bars.forEach((b, bi) => {
+      const c = parseCount(b.value) || { to: 0, of: 1 }, n = Math.max(1, c.of), k = Math.min(n, c.to), pitch = H / n;
+      const col = new THREE.Group();
+      col.position.set(x, y0, 0); col.rotation.y = 0.5;
+      const geo = new THREE.BoxGeometry(w, pitch * 0.8, w);
+      const on = new THREE.InstancedMesh(geo, blockMat(b.block), Math.max(1, k));
+      const off = new THREE.InstancedMesh(geo, offMat, Math.max(1, n - k));
+      for (let j = 0; j < n; j++) {
+        dummy.position.set(0, (j + 0.5) * pitch, 0); dummy.updateMatrix();
+        if (j < k) on.setMatrixAt(j, dummy.matrix); else off.setMatrixAt(j - k, dummy.matrix);
+      }
+      on.count = 0; off.visible = n > k;
+      col.add(on, off); s.group.add(col);
+      const r = s.rev(g.step || 1, bi * 0.15, (e, raw) => {
+        col.visible = e > 0.001;
+        on.count = Math.round(k * clamp01((raw.clock - raw.delay) / 0.9));
+      });
+      col.visible = false;
+      s.label(b.value, new THREE.Vector3(x, y0 + H + 0.25, 0), { cls: "num", rev: r, anchor: "bottom" })
+        .style.color = b.accent ? "var(--accent)" : "";
+      s.label(b.label, new THREE.Vector3(x, y0 - 0.3, 0), { rev: r, cls: b.label.length > 12 ? "wrap" : "" });
+      xs.push(x);
+      x += gapIn;
+    });
+    if (g.note) {
+      const r = s.rev(g.step || 1, 0.3, null);
+      s.label(g.note, new THREE.Vector3((xs[0] + xs[xs.length - 1]) / 2, y0 - 0.95, 0), { cls: "muted", rev: r });
+    }
+    x += gapOut - gapIn;
+  });
+};
+
+// One grid of small blocks beside each line that says "a of b" (or "a → b of c"): b blocks, a of them lit.
+SCENES.counts = (s, sc) => {
+  const pitch = sc.pitch || 0.36, x0 = 1.1, x1 = 9.1, cols = Math.max(1, Math.floor((x1 - x0) / pitch));
+  const dummy = new THREE.Object3D(), offColor = new THREE.Color(CELL_OFF);
+  (s.data.lines || []).forEach((ln, k) => {
+    const c = ln.blocks === false ? null : parseCount(ln.text);
+    if (!c) return;
+    const n = Math.max(1, c.of), rows = Math.ceil(n / cols);
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(pitch * 0.78, pitch * 0.78, pitch * 0.78),
+                                         new THREE.MeshLambertMaterial({ color: 0xffffff }), n);
+    for (let j = 0; j < n; j++) {
+      dummy.position.set(x0 + ((j % cols) + 0.5) * pitch, ((rows - 1) / 2 - Math.floor(j / cols)) * pitch, 0);
+      dummy.rotation.set(0.35, 0.5, 0);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(j, dummy.matrix);
+    }
+    let lit = -1;
+    const paint = (m) => {
+      if (m === lit) return;
+      lit = m;
+      for (let j = 0; j < n; j++) mesh.setColorAt(j, j < m ? accent : offColor);
+      mesh.instanceColor.needsUpdate = true;
+    };
+    paint(Math.min(n, c.from));
+    mesh.count = 0;
+    s.group.add(mesh);
+    s.rev(ln.step != null ? ln.step : k + 1, 0, (e, raw) => {
+      mesh.count = Math.round(n * clamp01(raw.clock / 0.6));
+      paint(Math.min(n, raw.clock > 1.3 ? c.to : c.from));   // "10 → 13": 10 lit first, then 13
+    });
+    // level with its line of text
+    s.layouts.push(() => {
+      const p = ln._el, box = p.parentElement;
+      const mid = box.offsetTop + p.offsetTop + p.offsetHeight / 2;
+      mesh.position.y = (0.5 - mid / (stage.clientHeight || 1)) * VH;
+    });
+  });
+};
+
+// ---------- navigation ----------
+function go(i, step, instant) {
+  i = Math.min(slides.length - 1, Math.max(0, i));
+  const s = slides[i];
+  step = Math.min(s.maxStep, Math.max(0, step || 0));
+  if (i !== cur || !s.group.visible) {
+    slides.forEach((o, k) => o.el.classList.toggle("cur", k === i));
+    if (i !== cur) for (const r of s.revs) { r.clock = 0; r.p = 0; }
+    s.group.visible = true;
+    const to = i * SPACING;
+    move = instant ? null : { x0: camera.position.x, x1: to, t: 0 };
+    if (instant) { camera.position.set(to, 0, CAM_Z); slides.forEach((o, k) => { o.group.visible = k === i; }); }
+    cur = i;
+  }
+  s.setStep(step, instant);
+  history.replaceState(null, "", `#${i + 1}${step ? "." + step : ""}`);
+  drawHud();
+}
+function next() {
+  const s = slides[cur];
+  if (s.step < s.maxStep) go(cur, s.step + 1);
+  else if (cur < slides.length - 1) go(cur + 1, 0);
+}
+function prev() {
+  const s = slides[cur];
+  if (s.step > 0) go(cur, s.step - 1);
+  else if (cur > 0) { go(cur - 1, slides[cur - 1].maxStep); slides[cur].setStep(slides[cur].maxStep, true); }
+}
+function drawHud() {
+  hud.textContent = `${cur + 1} / ${slides.length}` + (showFps ? ` · ${fps.toFixed(0)} fps` : "");
+}
+addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || !slides.length) return;
+  const k = e.key;
+  if (k === "ArrowRight" || k === "PageDown" || k === " ") next();
+  else if (k === "ArrowLeft" || k === "PageUp") prev();
+  else if (k === "Home") go(0, 0);
+  else if (k === "End") { const n = slides.length - 1; go(n, slides[n].maxStep); slides[n].setStep(slides[n].maxStep, true); }
+  else if (k === "f" || k === "F") {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(() => {});
+  } else if (k === "h" || k === "H") hud.classList.toggle("off");
+  else return;
+  e.preventDefault();
+});
+
+// ---------- layout and the frame loop ----------
+function resize() {
+  const W = innerWidth, H = innerHeight, w = Math.min(W, H * 16 / 9), h = w * 9 / 16;
+  stage.style.width = w + "px"; stage.style.height = h + "px";
+  document.documentElement.style.setProperty("--u", w / 1920 + "px");
+  renderer.setSize(W, H, false);
+  camera.aspect = W / H;
+  // keep the 16:9 stage in view: fixed height when the window is wider, fixed width when it is taller
+  camera.fov = camera.aspect >= 16 / 9 ? FOV
+    : THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * (16 / 9) / camera.aspect));
+  camera.updateProjectionMatrix();
+  for (const s of slides) for (const f of s.layouts) f();
+}
+
+let last = performance.now(), fpsN = 0, fpsT = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - last) / 1000), t = now / 1000;
+  last = now;
+  fpsN++; fpsT += dt;
+  if (fpsT >= 0.5) { fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (showFps) drawHud(); }
+  if (move) {
+    move.t += dt / MOVE_S;
+    const p = easeInOut(clamp01(move.t));
+    camera.position.set(move.x0 + (move.x1 - move.x0) * p, 0, CAM_Z + 3 * Math.sin(Math.PI * p));
+    if (move.t >= 1) { move = null; slides.forEach((o, k) => { o.group.visible = k === cur; }); }
+  }
+  const rect = stage.getBoundingClientRect();
+  for (const s of slides) {
+    if (!s.group.visible) continue;
+    s.update(t, dt);
+    if (s === slides[cur]) s.placeLabels(rect);
+  }
+  renderer.render(scene, camera);
+}
+
+async function start() {
+  let deck;
+  try {
+    const r = await fetch("/static/talk.json", { cache: "no-store" });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    deck = await r.json();
+  } catch (e) {
+    err.textContent = `Could not read /static/talk.json (${e.message}). Fix the file and reload.`;
+    return;
+  }
+  if (deck.accent) {
+    document.documentElement.style.setProperty("--accent", deck.accent);
+    accent = new THREE.Color(deck.accent);
+  }
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(BG);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x565b66, 2.0));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+  sun.position.set(0.5, 1, 0.9);
+  scene.add(sun);
+  camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.1, 400);
+  camera.position.set(0, 0, CAM_Z);
+  (deck.slides || []).forEach((d, i) => {
+    const s = new Slide(d, i);
+    const sc = d.scene || {};
+    try { if (SCENES[sc.type]) SCENES[sc.type](s, sc); }
+    catch (e) { console.error(`slide ${i + 1}: scene "${sc.type}" failed`, e); }   // the text still shows
+    slides.push(s);
+  });
+  if (!slides.length) { err.textContent = "talk.json has no slides."; return; }
+  resize();
+  addEventListener("resize", resize);
+  const m = location.hash.match(/^#(\d+)(?:\.(\d+))?$/);
+  cur = -1;
+  go(m ? +m[1] - 1 : 0, m && m[2] ? +m[2] : 0, true);
+  requestAnimationFrame(frame);
+  // for the screenshot script (tests/talk_shots.py)
+  window.talk = { go: (i, step) => go(i, step == null ? slides[Math.min(slides.length - 1, i)].maxStep : step, true),
+                  count: slides.length, steps: (i) => slides[i].maxStep, fps: () => fps, next, prev,
+                  state: () => ({ slide: cur, step: slides[cur].step, moving: !!move }) };
+}
+start();

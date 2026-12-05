@@ -9,6 +9,25 @@ against hand-labelled ground truth; `/evals` shows every result.
 Default: method **F** with **Claude Fable** (`claude-fable-5-2`), effort `medium`, **3 runs per box**,
 majority answer, **memory on**. Every piece is a setting ([Settings](#settings)); no code edits needed.
 
+## Presentation page (`/talk`)
+
+Ten full-window slides for the 15-minute video: a three.js scene per slide (the vendored three.js) with HTML text
+over it. No model calls.
+
+- **Text and numbers:** all in [app/static/talk.json](app/static/talk.json) (slide text, bar values, block IDs,
+  speaker notes, time per slide). Edit it and reload. Bars and block grids are drawn from the numbers written
+  there ("5 of 27", "10 → 13 of 16").
+- **Keys:** right / left arrow = next / previous step, then slide (PageDown / PageUp and Space also work); Home;
+  End; F = full screen; H = hide the slide number. `/talk#6` opens slide 6. `/talk?fps` shows the frame rate
+  next to the slide number.
+- **Speaker notes:** `/talk/notes`, plain text for printing.
+- **Nothing is committed for it:** block textures come from `/api/textures/<id>.png` and the Crimson Hearth model
+  from `samples/model3d/crimson/model.json` (`/api/talk/model/crimson`) at runtime. When one is missing, the
+  block is drawn in a plain colour and the slide still works.
+- **Screenshots and the text-fit check:** `python3.11 -m tests.talk_shots` saves every slide at 1920x1080 and
+  1280x720 to `samples/talk/` (git-ignored) and fails if any text leaves its slide, is cut off or overlaps.
+- Every number on the slides was checked against the result files in `eval/` when the page was made.
+
 ## Corrections that improve later answers (PR #12)
 
 Both builds were used before this PR (Crimson Hearth in PRs #5-#11, the cherry blossom house in PRs #9-#11);
@@ -534,6 +553,7 @@ python3.11 -m uvicorn app.main:app --port 8000
 # open http://127.0.0.1:8000/score    label a real screenshot for the scored test (no model calls)
 # open http://127.0.0.1:8000/fixture  build a shape-wall fixture from a screenshot
 # open http://127.0.0.1:8000/evals    every eval result, with charts (no model calls)
+# open http://127.0.0.1:8000/talk     the presentation (no model calls); /talk/notes = speaker notes to print
 ```
 
 ### Settings

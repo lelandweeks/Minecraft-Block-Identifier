@@ -1,0 +1,181 @@
+{
+  "_how_to_edit": "All text and numbers of /talk and /talk/notes. Edit and reload the page. 'step' = how many right-arrow presses before the element shows (0 = shown when the slide opens). Bars and block grids are drawn from the numbers written in 'value' and 'text' ('5 of 27', '10 → 13 of 16'). 'block' names are block IDs; their textures load from the local asset folder.",
+  "accent": "#f2a53a",
+  "slides": [
+    {
+      "id": "title",
+      "layout": "title",
+      "heading": "Minecraft Block Identifier for Builders",
+      "lines": [
+        { "text": "Leland Weeks, INFO 693", "step": 0 }
+      ],
+      "credit": "Build: Crimson Hearth by WBuilds",
+      "scene": { "type": "model", "build": "crimson", "fallback_block": "red_sandstone" },
+      "time": "0:30",
+      "notes": "Introduce yourself and the course.\nThis is a tool for people who build in Minecraft.\nThe house on screen is Crimson Hearth by WBuilds. The tool made this 3D model from screenshots of the build."
+    },
+    {
+      "id": "problem",
+      "heading": "The problem",
+      "lines": [
+        { "text": "You see a build you love. Which blocks is it made of?", "step": 0 },
+        { "text": "1,213 blocks. Many look almost the same.", "step": 1 }
+      ],
+      "scene": {
+        "type": "lookalikes",
+        "names_step": 2,
+        "rows": [
+          ["pale_oak_trapdoor", "birch_trapdoor", "iron_trapdoor"],
+          ["polished_tuff", "tuff_bricks", "stone_bricks", "andesite"]
+        ]
+      },
+      "time": "1:00",
+      "notes": "A builder sees a screenshot of a build and wants to make something like it. The first question is which blocks were used.\nThe game has 1,213 block types in the set this tool uses.\nAsk the audience to name the blocks on screen before you press the key. Then press the right arrow to show the names.\nTop row: three trapdoors. Bottom row: four grey stone blocks. Shaders and lighting in a screenshot make them even closer."
+    },
+    {
+      "id": "design",
+      "heading": "The design",
+      "lines": [
+        { "text": "The builder asks. The AI points.", "step": 0 },
+        { "text": "Labels stay hidden.", "step": 1, "bullet": true },
+        { "text": "Three guesses, never one answer.", "step": 2, "bullet": true },
+        { "text": "Three states: likely right, check this, unsure.", "step": 3, "bullet": true }
+      ],
+      "scene": {
+        "type": "candidates",
+        "block": "polished_tuff",
+        "candidates": ["polished_tuff", "tuff_bricks", "stone_bricks"],
+        "candidates_step": 2
+      },
+      "time": "1:30",
+      "notes": "The builder stays in charge. They drag a box around one block. The AI does not label the screenshot by itself.\nLabels stay hidden until the builder asks for them.\nEvery answer is three guesses. The builder picks. The second press slides the three guesses out on screen.\nEach answer has one of three states. Likely right: the score is 0.75 or more and the three runs agree. Unsure: the runs disagree or the box is too dark. Check this: everything else."
+    },
+    {
+      "id": "how",
+      "layout": "wide",
+      "heading": "How it works",
+      "caption": { "text": "Claude Fable 5.2, two calls per box, 3 runs.", "step": 2 },
+      "scene": {
+        "type": "flow",
+        "step": 1,
+        "block": "polished_tuff_stairs",
+        "material": "polished_tuff",
+        "labels": {
+          "box": "your box",
+          "views": "close-up + wider view",
+          "shape": "shape",
+          "material": "material",
+          "block": "block",
+          "state": "state"
+        }
+      },
+      "time": "1:30",
+      "notes": "Left to right. The builder draws a box.\nThe model gets two pictures: the box enlarged and a wider view around it.\nCall 1 answers the shape, for example stairs or slab. Call 2 answers the material, picked from 13 options that a colour lookup and the model's own guesses supply.\nBlock = material + shape.\nAll of this runs 3 times. The 3 runs give the state.\nThe model is Claude Fable 5.2."
+    },
+    {
+      "id": "demo",
+      "layout": "center",
+      "heading": "Demo",
+      "scene": {
+        "type": "drift",
+        "blocks": ["pale_oak_planks", "polished_tuff", "stone_bricks", "andesite", "cherry_planks", "red_sandstone", "spruce_planks", "cobblestone"]
+      },
+      "time": "4:00",
+      "notes": "Switch to the app (demo mode).\nOpen the cherry house project. Drag a box around one block. Show the three guesses and the state.\nConfirm one block. Run the re-check with corrections.\nShow the 3D model tab.\nCome back to this page and press the right arrow."
+    },
+    {
+      "id": "accuracy",
+      "layout": "wide",
+      "heading": "Results: accuracy",
+      "lines": [
+        { "text": "Exact block right", "step": 0 }
+      ],
+      "scene": {
+        "type": "bars",
+        "groups": [
+          {
+            "step": 1,
+            "note": "(boxes used for tuning)",
+            "bars": [
+              { "label": "Haiku", "value": "5 of 27", "block": "copper_block" },
+              { "label": "Sonnet", "value": "11 of 27", "block": "iron_block" },
+              { "label": "Opus", "value": "12 of 27", "block": "gold_block" },
+              { "label": "Fable", "value": "19 of 27", "block": "diamond_block", "accent": true }
+            ]
+          },
+          {
+            "step": 2,
+            "bars": [
+              { "label": "Fresh boxes, same build", "value": "15 of 31", "block": "diamond_block", "accent": true }
+            ]
+          },
+          {
+            "step": 3,
+            "bars": [
+              { "label": "Second build, never seen", "value": "26 of 41", "block": "diamond_block", "accent": true }
+            ]
+          }
+        ]
+      },
+      "time": "1:30",
+      "notes": "The measure is strict: the exact block ID must be right.\nFirst press: four models on the same 27 boxes. Haiku 5, Sonnet 11, Opus 12, Fable 19. I picked the model and the settings on these 27 boxes, so 19 of 27 is too optimistic.\nSecond press: 31 fresh boxes from other screenshots of the same build. Fable got 15 of 31.\nThird press: a second build the system had never seen. 26 of 41.\nSo it is right a little over half the time on boxes it was not tuned on."
+    },
+    {
+      "id": "knows",
+      "heading": "Results: does it know when it is wrong?",
+      "lines": [
+        { "text": "Its own confidence: no.", "step": 1 },
+        { "text": "Three runs agreeing: caught 3 of 16 wrong answers.", "step": 2 },
+        { "text": "Score of 0.75 or more: right 26 of 26.", "step": 3 }
+      ],
+      "caption": { "text": "Small sample. Built on the same boxes.", "step": 4 },
+      "scene": { "type": "counts", "pitch": 0.5 },
+      "time": "1:30",
+      "notes": "A tool that is wrong half the time must say when to check.\nRules built on the model's own confidence did not hold up on boxes they were not tuned on.\nRunning 3 times and flagging disagreement caught only 3 of the 16 wrong answers on the fresh boxes. Most wrong answers were the same in all 3 runs.\nOne thing held: every box with a score of 0.75 or more was right, 26 of 26 across both builds. That became the likely right state.\nSay the limit out loud: the sample is small, and the rule was built on these same boxes. It needs a third build."
+    },
+    {
+      "id": "labeling",
+      "heading": "Results: does labeling help?",
+      "lines": [
+        { "text": "Block types I had labeled: 9 of 10 right.", "step": 1 },
+        { "text": "From another build's labels: 10 → 13 of 16.", "step": 2 },
+        { "text": "Block types I had not labeled: no gain; 51 → 45 of 83 with another build's labels.", "step": 3 }
+      ],
+      "caption": { "text": "Labels help what you labeled.", "step": 4 },
+      "scene": { "type": "counts", "pitch": 0.36 },
+      "time": "1:30",
+      "notes": "When the builder confirms a block, the tool shows that crop to the model as an example on later boxes.\nOn block types I had already labeled in the same build: 9 of 10 right.\nUsing the labels of one build on the other build: 10 of 16 became 13 of 16 for block types that were in those labels.\nFor block types that were not labeled there was no gain. With another build's labels it got worse: 51 of 83 became 45 of 83.\nThat is why sharing labels across builds is off by default.\nBoth builds are by one builder with similar lighting."
+    },
+    {
+      "id": "course",
+      "heading": "What the course changed in the design",
+      "lines": [
+        { "text": "Show options, do not defend one answer", "source": "Miller, 2023", "step": 1 },
+        { "text": "Act by confidence and cost of error", "source": "Horvitz, 1999", "step": 2 },
+        { "text": "Own the mistake after a correction", "source": "Mahmood et al., 2022", "step": 3 },
+        { "text": "Sharing off by default", "source": "Kerry, 2020", "step": 4 }
+      ],
+      "scene": {
+        "type": "drift",
+        "side": "right",
+        "blocks": ["pale_oak_planks", "polished_tuff", "stone_bricks", "cherry_planks"]
+      },
+      "time": "1:00",
+      "notes": "Four design choices came from the course readings.\nMiller: give the person options and evidence to weigh, not one recommendation to accept or reject. That is the three guesses.\nHorvitz: what the system does should depend on how sure it is and what a mistake costs. That is the three states.\nMahmood and others: after an error, the system should own it. After a correction the app shows what changed and keeps the old answer visible.\nKerry: privacy by default. The corrections library is off until the builder turns it on, and nothing leaves the machine."
+    },
+    {
+      "id": "limits",
+      "heading": "Limits and next",
+      "lines": [
+        { "text": "Two builds, one builder's screenshots.", "step": 1 },
+        { "text": "Nothing checks the 3D shape.", "step": 2 },
+        { "text": "About 11 cents per box.", "step": 3 },
+        { "text": "Next: test with real builders.", "step": 4, "accent": true }
+      ],
+      "footer": "Built with Claude (Anthropic). Screenshots: WBuilds.",
+      "scene": { "type": "model", "build": "crimson", "fallback_block": "red_sandstone", "dim": true },
+      "time": "1:00",
+      "notes": "Everything was measured on two builds, and all screenshots come from one builder. Default textures with shaders.\nThe 3D model is the AI's estimate. Nothing checks it against the real build.\nOne box costs about 11 cents with 3 runs.\nThe next step is to watch real builders use it.\nThank the audience."
+    }
+  ]
+}
