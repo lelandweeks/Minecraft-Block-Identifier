@@ -11,7 +11,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, UnidentifiedImageError
 
-from app import assets, fixture, light, lookup, markers, matlookup, memory, pipeline, projects, realfix, shapes
+from app import assets, demo, fixture, light, lookup, markers, matlookup, memory, pipeline, projects, realfix, shapes
 from app.client import PRICES, BudgetExceeded, ModelClient, ModelError
 from app.config import ConfigError, settings
 from app.verify import analyze, identify_crop
@@ -88,6 +88,7 @@ def config() -> dict:
             "lookup_distance_threshold": (settings.lookup_distance_threshold_d if settings.app_method == "D"
                                           else settings.lookup_distance_threshold),
             "click_crop_px": settings.click_crop_px, "memory": settings.app_memory,
+            "demo": demo.public_steps() if settings.app_demo else None,
             "dark_luma": light.DARK_LUMA}   # the page flags a box whose block_luma is below this as too dark
 
 
@@ -259,13 +260,7 @@ async def identify_box(box: str = Form(...), screenshot_id: str = Form(""), file
     b = _box(img, box)
     confirmed = _memory(memory_json) if settings.app_memory else []
     client = get_client()
-    pal = (shot or {}).get("palette") or None
-    result, cost = await _run(pipeline.identify_box_voted(
-        client, img, b, m, votes=settings.app_votes, effort=settings.app_effort, correction=corr,
-        model=settings.app_model or None, palette=pal if settings.app_palette_hint else None,
-        context=settings.app_context and shot is not None, n_options=settings.app_options,
-        shape_filter=settings.app_shape_filter, palette_signal=[x["block_id"] for x in pal] if pal else None,
-        memory=confirmed or None))
+    result, cost = await _run(app_identify(client, img, b, corr, m, shot, confirmed))
     result["new_cost_usd"] = round(cost["cost"], 6)
     result["box_size"] = [round(b[2] - b[0]), round(b[3] - b[1])]
     result["spend"] = client.spend.summary()
@@ -274,11 +269,35 @@ async def identify_box(box: str = Form(...), screenshot_id: str = Form(""), file
     return JSONResponse(result)
 
 
+def app_identify(client, img, b, corr, method: str, shot: dict | None, confirmed: list[memory.Confirmed]):
+    """The app's identification with the app's settings: one place, so app/demo_warm.py sends the same requests."""
+    pal = (shot or {}).get("palette") or None
+    return pipeline.identify_box_voted(
+        client, img, b, method, votes=settings.app_votes, effort=settings.app_effort, correction=corr,
+        model=settings.app_model or None, palette=pal if settings.app_palette_hint else None,
+        context=settings.app_context and shot is not None, n_options=settings.app_options,
+        shape_filter=settings.app_shape_filter, palette_signal=[x["block_id"] for x in pal] if pal else None,
+        memory=confirmed or None)
+
+
+def shot_correction(shot: dict, raw: dict | None) -> light.Correction:
+    """A screenshot's correction: the page's calibration if there is one, else the server's auto-exposure gain."""
+    corr = light.Correction.from_json(raw or None)
+    return corr if corr.calibrated_with else light.Correction(shot["gain"])
+
+
+def confirmed_crop(img: Image.Image, corr: light.Correction, box: list[float]) -> Image.Image:
+    """A confirmed block's crop as the model sees it (the same cut as eval/run_learning.py)."""
+    return corr.apply(img).crop(tuple(int(round(v)) for v in box))
+
+
 MAX_MEMORY = 500
 
 
 def _memory(raw: str) -> list[memory.Confirmed]:
-    """The project's confirmed blocks as sent by the page; each crop gets its own screenshot's correction."""
+    """The project's confirmed blocks as sent by the page. When the server still holds the block's screenshot
+    (screenshot_id + box), the crop is cut from it, so the request does not depend on how the browser re-encoded the
+    pixels; otherwise the page's crop is used. Each crop gets its own screenshot's correction."""
     if not raw:
         return []
     try:
@@ -291,14 +310,17 @@ def _memory(raw: str) -> list[memory.Confirmed]:
         bid = str(it.get("block_id", "")).removeprefix("minecraft:")
         if not assets.is_valid(bid):
             continue
+        shot = _shots.get(str(it.get("screenshot_id", "")))
         try:
-            crop = memory.decode_crop(str(it.get("crop", "")))
-            corr = light.Correction.from_json(it.get("correction") or None)
+            if shot is not None and it.get("box"):
+                crop = confirmed_crop(shot["img"], shot_correction(shot, it.get("correction")), _box(shot["img"], json.dumps(it["box"])))
+            else:
+                crop = light.Correction.from_json(it.get("correction") or None).apply(memory.decode_crop(str(it.get("crop", ""))))
         except (ValueError, TypeError, AttributeError, OSError, UnidentifiedImageError):
             raise HTTPException(400, f"memory: the crop for {bid} could not be read.")
         if min(crop.size) < 4:
             continue
-        out.append(memory.Confirmed(bid, corr.apply(crop), str(it.get("screenshot", ""))))
+        out.append(memory.Confirmed(bid, crop, str(it.get("screenshot", ""))))
     return out
 
 

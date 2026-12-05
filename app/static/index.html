@@ -19,14 +19,19 @@
            display:flex; align-items:center; gap:8px; white-space:nowrap; }
   h1 { font-size:16px; margin:0; }
   @media (max-width: 1099px) { h1 .long { display:none; } }
+  @media (max-width: 799px) { header { gap:6px; } header button, header .filebtn { padding:4px 8px; font-size:12px; }
+                              header label.toggle, #flags { font-size:12px; } }
   button, .filebtn { font:inherit; font-size:13px; padding:4px 10px; border-radius:4px; border:1px solid var(--box);
            background:var(--box); color:#fff; cursor:pointer; line-height:20px; }
   button.secondary { background:#fff; color:var(--box); }
   button:disabled { opacity:.5; cursor:default; }
   .filebtn input { display:none; }
   label.toggle { display:flex; gap:4px; align-items:center; color:var(--muted); font-size:13px; user-select:none; }
-  #flags { color:var(--muted); font-size:13px; }
+  #flags { color:var(--muted); font-size:13px; flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  header > * { flex-shrink:0; }
+  header > #flags { flex-shrink:1; }
   #flags.some { color:var(--unsure); font-weight:600; }
+  #demoTag { font-size:11px; line-height:16px; padding:0 6px; border-radius:8px; background:#7b3fb8; color:#fff; }
   #topinfo { margin-left:auto; flex:none; font-size:12px; color:var(--err); font-weight:600; overflow:hidden; text-overflow:ellipsis; }
   #scope { flex:none; padding:4px 8px 0; font-size:12px; line-height:16px; color:var(--muted);
            display:flex; flex-wrap:wrap; column-gap:8px; }
@@ -164,6 +169,7 @@
   <button id="saveProj" class="secondary" disabled title="Write this project to samples/projects/ on this computer">Save project</button>
   <label class="toggle"><input type="checkbox" id="unsureToggle" checked> Show unsure</label>
   <span id="flags" title="Markers flagged unsure, of the markers identified, in the whole project">0 of 0 unsure</span>
+  <span id="demoTag" hidden title="APP_DEMO=1: a box near the next scripted box snaps to it and answers from the cache">demo mode</span>
 </header>
 <!-- scope line; the spend-cap message sits at its right end (the top bar has no room left for it at 700px) -->
 <div id="scope"><span>Works for Minecraft Java Edition with default textures. Answers are estimates.</span><span id="topinfo"></span></div>
@@ -225,6 +231,8 @@ const noCorrection = () => ({ gain: 1, factors: [1, 1, 1], calibrated_with: null
 
 fetch("/api/config").then((r) => r.json()).then((c) => {
   cfg = c; $("size").value = c.click_crop_px; sizeLabel(); renderTop(); renderAll();
+  $("demoTag").hidden = !c.demo;
+  if (c.demo && c.demo.some((x) => x.error)) showError("Demo script: " + c.demo.find((x) => x.error).error);
 }).catch(() => {});
 fetch("/api/spend").then((r) => r.json()).then(renderSpend).catch(() => {});
 fetch("/api/block_ids").then((r) => r.json()).then((ids) => {
@@ -354,8 +362,22 @@ overlay.addEventListener("pointerup", (ev) => {
   let box = wasDrag ? boxFrom(start, p) : null, kind = "box";
   if (!box || box[2] - box[0] < MIN_BOX || box[3] - box[1] < MIN_BOX) { box = squareAt(start); kind = "click"; }
   if (calibrating) { calBox = box; place($("band"), box); renderCalibration(); return; }
-  identify(box, kind);
+  identify(demoSnap(box), kind);
 });
+// ---------- demo mode (APP_DEMO=1, app/demo.py) ----------
+// A box that overlaps the next scripted box on the same screenshot snaps to it, so its answer comes from the cache
+// that `python -m app.demo_warm` filled. Any other box runs live as normal.
+let demoNext = 0;
+function demoSnap(box) {
+  const steps = (cfg.demo || []).filter((x) => !x.error), st = steps[demoNext];
+  if (!st || st.screenshot_id !== project.current) return box;
+  const b = st.box, ix = Math.max(0, Math.min(box[2], b[2]) - Math.max(box[0], b[0])),
+        iy = Math.max(0, Math.min(box[3], b[3]) - Math.max(box[1], b[1]));
+  const small = Math.min((box[2] - box[0]) * (box[3] - box[1]), (b[2] - b[0]) * (b[3] - b[1]));
+  if (!small || ix * iy < 0.3 * small) return box;   // overlap: at least 30% of the smaller box
+  demoNext++;
+  return b.slice();
+}
 function boxFrom(a, b) {
   return [Math.round(Math.min(a.x, b.x)), Math.round(Math.min(a.y, b.y)), Math.round(Math.max(a.x, b.x)), Math.round(Math.max(a.y, b.y))];
 }
@@ -443,7 +465,8 @@ async function identify(box, kind) {
         body.append("correction", JSON.stringify(s.correction));
         const conf = cfg.memory ? confirmations() : [];   // learning from the builder's confirmed blocks (APP_MEMORY)
         if (conf.length) body.append("memory", JSON.stringify(conf.map((c) =>
-          ({ block_id: c.block_id, crop: c.crop, correction: c.correction, screenshot: c.screenshot }))));
+          ({ block_id: c.block_id, crop: c.crop, correction: c.correction, screenshot: c.screenshot,
+             screenshot_id: c.shot, box: c.box }))));
         const resp = await fetch("/api/identify_box", { method: "POST", body });
         data = await resp.json().catch(() => ({}));
         if (resp.status === 410 && attempt === 0) { s.sid = null; await uploadShot(s); continue; }

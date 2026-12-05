@@ -69,6 +69,7 @@ class Settings:
     app_shape_filter: bool  # drop lookup candidates whose shape is "other" when the box's shape is a building shape
     app_votes: int        # runs per box; majority answer for material and for shape
     app_memory: bool      # show the model the project's confirmed blocks (app/memory.py); none confirmed = no change
+    app_demo: bool        # demo mode (app/demo.py): a box that overlaps the next scripted box snaps to it
     cache_dir: Path
 
     @classmethod
@@ -146,6 +147,7 @@ class Settings:
             # Project memory (PR #9): on by default. With no confirmed blocks the requests are byte-identical to the
             # merged pipeline, so cached answers still apply.
             app_memory=env("APP_MEMORY", "1") == "1",
+            app_demo=env("APP_DEMO", "0") == "1",
             cache_dir=Path(env("CACHE_DIR", str(REPO_ROOT / "cache"))),
         )
 
