@@ -425,7 +425,7 @@ def evals_page() -> FileResponse:
 @app.get("/api/evals")
 def evals_data() -> dict:
     from eval import summary
-    return {"charts": summary.charts(), "reports": summary.reports()}
+    return {"lead": summary.lead(), "charts": summary.charts(), "reports": summary.reports()}
 
 
 # ---------- shape-wall fixture page ----------

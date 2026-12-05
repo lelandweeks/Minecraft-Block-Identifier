@@ -1,14 +1,50 @@
 # Minecraft Block Identifier
 
-Class project demo. Upload a Minecraft screenshot, drag a box around one block, and get the block
+Class project demo. Upload Minecraft screenshots of one build, drag a box around a block, and get the block
 as **material + shape** (for example `tuff_bricks` + `stairs` = `tuff_brick_stairs`): the 3 most likely
-blocks with pictures and confidences, the reasons, and an unsure flag. A separate eval measures
-accuracy against hand-labelled ground truth.
+blocks with pictures, the reasons, and an unsure flag. Blocks you confirm or correct become examples
+for the rest of the build ([Project memory](#project-memory)). A separate eval measures accuracy
+against hand-labelled ground truth; `/evals` shows every result.
 
 Default: method **F** with **Claude Fable** (`claude-fable-5-2`), effort `medium`, **3 runs per box**,
-majority answer. Every piece is a setting ([Settings](#settings)); no code edits needed.
+majority answer, **memory on**. Every piece is a setting ([Settings](#settings)); no code edits needed.
 
-## Held-out result
+## Held-out result (PR #9): a second build, 41 boxes
+
+**The default got 26 of 41 held-out boxes exactly right (63.4%).** The 41 boxes are on 5 screenshots
+of a second build (a cherry blossom house), labelled on `/score` while PR #9 was being built. Nothing was
+tuned on it: every choice of PR #9 was made on the 58 Crimson Hearth boxes, the set was frozen in
+`eval/real_sets.py` when labelling was finished, each configuration below ran once, and nothing was
+changed afterwards.
+
+**Learning from confirmed blocks** (one run per box, memory 6 examples, wording A; the first k labels
+of a seeded random order are revealed as confirmed blocks and every remaining box is identified; two
+orderings, summed; "memory off" is the same boxes without memory):
+
+| k (labels confirmed) | Boxes scored | Exact, memory on | Exact, memory off | No-model baseline (nearest confirmed crop) |
+|---|---|---|---|---|
+| 0 | 41 | 27 (65.9%) | 27 (65.9%) | – |
+| 5 | 72 | **47 (65.3%)** | 46 (63.9%) | 12 (16.7%) |
+| 10 | 62 | **44 (71.0%)** | 42 (67.7%) | 13 (21.0%) |
+| 20 | 42 | **29 (69.0%)** | 27 (64.3%) | 9 (21.4%) |
+| all k > 0 | 176 | **120 (68.2%)** | 115 (65.3%) | 34 (19.3%) |
+
+- **Memory helps where the block was already confirmed, and only there:** 51 of 56 with memory against
+  42 of 56 without. On block types not yet confirmed it did slightly worse: 69 of 120 against 73.
+- **The gain is small on this build:** +5 of 176 (+2.8 points), against +11 of 86 on the development
+  boxes it was chosen on. Ordering 1 at k = 5 was one box worse with memory.
+- **The no-model baseline (nearest confirmed crop) is far behind** (34 of 176): the model is doing the work.
+
+| Builder rule (default, 41 boxes) | Wrong blocks left |
+|---|---|
+| Accepts every first guess | 15 |
+| Checks only the 5 flagged boxes | 13 |
+| Checks all three guesses on every box | 10 |
+
+A check fixes a box only if the true block is among the three guesses shown. Flags and the model's own
+score: [Evals](#evals-pr-9). Full tables: [eval/LEARNING.md](eval/LEARNING.md), [eval/EVALS6.md](eval/EVALS6.md).
+
+## Held-out result, PR #5 (Crimson Hearth; now development data)
 
 **The default got 15 of 31 held-out boxes exactly right (48.4%).** The 31 boxes are on 3 screenshots
 of a real build (Crimson Hearth, a shader-lit house) that no choice in this project was made on. They

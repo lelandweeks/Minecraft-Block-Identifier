@@ -69,8 +69,17 @@ def crimson_boxes() -> list[dict]:
     return out
 
 
+# Held-out for PR #9: the second build (a cherry blossom house), frozen when the user said labelling was finished,
+# before any model call on it: 41 boxes on these 5 screenshots.
+BUILD2_FIXTURES = ("Screenshot_2026-12-04_at_7_39_35_PM", "Screenshot_2026-12-04_at_7_39_44_PM",
+                   "Screenshot_2026-12-04_at_7_39_53_PM", "Screenshot_2026-12-04_at_7_40_02_PM",
+                   "Screenshot_2026-12-04_at_7_40_12_PM")
+BUILD2_N = 41
+
+
 def build2_boxes() -> list[dict]:
-    """Held-out for PR #9: every labelled box on any screenshot that is not one of the 7 Crimson Hearth screenshots
-    (the second build). Item 7 only."""
-    names = sorted(p.stem.removeprefix(realfix.PREFIX) for p in realfix.SAMPLES_DIR.glob(f"{realfix.PREFIX}*.json"))
-    return [t for n in names if n not in CRIMSON_FIXTURES for t in _boxes_of(n)]
+    """Held-out for PR #9 (item 7 only)."""
+    out = [t for f in BUILD2_FIXTURES for t in _boxes_of(f)]
+    if len(out) != BUILD2_N:
+        raise SystemExit(f"Expected {BUILD2_N} held-out boxes, found {len(out)}: a held-out fixture changed.")
+    return out

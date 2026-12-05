@@ -165,3 +165,54 @@ def reports() -> list[dict]:
                     "markdown": p.read_text()})
     out.sort(key=lambda r: (-r["t"], r["name"]))
     return out
+
+
+def heldout_learning() -> dict | None:
+    """Held-out learning curve summed over its orderings, per k: memory on and off on the same boxes, the split, and
+    the no-model baseline."""
+    from app import memory as pmemory
+    from eval.run_learning import SETS, cond_key, curve
+    store = _load("results_learning.json").get("heldout")
+    cond = cond_key(pmemory.N_EXAMPLES, pmemory.DEFAULT_WORDING)
+    if not store or cond not in store.get("runs", {}):
+        return None
+    ts = SETS["heldout"]()
+    by_k: dict[int, dict] = {}
+    seeds = sorted(int(s.split("=")[1]) for s in store["runs"][cond])
+    for seed in seeds:
+        ks = sorted(int(x.split("=")[1]) for x in store["runs"][cond][f"seed={seed}"])
+        for r in curve(store, ts, cond, seed, ks):
+            a = by_k.setdefault(r["k"], {"n": 0, "on": 0, "off": 0, "base": 0, "seen_n": 0, "seen_on": 0, "seen_off": 0,
+                                         "unseen_n": 0, "unseen_on": 0, "unseen_off": 0})
+            a["n"] += r["n"]; a["on"] += r["all"]["exact"]; a["off"] += r["all_k0"]["exact"]; a["base"] += r["baseline"]
+            for s in ("seen", "unseen"):
+                a[f"{s}_n"] += r[s]["n"]; a[f"{s}_on"] += r[s]["exact"]; a[f"{s}_off"] += r[f"{s}_k0"]["exact"]
+    return {"orderings": seeds, "by_k": by_k, "n_boxes": len(ts)}
+
+
+def lead() -> str:
+    """The held-out headline for the top of /evals (empty until item 7 has run)."""
+    ev6 = _load("results_evals6.json").get("heldout")
+    hl = heldout_learning()
+    if not ev6:
+        return ""
+    n, b = ev6["n"], ev6["builder"]
+    h = (f"<h2>Held-out: second build, {n} boxes on 5 screenshots</h2><p>A cherry blossom house, labelled on /score while "
+         "PR #9 was built and scored once, after every choice was frozen. "
+         f"<strong>The default (F, Claude Fable, 3 runs, memory off) got {ev6['exact']} of {n} exactly right "
+         f"({100 * ev6['exact'] / n:.1f}%).</strong> Builder simulation: {b['accept_all']} wrong blocks left accepting every "
+         f"first guess, {b['check_flagged']} checking the {b['flagged']} flagged boxes, {b['check_all']} checking all three "
+         "guesses.</p>")
+    if hl:
+        rows = "".join(f"<li>k = {k}: memory on {v['on']} of {v['n']}, off {v['off']} of {v['n']}; no-model baseline "
+                       f"{v['base']} of {v['n']}</li>" for k, v in sorted(hl["by_k"].items()) if k)
+        on = sum(v["on"] for k, v in hl["by_k"].items() if k)
+        off = sum(v["off"] for k, v in hl["by_k"].items() if k)
+        tot = sum(v["n"] for k, v in hl["by_k"].items() if k)
+        sk = lambda f: sum(v[f] for k, v in hl["by_k"].items() if k)
+        h += (f"<p>Learning from confirmed blocks, one run per box, {len(hl['orderings'])} orderings summed (exact on the "
+              f"remaining boxes, memory off on the same boxes): <strong>{on} of {tot} with memory, {off} of {tot} without"
+              f"</strong>. Block type already confirmed: {sk('seen_on')} of {sk('seen_n')} with memory, {sk('seen_off')} "
+              f"without. Not yet confirmed: {sk('unseen_on')} of {sk('unseen_n')} with memory, {sk('unseen_off')} without."
+              f"</p><ul>{rows}</ul>")
+    return h

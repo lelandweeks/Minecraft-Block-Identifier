@@ -35,12 +35,13 @@ from app.client import PRICES, BudgetExceeded, ModelClient, ModelError
 from app.config import REPO_ROOT, ConfigError, settings
 from app.pipeline import MODELS, N_OPTIONS, identify_box, palette_pass, unsure_rule
 from eval.equivalences import same_look, same_visible_texture
-from eval.real_sets import dev_boxes, heldout_boxes
+from eval.real_sets import build2_boxes, dev_boxes, heldout_boxes
 from eval.run import pct
 from eval.run_fg import EFFORT, same_shape
 from eval.run_v4 import compact
 
-OUT = {"dev": REPO_ROOT / "eval" / "results_real.json", "heldout": REPO_ROOT / "eval" / "results_heldout.json"}
+OUT = {"dev": REPO_ROOT / "eval" / "results_real.json", "heldout": REPO_ROOT / "eval" / "results_heldout.json",
+       "build2": REPO_ROOT / "eval" / "results_build2.json"}   # build2 = PR #9's held-out set (the second build)
 SMOKE = 3
 CAL_MATERIALS = ("cobblestone", "andesite")
 SHORT = {"claude-haiku-5-5": "Haiku", "claude-sonnet-5-5": "Sonnet", "claude-opus-5-5": "Opus",
@@ -89,7 +90,7 @@ def key(t: dict) -> str:
 
 
 def boxes(which: str = "dev") -> list[dict]:
-    return dev_boxes() if which == "dev" else heldout_boxes()
+    return dev_boxes() if which == "dev" else build2_boxes() if which == "build2" else heldout_boxes()
 
 
 def cal_boxes(ts: list[dict]) -> dict[str, dict]:
@@ -298,7 +299,7 @@ if __name__ == "__main__":
     ap.add_argument("method", nargs="?", default="", help="report = rebuild the reports without API calls")
     ap.add_argument("--method", dest="method_opt", default="")
     ap.add_argument("--model", default="")
-    ap.add_argument("--set", default="dev", choices=["dev", "heldout"])
+    ap.add_argument("--set", default="dev", choices=["dev", "heldout", "build2"])
     ap.add_argument("--light", default="auto", choices=["auto", "cal"])
     ap.add_argument("--effort", default=EFFORT, choices=["low", "medium", "high", "xhigh", "max"])
     ap.add_argument("--palette", type=int, default=0, choices=[0, 1])
