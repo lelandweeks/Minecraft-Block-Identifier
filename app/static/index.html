@@ -175,6 +175,13 @@
                   border-top-color:var(--box); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; }
   #sharing label.toggle { color:var(--ink); }
   #sharing .small { margin-top:2px; }
+  #libPanel { margin-top:4px; }
+  #libBody .lbt { display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:8px; align-items:center; margin-top:8px; font-size:13px; }
+  #libBody .lbt img { width:20px; height:20px; image-rendering:pixelated; background:#eee; border-radius:2px; }
+  #libBody .lbt code { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #libBody .lbe { display:grid; grid-template-columns:24px minmax(0,1fr) auto; gap:8px; align-items:center; padding:2px 0 2px 28px; font-size:12px; color:var(--muted); }
+  #libBody .lbe img { width:24px; height:24px; image-rendering:pixelated; object-fit:cover; border-radius:2px; }
+  #libBody .lbe span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .carry { border:1px solid var(--unsure); background:#fdf1ec; border-radius:4px; padding:8px; margin-bottom:12px; font-size:13px; }
   .carry code { font-size:12px; }
   .carry-btns { display:flex; gap:8px; margin-top:8px; }
@@ -274,8 +281,9 @@
       <div class="muted small" id="invSrc" hidden>From: <button class="link" data-src="markers">markers</button> · <button class="link" data-src="model">3D model</button></div>
       <div class="muted small" id="invHead"></div><ul id="inv"></ul></div>
     <div id="projInfo" class="muted small"></div>
-    <div id="sharing"><label class="toggle"><input type="checkbox" id="shareToggle"> Share my corrections to improve the tool</label>
-      <div class="muted small">Shares the block ID you chose and the crop of that box, nothing else: no screenshot, no names. It stays on this computer, in samples/shared_corrections.jsonl.</div></div>
+    <div id="sharing"><label class="toggle"><input type="checkbox" id="shareToggle"> Share my corrections across my builds</label>
+      <div class="muted small">When on, “Save project” puts this project's confirmed blocks (block ID, the crop, the project's name) in a library on this computer (samples/library/), and your other projects use them as examples, marked “confirmed in another build”. Nothing leaves this computer.</div>
+      <details id="libPanel" hidden><summary id="libSum">Library</summary><div id="libBody"></div></details></div>
   </aside>
 </main>
 <script>
@@ -590,6 +598,7 @@ async function identifyBox(s, box, opt) {
     if (opt.memory && opt.memory.length) body.append("memory", JSON.stringify(opt.memory));
     if (opt.votes) body.append("votes", String(opt.votes));
     if (opt.whole_build != null) body.append("whole_build", opt.whole_build);
+    if (sharing()) { body.append("library", "1"); body.append("project", project.name || ""); }   // corrections library
     const resp = await fetch("/api/identify_box", { method: "POST", body });
     data = await resp.json().catch(() => ({}));
     if (resp.status === 410 && attempt === 0) { s.sid = null; await uploadShot(s); continue; }
@@ -778,12 +787,14 @@ async function saveProject() {
   body.append("name", name);
   body.append("project", JSON.stringify(projectJSON()));
   project.shots.forEach((s) => body.append("shots", s.file, s.key + (s.file.type === "image/jpeg" ? ".jpg" : ".png")));
+  if (sharing()) body.append("share", "1");
   try {
     const resp = await fetch("/api/project/save", { method: "POST", body });
     const d = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(d.detail || `Save failed (${resp.status})`);
     project.name = d.name; project.dirty = false; project.savedAt = new Date().toLocaleTimeString();
-    showError(""); renderAll();
+    project.libraryAdded = d.library ? d.library.added : null;
+    showError(""); renderAll(); if (d.library) loadLibrary();
   } catch (e) { showError("Save failed: " + e.message); }
 }
 async function openList() {
@@ -899,6 +910,7 @@ function renderProject() {
   $("projInfo").textContent = `Project${project.name ? ` “${project.name}”` : ""}: ${n} screenshot${n === 1 ? "" : "s"}, `
     + `${k} confirmed block${k === 1 ? "" : "s"}. `
     + (project.name && !project.dirty ? `Saved in samples/projects/${project.name}/.`
+       + (project.libraryAdded != null ? ` ${plural(project.libraryAdded, "confirmed block")} put in the library.` : "")
        : project.name ? "Changes since the last save are kept in this page only." : "Kept in this page only until you click Save project.");
 }
 const pic = (id) => `/api/blocks/${encodeURIComponent(id)}.png`;
@@ -958,17 +970,46 @@ function renderDetail() {
 }
 // The builder's pick. Picking the top guess confirms it; any other block is a correction. Either way the marker
 // becomes a confirmed block of the project.
-// Opt-in sharing: off by default and on for this page only; a correction (not a confirmation) is appended to a local
-// file when it is on.
-function shareCorrection(m) {
-  if (!$("shareToggle").checked || !m.fix || !m.fix.wrong || !m.crop) return;
-  fetch("/api/share_correction", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ block_id: m.fix.block_id, crop: m.crop }) })
-    .then((r) => { if (!r.ok) showError("Sharing the correction failed."); }).catch(() => showError("Sharing the correction failed."));
+// ---------- corrections library (app/library.py) ----------
+// The sharing switch: off by default; once turned on it stays on in this browser until turned off. On: Save project
+// puts the project's confirmed blocks in samples/library/, and every identify and re-check also sends the library
+// flag, so the server adds other projects' entries after this project's own confirmed blocks (same gate).
+const sharing = () => $("shareToggle").checked;
+try { $("shareToggle").checked = localStorage.getItem("mbi.shareLibrary") === "1"; } catch (e) {}
+$("shareToggle").addEventListener("change", () => {
+  try { localStorage.setItem("mbi.shareLibrary", sharing() ? "1" : "0"); } catch (e) {}
+  loadLibrary();
+});
+let lib = { entries: [], projects: [] };
+function loadLibrary() {
+  fetch("/api/library").then((r) => r.json()).then((d) => { lib = d; renderLibrary(); }).catch(() => {});
 }
+function renderLibrary() {
+  const n = lib.entries.length;
+  $("libPanel").hidden = !n && !sharing();
+  $("libSum").textContent = `Library: ${plural(n, "confirmed block")} from ${plural(lib.projects.length, "project")}`
+    + (sharing() ? "" : " (not used: the switch is off)");
+  const by = new Map();
+  lib.entries.forEach((e) => by.set(e.block_id, (by.get(e.block_id) || []).concat([e])));
+  const rowsH = [...by].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).map(([id, es]) =>
+    `<div class="lbt"><img src="${pic(id)}" alt=""><code title="${esc(id)}">${esc(id)}</code><span class="muted">×${es.length}</span></div>`
+    + es.map((e) => `<div class="lbe"><img src="/api/library/${esc(e.id)}.png" alt=""><span title="${esc(e.added_at)}">from ${esc(e.source)}</span>`
+      + `<button class="link" data-del="${esc(e.id)}" title="Delete this entry from the library">Delete</button></div>`).join("")).join("");
+  $("libBody").innerHTML = (n ? rowsH + '<div style="margin-top:8px"><button class="link" id="libDelAll">Delete all</button></div>'
+    : '<p class="muted small">Empty. Save a project with the switch on to add its confirmed blocks.</p>');
+  $("libBody").querySelectorAll("button[data-del]").forEach((b) => b.addEventListener("click", async () => {
+    await fetch(`/api/library/${encodeURIComponent(b.dataset.del)}`, { method: "DELETE" }).catch(() => {});
+    loadLibrary();
+  }));
+  if ($("libDelAll")) $("libDelAll").addEventListener("click", async () => {
+    if (!confirm(`Delete all ${plural(n, "entry", "entries")} from the library? Your saved projects are not changed.`)) return;
+    await fetch("/api/library", { method: "DELETE" }).catch(() => {});
+    loadLibrary();
+  });
+}
+loadLibrary();
 function setFix(m, id) {
   m.fix = { block_id: id, wrong: id !== finalId(m.result) }; project.dirty = true;
-  shareCorrection(m);
   if (!(carry && carry.at >= 0 && carry.ids.includes(m.id))) offerCarry(m);   // while reviewing, keep the list
   renderAll();
 }
@@ -1048,9 +1089,14 @@ function details(r) {
   } else {
     h += `<p>${esc(r.reason || "")}</p>`;
   }
-  if (r.memory) h += `<p>Shown ${r.memory.examples.length} block${r.memory.examples.length === 1 ? "" : "s"} you confirmed in this build `
-    + `as examples (evidence, not a restriction): ${r.memory.examples.map((x) => `<code>${esc(x)}</code>`).join(", ")}. `
-    + `Nearest confirmed block by colour: <code>${esc(r.memory.nearest_confirmed || "–")}</code>.</p>`;
+  if (r.memory) {
+    const ob = r.memory.examples_other_build || [], own = r.memory.examples.length - ob.length;
+    h += `<p>Shown ${plural(r.memory.examples.length, "block")} you confirmed as examples (evidence, not a restriction)`
+      + (ob.length ? `, ${own} in this build and ${ob.length} confirmed in another build` : "") + ": "
+      + (r.memory.examples.map((x) => `<code>${esc(x)}</code>`).join(", ") || "none close enough in colour") + ". "
+      + (r.memory.gated_out ? `${plural(r.memory.gated_out, "confirmed block")} not shown: not close in colour. ` : "")
+      + `Nearest confirmed block by colour: <code>${esc(r.memory.nearest_confirmed || "–")}</code>.</p>`;
+  }
   return `<details style="margin-top:8px"><summary>Details</summary>${h}</details>`;
 }
 // The markers on the shown screenshot.
@@ -1335,7 +1381,6 @@ async function setPartFix(i, id) {
   const M = project.model, first = (M.data.parts[i].options[0] || {}).block_id || null;
   M.fixes[i] = { block_id: id, wrong: id !== first }; project.dirty = true;
   await ensureCrop(i);
-  shareCorrection({ fix: M.fixes[i], crop: M.crops[i] });
   if (!(carry && carry.kind === "part" && carry.at >= 0 && carry.ids.includes(i))) {
     const ids = M.fixes[i].wrong && first ? M.data.parts.map((p, k) => k).filter((k) => k !== i && !M.fixes[k] && partShown(k) === first) : [];
     carry = ids.length ? { kind: "part", from: first, to: id, ids, at: -1 } : null;

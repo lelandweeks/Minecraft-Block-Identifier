@@ -58,6 +58,13 @@ WORDING = {
     },
 }
 DEFAULT_WORDING = "A"
+# Corrections library (PR #12, app/library.py): blocks the builder confirmed in ANOTHER build. They come after this
+# build's own confirmed blocks (an example slot goes to them only when this build's own close ones run out), under the
+# same gate, and are marked. When none is shown, the wording above is unchanged (so are the requests).
+OTHER_BUILD_HEAD = ("Blocks the builder has already confirmed, nearest in colour to the boxed block: in this build, or "
+                    "in another build of theirs where marked. They are evidence, not a restriction: the boxed block may "
+                    "be a block that is not confirmed yet. Each is a close-up from the builder's screenshots:")
+OTHER_BUILD_ITEM = "Confirmed by the builder in another build: {block_id}"
 
 
 @dataclass
@@ -66,6 +73,7 @@ class Confirmed:
     block_id: str
     crop: Image.Image
     source: str = ""                 # the screenshot it came from (name or id); not sent to the model
+    other_build: bool = False        # from the corrections library: confirmed in another build
     _feat: np.ndarray | None = field(default=None, repr=False)
 
     @property
@@ -82,8 +90,9 @@ def colour_feature(crop: Image.Image) -> np.ndarray:
 
 
 def _ranked(memory: list[Confirmed], target: np.ndarray) -> list[tuple[float, Confirmed]]:
+    """Nearest first; this build's own confirmed blocks before any from another build."""
     out = [(distance(c, target), c) for c in memory]
-    out.sort(key=lambda x: (x[0], x[1].block_id))
+    out.sort(key=lambda x: (x[1].other_build, x[0], x[1].block_id))
     return out
 
 
@@ -136,9 +145,10 @@ def content(examples: list[Confirmed], wording: str = DEFAULT_WORDING) -> list[d
     from app.client import image_block
     from app.pipeline import _fit
     w = WORDING[wording]
-    out: list[dict] = [{"type": "text", "text": w["head"]}]
+    other = any(c.other_build for c in examples)
+    out: list[dict] = [{"type": "text", "text": OTHER_BUILD_HEAD if other else w["head"]}]
     for c in examples:
-        out += [{"type": "text", "text": w["item"].format(block_id=c.block_id)},
+        out += [{"type": "text", "text": (OTHER_BUILD_ITEM if c.other_build else w["item"]).format(block_id=c.block_id)},
                 image_block(_fit(c.crop.convert("RGB"), EXAMPLE_MIN, EXAMPLE_MAX))]
     return out
 

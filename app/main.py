@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 
-from app import (assets, demo, fixture, light, lookup, markers, matlookup, memory, pipeline, projects, realfix, recheck,
+from app import (assets, demo, fixture, library, light, lookup, markers, matlookup, memory, pipeline, projects, realfix, recheck,
                  shapes, states)
 from app.client import PRICES, BudgetExceeded, ModelClient, ModelError
 from app.config import ConfigError, settings
@@ -264,7 +264,8 @@ async def screenshot(file: UploadFile = File(...)) -> dict:
 @app.post("/api/identify_box")
 async def identify_box(box: str = Form(...), screenshot_id: str = Form(""), file: UploadFile | None = File(None),
                        method: str = Form(""), correction: str = Form(""), memory_json: str = Form("", alias="memory"),
-                       votes: int = Form(0), whole_build: str | None = Form(None)) -> JSONResponse:
+                       votes: int = Form(0), whole_build: str | None = Form(None), use_library: str = Form("", alias="library"),
+                       project_name: str = Form("", alias="project")) -> JSONResponse:
     """Method F/G/H/H2/H3: material + shape, with the app's settings (model, effort, votes, palette hint, whole-
     screenshot context, options, shape filter). Preferred: `screenshot_id` from /api/screenshot and `box` = JSON
     [x0, y0, x1, y1] in the whole screenshot. Older form: `file` = a region of the screenshot and `box` inside it
@@ -273,7 +274,9 @@ async def identify_box(box: str = Form(...), screenshot_id: str = Form(""), file
     project's confirmed blocks [{block_id, crop (PNG data URL of the raw screenshot pixels), correction (that
     screenshot's)}]; used only when APP_MEMORY is on (app/memory.py). `votes` (1 to APP_VOTES) = fewer runs (a 3D
     part's re-check uses 1, like the build). `whole_build` (sent for a 3D part, may be empty) = the reconstruction's own
-    block: the answer then carries the part's new options and state by the 3D model's rule (app/recheck.py)."""
+    block: the answer then carries the part's new options and state by the 3D model's rule (app/recheck.py).
+    `library` = "1" (the sharing switch is on): the corrections library's entries from other projects than `project`
+    are added after the project's own confirmed blocks (app/library.py)."""
     m = (method or settings.app_method).upper()
     if m not in pipeline.MODELS:
         raise HTTPException(400, f"identify_box runs method {', '.join(pipeline.MODELS)}, not {m!r}.")
@@ -291,6 +294,8 @@ async def identify_box(box: str = Form(...), screenshot_id: str = Form(""), file
         raise HTTPException(400, "Send screenshot_id (from /api/screenshot) or a file.")
     b = _box(img, box)
     confirmed = _memory(memory_json) if settings.app_memory else []
+    if settings.app_memory and use_library == "1":
+        confirmed += library.confirmed(exclude_source=project_name)
     if not 0 <= votes <= settings.app_votes:
         raise HTTPException(400, f"votes must be 1 to {settings.app_votes}.")
     client = get_client()
@@ -400,9 +405,10 @@ async def analyze_upload(file: UploadFile = File(...)) -> JSONResponse:
 
 @app.post("/api/project/save")
 async def project_save(name: str = Form(...), project: str = Form(...),
-                       shots: list[UploadFile] = File(default=[])) -> dict:
+                       shots: list[UploadFile] = File(default=[]), share: str = Form("")) -> dict:
     """Write the project the page holds: `project` = its JSON (screenshots listed by key); `shots` = screenshot files
-    named <key> (only those not saved under this name before need to be sent)."""
+    named <key> (only those not saved under this name before need to be sent). `share` = "1" (the sharing switch is
+    on): the project's confirmed blocks also go into the corrections library, replacing its earlier entries."""
     try:
         data = json.loads(project)
         assert isinstance(data, dict)
@@ -415,9 +421,12 @@ async def project_save(name: str = Form(...), project: str = Form(...),
             raise HTTPException(400, "A screenshot is larger than 20 MB.")
         files.append((Path(f.filename or "").stem, f.content_type, b))
     try:
-        return projects.save(name, data, files)
+        out = projects.save(name, data, files)
     except ValueError as e:
         raise HTTPException(400, str(e))
+    if share == "1":
+        out["library"] = library.add_project(out["name"], data, lambda k: projects.shot_path(out["name"], k))
+    return out
 
 
 @app.get("/api/projects")
@@ -503,27 +512,33 @@ def model_job(job_id: str) -> dict:
     return out
 
 
-# ---------- opt-in sharing: appended to a local file only (samples/ is git-ignored); nothing leaves the machine ----------
+# ---------- corrections library (app/library.py): samples/library/, git-ignored; nothing leaves the machine ----------
 
-SHARED = projects.PROJECTS_DIR.parent / "shared_corrections.jsonl"
+@app.get("/api/library")
+def library_list() -> dict:
+    es = library.entries()
+    return {"entries": es, "projects": sorted({e["source"] for e in es})}
 
 
-@app.post("/api/share_correction")
-def share_correction(payload: dict = Body(...)) -> dict:
-    """Called by the page only when the builder has turned on "Share my corrections" and made a correction.
-    Writes exactly: the block ID the builder chose and the crop (PNG data URL of the box). No screenshot, no file or
-    project names."""
-    right, crop = (str(payload.get(k, "")) for k in ("block_id", "crop"))
-    if not assets.is_valid(right) or not crop.startswith("data:image/png;base64,") or len(crop) > 2_000_000:
-        raise HTTPException(400, "Need block_id (a known block) and crop (a PNG data URL).")
+@app.get("/api/library/{entry_id}.png")
+def library_crop(entry_id: str) -> FileResponse:
     try:
-        memory.decode_crop(crop)
-    except (ValueError, OSError, UnidentifiedImageError):
-        raise HTTPException(400, "The crop could not be read.")
-    SHARED.parent.mkdir(exist_ok=True)
-    with SHARED.open("a") as f:
-        f.write(json.dumps({"block_id": right, "crop": crop}) + "\n")
-    return {"path": "samples/shared_corrections.jsonl" if SHARED.is_relative_to(projects.REPO_ROOT) else str(SHARED)}
+        return FileResponse(library.crop_path(entry_id), media_type="image/png")
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.delete("/api/library/{entry_id}")
+def library_delete(entry_id: str) -> dict:
+    try:
+        return {"left": library.delete(entry_id)}
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.delete("/api/library")
+def library_delete_all() -> dict:
+    return {"deleted": library.delete_all()}
 
 
 # ---------- /evals: every result in the project, read from the committed result files (no model calls) ----------

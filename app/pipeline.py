@@ -583,7 +583,8 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
         "correction": corr.to_json(), "block_luma": round(light.block_luma(fg), 2), "mask_fill": round(fg.fill, 3),
         "memory": {"examples": [c.block_id for c in mem_ex], "confirmed_materials": mem_opts,
                    "nearest_confirmed": mem_nearest, "gate": gate, "gated_out": len(memory) - len(usable),
-                   "example_sources": [c.source for c in mem_ex]} if memory else None,
+                   "example_sources": [c.source for c in mem_ex],
+                   "examples_other_build": [c.block_id for c in mem_ex if c.other_build]} if memory else None,
     }
     return result, {"cost": sum(_fresh(r) for r in calls), "usage": [r.usage for r in calls],
                     "cost_at_call": sum(r.cost_usd for r in calls), "cached": all(r.cached for r in calls)}
