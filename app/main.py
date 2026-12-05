@@ -11,7 +11,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, UnidentifiedImageError
 
-from app import assets, fixture, light, lookup, markers, matlookup, pipeline, projects, realfix, shapes
+from app import assets, fixture, light, lookup, markers, matlookup, memory, pipeline, projects, realfix, shapes
 from app.client import PRICES, BudgetExceeded, ModelClient, ModelError
 from app.config import ConfigError, settings
 from app.verify import analyze, identify_crop
@@ -87,7 +87,7 @@ def config() -> dict:
             "unsure_threshold": settings.unsure_threshold,
             "lookup_distance_threshold": (settings.lookup_distance_threshold_d if settings.app_method == "D"
                                           else settings.lookup_distance_threshold),
-            "click_crop_px": settings.click_crop_px,
+            "click_crop_px": settings.click_crop_px, "memory": settings.app_memory,
             "dark_luma": light.DARK_LUMA}   # the page flags a box whose block_luma is below this as too dark
 
 
@@ -232,12 +232,15 @@ async def screenshot(file: UploadFile = File(...)) -> dict:
 
 @app.post("/api/identify_box")
 async def identify_box(box: str = Form(...), screenshot_id: str = Form(""), file: UploadFile | None = File(None),
-                       method: str = Form(""), correction: str = Form("")) -> JSONResponse:
+                       method: str = Form(""), correction: str = Form(""), memory_json: str = Form("", alias="memory")
+                       ) -> JSONResponse:
     """Method F/G/H/H2/H3: material + shape, with the app's settings (model, effort, votes, palette hint, whole-
     screenshot context, options, shape filter). Preferred: `screenshot_id` from /api/screenshot and `box` = JSON
     [x0, y0, x1, y1] in the whole screenshot. Older form: `file` = a region of the screenshot and `box` inside it
     (no whole-screenshot context, no palette). `correction` = JSON {gain, factors, calibrated_with}; without a
-    calibration the server uses its own auto-exposure gain for the whole screenshot."""
+    calibration the server uses its own auto-exposure gain for the whole screenshot. `memory` = JSON list of the
+    project's confirmed blocks [{block_id, crop (PNG data URL of the raw screenshot pixels), correction (that
+    screenshot's)}]; used only when APP_MEMORY is on (app/memory.py)."""
     m = (method or settings.app_method).upper()
     if m not in pipeline.MODELS:
         raise HTTPException(400, f"identify_box runs method {', '.join(pipeline.MODELS)}, not {m!r}.")
@@ -254,19 +257,49 @@ async def identify_box(box: str = Form(...), screenshot_id: str = Form(""), file
     else:
         raise HTTPException(400, "Send screenshot_id (from /api/screenshot) or a file.")
     b = _box(img, box)
+    confirmed = _memory(memory_json) if settings.app_memory else []
     client = get_client()
     pal = (shot or {}).get("palette") or None
     result, cost = await _run(pipeline.identify_box_voted(
         client, img, b, m, votes=settings.app_votes, effort=settings.app_effort, correction=corr,
         model=settings.app_model or None, palette=pal if settings.app_palette_hint else None,
         context=settings.app_context and shot is not None, n_options=settings.app_options,
-        shape_filter=settings.app_shape_filter, palette_signal=[x["block_id"] for x in pal] if pal else None))
+        shape_filter=settings.app_shape_filter, palette_signal=[x["block_id"] for x in pal] if pal else None,
+        memory=confirmed or None))
     result["new_cost_usd"] = round(cost["cost"], 6)
     result["box_size"] = [round(b[2] - b[0]), round(b[3] - b[1])]
     result["spend"] = client.spend.summary()
     result["app_spend"] = spend_info()
     result["top3_blocks"] = top3_blocks(result)
     return JSONResponse(result)
+
+
+MAX_MEMORY = 500
+
+
+def _memory(raw: str) -> list[memory.Confirmed]:
+    """The project's confirmed blocks as sent by the page; each crop gets its own screenshot's correction."""
+    if not raw:
+        return []
+    try:
+        items = json.loads(raw)
+        assert isinstance(items, list)
+    except (ValueError, AssertionError):
+        raise HTTPException(400, "memory must be a JSON list.")
+    out = []
+    for it in items[-MAX_MEMORY:]:
+        bid = str(it.get("block_id", "")).removeprefix("minecraft:")
+        if not assets.is_valid(bid):
+            continue
+        try:
+            crop = memory.decode_crop(str(it.get("crop", "")))
+            corr = light.Correction.from_json(it.get("correction") or None)
+        except (ValueError, TypeError, AttributeError, OSError, UnidentifiedImageError):
+            raise HTTPException(400, f"memory: the crop for {bid} could not be read.")
+        if min(crop.size) < 4:
+            continue
+        out.append(memory.Confirmed(bid, corr.apply(crop), str(it.get("screenshot", ""))))
+    return out
 
 
 def top3_blocks(r: dict) -> list[dict]:

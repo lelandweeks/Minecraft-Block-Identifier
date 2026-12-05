@@ -424,6 +424,9 @@ async function identify(box, kind) {
         body.append("screenshot_id", s.sid);
         body.append("box", JSON.stringify(box));
         body.append("correction", JSON.stringify(s.correction));
+        const conf = cfg.memory ? confirmations() : [];   // learning from the builder's confirmed blocks (APP_MEMORY)
+        if (conf.length) body.append("memory", JSON.stringify(conf.map((c) =>
+          ({ block_id: c.block_id, crop: c.crop, correction: c.correction, screenshot: c.screenshot }))));
         const resp = await fetch("/api/identify_box", { method: "POST", body });
         data = await resp.json().catch(() => ({}));
         if (resp.status === 410 && attempt === 0) { s.sid = null; await uploadShot(s); continue; }
@@ -703,6 +706,9 @@ function details(r) {
   } else {
     h += `<p>${esc(r.reason || "")}</p>`;
   }
+  if (r.memory) h += `<p>Shown ${r.memory.examples.length} block${r.memory.examples.length === 1 ? "" : "s"} you confirmed in this build `
+    + `as examples (evidence, not a restriction): ${r.memory.examples.map((x) => `<code>${esc(x)}</code>`).join(", ")}. `
+    + `Nearest confirmed block by colour: <code>${esc(r.memory.nearest_confirmed || "–")}</code>.</p>`;
   return `<details style="margin-top:8px"><summary>Details</summary>${h}</details>`;
 }
 // The markers on the shown screenshot.

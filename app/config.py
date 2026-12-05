@@ -68,6 +68,7 @@ class Settings:
     app_options: int      # material options shown to call 2 (lookup top n-3 + the model's 3 guesses)
     app_shape_filter: bool  # drop lookup candidates whose shape is "other" when the box's shape is a building shape
     app_votes: int        # runs per box; majority answer for material and for shape
+    app_memory: bool      # show the model the project's confirmed blocks (app/memory.py); none confirmed = no change
     cache_dir: Path
 
     @classmethod
@@ -141,6 +142,9 @@ class Settings:
             app_options=int(env("APP_OPTIONS", "13")),
             app_shape_filter=env("APP_SHAPE_FILTER", "0") == "1",
             app_votes=int(env("APP_VOTES", "3")),
+            # Project memory (PR #9): on by default. With no confirmed blocks the requests are byte-identical to the
+            # merged pipeline, so cached answers still apply.
+            app_memory=env("APP_MEMORY", "1") == "1",
             cache_dir=Path(env("CACHE_DIR", str(REPO_ROOT / "cache"))),
         )
 
