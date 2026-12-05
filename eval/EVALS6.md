@@ -67,6 +67,16 @@ Top block's score = material score x shape score, each the mean over the 3 runs.
 | 0.50-0.75 | 9 | 7 of 9 (78%) |
 | 0.75-1.00 | 10 | 10 of 10 (100%) |
 
+### States shown in the app
+
+Likely right = top score 0.75 or higher and the 3 runs agree; Unsure = the runs disagree or the box is too dark; Check this = everything else (app/states.py). The 0.75 band was fixed in pull request #9 before its runs were looked at; the states were built afterwards, on these same boxes, after seeing that band right on 26 of 26. So this table describes the stored runs; it is not a fresh test of the rule.
+
+| State | Boxes | Right |
+|---|---|---|
+| Likely right | 10 | 10 of 10 (100%) |
+| Check this | 26 | 13 of 26 (50%) |
+| Unsure | 5 | 3 of 5 (60%) |
+
 ## Development: 58 Crimson Hearth boxes (58 boxes)
 
 The default (F, Claude Fable, 3 runs, majority) gets **33 of 58 (57%)** exactly right.
@@ -149,3 +159,13 @@ Top block's score = material score x shape score, each the mean over the 3 runs.
 | 0.25-0.50 | 24 | 9 of 24 (38%) |
 | 0.50-0.75 | 12 | 7 of 12 (58%) |
 | 0.75-1.00 | 16 | 16 of 16 (100%) |
+
+### States shown in the app
+
+Likely right = top score 0.75 or higher and the 3 runs agree; Unsure = the runs disagree or the box is too dark; Check this = everything else (app/states.py). The 0.75 band was fixed in pull request #9 before its runs were looked at; the states were built afterwards, on these same boxes, after seeing that band right on 26 of 26. So this table describes the stored runs; it is not a fresh test of the rule.
+
+| State | Boxes | Right |
+|---|---|---|
+| Likely right | 16 | 16 of 16 (100%) |
+| Check this | 30 | 14 of 30 (47%) |
+| Unsure | 12 | 3 of 12 (25%) |

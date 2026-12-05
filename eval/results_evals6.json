@@ -242,6 +242,20 @@
 "right": 16
 }
 ],
+"states": {
+"likely": {
+"n": 16,
+"right": 16
+},
+"check": {
+"n": 30,
+"right": 14
+},
+"unsure": {
+"n": 12,
+"right": 3
+}
+},
 "per_box": [
 {
 "box": "Screenshot_2026-11-02_at_9_13_28_AM|1|487,430,539,477|polished_tuff_stairs",
@@ -252,6 +266,7 @@
 "polished_andesite"
 ],
 "agreement": 2,
+"state": "unsure",
 "score": 0.34
 },
 {
@@ -263,6 +278,7 @@
 "clay"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.55
 },
 {
@@ -274,6 +290,7 @@
 "terracotta"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.4628
 },
 {
@@ -285,6 +302,7 @@
 "stripped_pale_oak_log"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.5378
 },
 {
@@ -296,6 +314,7 @@
 "clay"
 ],
 "agreement": 2,
+"state": "unsure",
 "score": 0.36
 },
 {
@@ -307,6 +326,7 @@
 "polished_calcite"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.8245
 },
 {
@@ -318,6 +338,7 @@
 "stone_stairs"
 ],
 "agreement": 2,
+"state": "unsure",
 "score": 0.3322
 },
 {
@@ -329,6 +350,7 @@
 "stripped_pale_oak_log"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.78
 },
 {
@@ -340,6 +362,7 @@
 "pale_oak_stairs"
 ],
 "agreement": 2,
+"state": "unsure",
 "score": 0.1834
 },
 {
@@ -351,6 +374,7 @@
 "polished_tuff_stairs"
 ],
 "agreement": 2,
+"state": "unsure",
 "score": 0.2942
 },
 {
@@ -362,6 +386,7 @@
 "quartz_block"
 ],
 "agreement": 2,
+"state": "unsure",
 "score": 0.3483
 },
 {
@@ -373,6 +398,7 @@
 "snow_brick_slab"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.3417
 },
 {
@@ -384,6 +410,7 @@
 "gravel"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.48
 },
 {
@@ -395,6 +422,7 @@
 "cherry_log"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.5497
 },
 {
@@ -406,6 +434,7 @@
 "orange_terracotta"
 ],
 "agreement": 2,
+"state": "unsure",
 "score": 0.2
 },
 {
@@ -417,6 +446,7 @@
 "chiseled_tuff_bricks"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.4266
 },
 {
@@ -428,6 +458,7 @@
 "black_wool_slab"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.2666
 },
 {
@@ -439,6 +470,7 @@
 "polished_diorite"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.5625
 },
 {
@@ -450,6 +482,7 @@
 "white_stained_glass"
 ],
 "agreement": 2,
+"state": "unsure",
 "score": 0.4
 },
 {
@@ -461,6 +494,7 @@
 "snow_bricks"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.5067
 },
 {
@@ -472,6 +506,7 @@
 "andesite"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.43
 },
 {
@@ -483,6 +518,7 @@
 "chiseled_red_sandstone"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.6267
 },
 {
@@ -494,6 +530,7 @@
 "pearlescent_froglight"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.63
 },
 {
@@ -505,6 +542,7 @@
 "pearlescent_froglight"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.39
 },
 {
@@ -516,6 +554,7 @@
 "stone"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.48
 },
 {
@@ -527,6 +566,7 @@
 "tuff_brick_stairs"
 ],
 "agreement": 1,
+"state": "unsure",
 "score": 0.15
 },
 {
@@ -538,6 +578,7 @@
 "waxed_copper_lantern"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.8407
 },
 {
@@ -549,6 +590,7 @@
 "smooth_quartz_slab"
 ],
 "agreement": 2,
+"state": "unsure",
 "score": 0.22
 },
 {
@@ -560,6 +602,7 @@
 "stripped_acacia_wood"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.3
 },
 {
@@ -571,6 +614,7 @@
 "pale_oak_trapdoor"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.44
 },
 {
@@ -582,6 +626,7 @@
 "clay"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.48
 },
 {
@@ -593,6 +638,7 @@
 "soul_lantern"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.9021
 },
 {
@@ -604,6 +650,7 @@
 "sweet_berry_bush"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.9021
 },
 {
@@ -615,6 +662,7 @@
 "bush"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.8075
 },
 {
@@ -626,6 +674,7 @@
 "andesite"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.4134
 },
 {
@@ -637,6 +686,7 @@
 "white_stained_glass"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.38
 },
 {
@@ -648,6 +698,7 @@
 "polished_calcite_brick_stairs"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.2833
 },
 {
@@ -659,6 +710,7 @@
 "white_stained_glass_pane"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.46
 },
 {
@@ -670,6 +722,7 @@
 "mycelium"
 ],
 "agreement": 2,
+"state": "unsure",
 "score": 0.2444
 },
 {
@@ -681,6 +734,7 @@
 "mangrove_stairs"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.7066
 },
 {
@@ -692,6 +746,7 @@
 "infested_stone_bricks"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.5866
 },
 {
@@ -703,6 +758,7 @@
 "pumpkin"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.81
 },
 {
@@ -714,6 +770,7 @@
 "smoker"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.819
 },
 {
@@ -725,6 +782,7 @@
 "blast_furnace"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.782
 },
 {
@@ -736,6 +794,7 @@
 "jungle_planks"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.81
 },
 {
@@ -747,6 +806,7 @@
 "barrel"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.8392
 },
 {
@@ -758,6 +818,7 @@
 "brown_mushroom_block"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.2928
 },
 {
@@ -769,6 +830,7 @@
 "damaged_anvil"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.475
 },
 {
@@ -780,6 +842,7 @@
 "oak_planks"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.8217
 },
 {
@@ -791,6 +854,7 @@
 "mycelium"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.81
 },
 {
@@ -802,6 +866,7 @@
 "loom"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.7905
 },
 {
@@ -813,6 +878,7 @@
 "barrel"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.9215
 },
 {
@@ -824,6 +890,7 @@
 "light_blue_terracotta"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.68
 },
 {
@@ -835,6 +902,7 @@
 "diorite"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.5866
 },
 {
@@ -846,6 +914,7 @@
 "spruce_planks"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.54
 },
 {
@@ -857,6 +926,7 @@
 "powered_rail"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.9409
 },
 {
@@ -868,6 +938,7 @@
 "shelf_mushroom"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.267
 },
 {
@@ -879,6 +950,7 @@
 "brown_shulker_box"
 ],
 "agreement": 2,
+"state": "unsure",
 "score": 0.1834
 }
 ]
@@ -1062,6 +1134,20 @@
 "right": 10
 }
 ],
+"states": {
+"likely": {
+"n": 10,
+"right": 10
+},
+"check": {
+"n": 26,
+"right": 13
+},
+"unsure": {
+"n": 5,
+"right": 3
+}
+},
 "per_box": [
 {
 "box": "Screenshot_2026-12-04_at_7_39_35_PM|1|859,747,912,808|spruce_trapdoor",
@@ -1072,6 +1158,7 @@
 "dark_oak_trapdoor"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.6658
 },
 {
@@ -1083,6 +1170,7 @@
 "waxed_copper_lantern"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.873
 },
 {
@@ -1094,6 +1182,7 @@
 "flowering_azalea_leaves"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.744
 },
 {
@@ -1105,6 +1194,7 @@
 "spruce_wood"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.48
 },
 {
@@ -1116,6 +1206,7 @@
 "smooth_stone_slab"
 ],
 "agreement": 2,
+"state": "unsure",
 "score": 0.4534
 },
 {
@@ -1127,6 +1218,7 @@
 "pink_concrete"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.765
 },
 {
@@ -1138,6 +1230,7 @@
 "cracked_polished_blackstone_bricks"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.36
 },
 {
@@ -1149,6 +1242,7 @@
 "azalea_leaves"
 ],
 "agreement": 2,
+"state": "unsure",
 "score": 0.3911
 },
 {
@@ -1160,6 +1254,7 @@
 "spruce_log"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.2267
 },
 {
@@ -1171,6 +1266,7 @@
 "dark_oak_trapdoor"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.75
 },
 {
@@ -1182,6 +1278,7 @@
 "purpur_pillar"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.8245
 },
 {
@@ -1193,6 +1290,7 @@
 "purple_terracotta"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.34
 },
 {
@@ -1204,6 +1302,7 @@
 "smooth_stone_slab"
 ],
 "agreement": 2,
+"state": "unsure",
 "score": 0.32
 },
 {
@@ -1215,6 +1314,7 @@
 "flowering_azalea_leaves"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.4533
 },
 {
@@ -1226,6 +1326,7 @@
 "stripped_cherry_log"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.6805
 },
 {
@@ -1237,6 +1338,7 @@
 "stripped_cherry_log"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.3916
 },
 {
@@ -1248,6 +1350,7 @@
 "spruce_trapdoor"
 ],
 "agreement": 2,
+"state": "unsure",
 "score": 0.36
 },
 {
@@ -1259,6 +1362,7 @@
 "jungle_slab"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.4534
 },
 {
@@ -1270,6 +1374,7 @@
 "composter"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.72
 },
 {
@@ -1281,6 +1386,7 @@
 "pearlescent_froglight"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.776
 },
 {
@@ -1292,6 +1398,7 @@
 "cracked_stone_bricks"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.44
 },
 {
@@ -1303,6 +1410,7 @@
 "crimson_trapdoor"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.795
 },
 {
@@ -1314,6 +1422,7 @@
 "mossy_cobblestone"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.54
 },
 {
@@ -1325,6 +1434,7 @@
 "magenta_banner"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.3
 },
 {
@@ -1336,6 +1446,7 @@
 "bamboo_trapdoor"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.7067
 },
 {
@@ -1347,6 +1458,7 @@
 "dark_oak_trapdoor"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.48
 },
 {
@@ -1358,6 +1470,7 @@
 "birch_fence_gate"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.51
 },
 {
@@ -1369,6 +1482,7 @@
 "oak_fence"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.4083
 },
 {
@@ -1380,6 +1494,7 @@
 "crimson_trapdoor"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.765
 },
 {
@@ -1391,6 +1506,7 @@
 "infested_stone_bricks"
 ],
 "agreement": 2,
+"state": "unsure",
 "score": 0.32
 },
 {
@@ -1402,6 +1518,7 @@
 "polished_andesite_slab"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.2956
 },
 {
@@ -1413,6 +1530,7 @@
 "stripped_cherry_log"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.68
 },
 {
@@ -1424,6 +1542,7 @@
 "barrel"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.6666
 },
 {
@@ -1435,6 +1554,7 @@
 "stone_bricks"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.48
 },
 {
@@ -1446,6 +1566,7 @@
 "potted_azalea_bush"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.75
 },
 {
@@ -1457,6 +1578,7 @@
 "flowering_azalea_leaves"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.4675
 },
 {
@@ -1468,6 +1590,7 @@
 "stripped_cherry_log"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.44
 },
 {
@@ -1479,6 +1602,7 @@
 "cracked_polished_blackstone_bricks"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.35
 },
 {
@@ -1490,6 +1614,7 @@
 "waxed_copper_lantern"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.873
 },
 {
@@ -1501,6 +1626,7 @@
 "pale_oak_trapdoor"
 ],
 "agreement": 3,
+"state": "likely",
 "score": 0.765
 },
 {
@@ -1512,6 +1638,7 @@
 "oak_fence"
 ],
 "agreement": 3,
+"state": "check",
 "score": 0.4666
 }
 ]
