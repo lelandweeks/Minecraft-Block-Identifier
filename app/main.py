@@ -2,13 +2,16 @@
 automatic region finder. Serves the static page."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import io
 import json
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 
 from app import assets, demo, fixture, light, lookup, markers, matlookup, memory, pipeline, projects, realfix, shapes, states
@@ -21,6 +24,7 @@ ALLOWED_TYPES = {"image/png", "image/jpeg", "image/jpg"}
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
 app = FastAPI(title="Minecraft Block Identifier")
+app.mount("/static", StaticFiles(directory=STATIC), name="static")   # vendored three.js (app/static/vendor)
 _client: ModelClient | None = None
 
 
@@ -99,6 +103,29 @@ def block_picture(block_id: str) -> FileResponse:
     if not assets.is_valid(block_id):  # also blocks path traversal
         raise HTTPException(404, "Unknown block ID")
     return FileResponse(assets.render_path(block_id), media_type="image/png")
+
+
+@app.get("/api/textures/{block_id}.png")
+def block_texture(block_id: str) -> Response:
+    """A block's flat texture (first frame of an animated strip), read from the local asset folder at runtime; the
+    3D view draws blocks with it. Falls back to the block's material's texture."""
+    if not assets.is_valid(block_id):
+        raise HTTPException(404, "Unknown block ID")
+    data = _texture_png(block_id)
+    if data is None:
+        raise HTTPException(404, "No texture for this block")
+    return Response(data, media_type="image/png", headers={"Cache-Control": "max-age=3600"})
+
+
+@lru_cache(maxsize=512)
+def _texture_png(block_id: str) -> bytes | None:
+    for bid in (block_id, shapes.material_of(block_id)):
+        if bid and assets.texture_path(bid).is_file():
+            img = assets._first_frame(Image.open(assets.texture_path(bid)).convert("RGBA"))
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            return buf.getvalue()
+    return None
 
 
 async def _read_image(file: UploadFile) -> Image.Image:
@@ -391,6 +418,53 @@ def project_shot(name: str, key: str) -> FileResponse:
         return FileResponse(projects.shot_path(name, key))
     except ValueError as e:
         raise HTTPException(404, str(e))
+
+
+# ---------- 3D model of the build (app/model3d) ----------
+
+@app.get("/api/model/plan")
+def model_plan(keys: str = "") -> dict:
+    """Before "Build model": the projected cost of a live build and the room left under the app's cap."""
+    from app.model3d import view
+    ks = [k for k in keys.split(",") if k]
+    info = spend_info()
+    return {"saved": None, "demo": settings.app_demo, "n_screenshots": len(ks),
+            "projected_usd": view.projected_usd(len(ks)),
+            "room_usd": round(info["cap_usd"] - info["usd"], 2), "caption": view.CAPTION}
+
+
+@app.post("/api/model/build")
+async def model_build(keys: str = Form(...)) -> dict:
+    """Start building the 3D model for the project's screenshots (ids from /api/screenshot, in the project's order).
+    Returns a job; poll /api/model/job/<id> for progress and the model."""
+    from app.model3d import jobs
+    try:
+        ks = [str(k) for k in json.loads(keys)]
+    except ValueError:
+        raise HTTPException(400, "keys must be a JSON list of screenshot ids.")
+    if not ks:
+        raise HTTPException(400, "The project has no screenshots.")
+    missing = [k for k in ks if k not in _shots]
+    if missing:
+        raise HTTPException(410, "The server no longer has some screenshots; upload them again.")
+    try:
+        client = get_client()
+    except ConfigError as e:
+        raise HTTPException(500, str(e))
+    job = jobs.new_job("live")
+    asyncio.create_task(jobs.run_live(job, client, [_shots[k] for k in ks], ks))
+    return jobs.public(job)
+
+
+@app.get("/api/model/job/{job_id}")
+def model_job(job_id: str) -> dict:
+    from app.model3d import jobs
+    job = jobs.JOBS.get(job_id)
+    if job is None:
+        raise HTTPException(404, "No such job (the server may have restarted).")
+    out = jobs.public(job)
+    out["app_spend"] = spend_info()
+    return out
 
 
 # ---------- opt-in sharing: appended to a local file only (samples/ is git-ignored); nothing leaves the machine ----------

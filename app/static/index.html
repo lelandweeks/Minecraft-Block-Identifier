@@ -12,6 +12,7 @@
   :root { --bg:#f6f6f4; --panel:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#dcdcd6;
           --box:#2f6fdf; --unsure:#e0592a; --check:#a86a00; --sel:#1d9a55; --err:#8a1c1c; --ok:#17653a; }
   * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
   html, body { height:100%; }
   body { margin:0; font:13px/1.4 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink);
          display:flex; flex-direction:column; overflow:hidden; }
@@ -179,7 +180,34 @@
   .carry-btns { display:flex; gap:8px; margin-top:8px; }
   .calform { display:flex; flex-direction:column; gap:8px; margin-top:8px; }
   .calform input { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:4px; }
+
+  /* 3D model tab (app/static/model3d.js draws it) */
+  #tabs { flex:none; display:flex; gap:4px; margin-bottom:8px; }
+  #tabs button.tab { background:#fff; color:var(--box); padding:0 10px; font-size:12px; line-height:22px; }
+  #tabs button.tab.cur { background:var(--box); color:#fff; }
+  #view3d { flex:1 1 0; min-height:0; display:flex; flex-direction:column; gap:8px; }
+  #v3bar { flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; font-size:12px; min-height:28px; }
+  #v3bar label.toggle { font-size:12px; }
+  #v3bar input[type=range] { width:96px; }
+  #v3prog { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1 1 120px; }
+  #v3wrap { flex:1 1 0; min-height:0; position:relative; border:1px solid var(--line); border-radius:4px; overflow:hidden;
+            background:#dfe7f0; }
+  #v3wrap canvas { display:block; touch-action:none; }
+  #v3caption { position:absolute; left:0; right:0; bottom:0; padding:2px 8px; font-size:12px; line-height:16px;
+               background:rgba(255,255,255,.85); color:#333; pointer-events:none; }
+  #v3empty { position:absolute; inset:0 0 20px; display:flex; align-items:center; justify-content:center; padding:16px;
+             color:var(--muted); text-align:center; pointer-events:none; }
+  ul.steps { list-style:none; margin:4px 0 0; padding:0; }
+  ul.steps li { display:flex; justify-content:space-between; gap:8px; padding:2px 0; font-size:13px; }
+  ul.steps li.todo { color:var(--muted); }
+  ul.steps li .n { font-variant-numeric:tabular-nums; color:var(--muted); }
+  .key i.dotted { border-color:var(--unsure); border-style:dotted; }
+  .key i.unknown { border-color:#777; background:repeating-linear-gradient(45deg,#9a9a9a 0 3px,#5c5c5c 3px 5px); }
+  .many { font-size:12px; color:#7a4d00; margin-top:4px; }
+  @media (max-width: 699px) { #view3d { flex:none; } #v3wrap { flex:none; height:60vh; } }
 </style>
+<script type="importmap">{ "imports": { "three": "/static/vendor/three/three.module.min.js" } }</script>
+<script type="module" src="/static/model3d.js"></script>
 </head>
 <body class="show-unsure">
 <header>
@@ -188,7 +216,7 @@
   <button id="openProj" class="secondary" title="Open a project saved on this computer">Open project</button>
   <button id="saveProj" class="secondary" disabled title="Write this project to samples/projects/ on this computer">Save project</button>
   <label class="toggle" title="Outline each marker by its state: likely right, check this, unsure"><input type="checkbox" id="unsureToggle" checked> Show states</label>
-  <span id="flags" title="Markers to check in the whole project: “Check this” and “Unsure”, not counting ones you confirmed">0 to check</span>
+  <span id="flags" title="Markers and 3D model parts to check in the whole project: “Check this” and “Unsure”, not counting ones you confirmed">0 to check</span>
   <span id="demoTag" hidden title="APP_DEMO=1: a box near the next scripted box snaps to it and answers from the cache">demo mode</span>
 </header>
 <!-- scope line; the spend-cap message sits at its right end (the top bar has no room left for it at 700px) -->
@@ -206,6 +234,14 @@
 <datalist id="blockIds"></datalist>
 <main>
   <section id="left">
+    <div id="tabs" hidden><button type="button" class="tab cur" data-tab="shots">Screenshots</button><button type="button" class="tab" data-tab="model" title="A rough 3D model of the build, made from this project's screenshots">3D model</button></div>
+    <div id="view3d" hidden>
+      <div id="v3bar"><button id="buildModel" title="Make a 3D model of the build from this project's screenshots">Build model</button>
+        <span id="v3prog" class="muted"></span>
+        <label class="toggle" id="v3hl" hidden title="Hide the layers above this height, to see inside">Height <input type="range" id="v3h" min="0" max="1" value="1"> <span id="v3hv"></span></label></div>
+      <div id="v3wrap"><div id="v3empty">No model yet. “Build model” makes one from this project's screenshots.</div>
+        <div id="v3caption">This model is the AI's estimate of the build's shape. Unknown parts are not guessed.</div></div>
+    </div>
     <div id="fit">
       <div id="placeholder">Add a PNG or JPG Minecraft screenshot. A project holds several screenshots of one build.</div>
       <div id="stage" hidden>
@@ -242,7 +278,12 @@ let lastSpend = null;
 // "Save project" writes it to samples/projects/<name>/ on this computer and "Open project" loads one; nothing is
 // saved without that click. Each screenshot keeps its own lighting correction (auto-exposure gain from
 // /api/screenshot, computed from that whole screenshot; calibration factors from /api/calibrate, off the page).
-let project = { name: "", shots: [], current: null, dirty: false, savedAt: "" };
+let project = { name: "", shots: [], current: null, dirty: false, savedAt: "", model: null };
+// project.model = { data: the server's model (app/model3d/view.py page_model), fixes: {part index: {block_id, wrong}},
+// crops: {part index: PNG data URL of the part's evidence box} } once "Build model" has run.
+let view = "shots";        // "shots" | "model": which tab the left side shows
+let selPart = null;        // selected part of the 3D model (index), or null
+let job = null;            // the running or last "Build model" job (/api/model/job)
 let markers = [], selected = null, nextId = 1, press = null;
 let calibrating = false, calBox = null;
 const cur = () => project.shots.find((s) => s.key === project.current) || null;
@@ -268,7 +309,10 @@ const clickSize = () => Number($("size").value);                  // = CLICK_CRO
 
 function sizeLabel() { $("sizeVal").textContent = `${clickSize()} px`; }
 $("size").addEventListener("input", sizeLabel);
-$("unsureToggle").addEventListener("change", (e) => { document.body.classList.toggle("show-unsure", e.target.checked); });
+$("unsureToggle").addEventListener("change", (e) => {
+  document.body.classList.toggle("show-unsure", e.target.checked);
+  if (window.view3d) window.view3d.setShowStates(e.target.checked);
+});
 $("clear").addEventListener("click", () => {
   here().forEach((m) => m.el.remove()); markers = markers.filter((m) => m.shot !== project.current);
   selected = null; project.dirty = true; showError(""); renderAll();
@@ -458,6 +502,7 @@ function updateMarker(m) {
 // Selecting a marker on another screenshot shows that screenshot.
 function select(id) {
   const m = markers.find((x) => x.id === id);
+  if (view !== "shots") setView("shots");
   if (m && m.shot !== project.current) showShot(m.shot);
   selected = id; renderAll();
 }
@@ -555,11 +600,22 @@ async function suggest() {
 // ---------- confirmed blocks ----------
 // Every marker the builder picked a block for is a confirmation: the block ID, the crop and its screenshot.
 function confirmations() {
-  return markers.filter((m) => m.fix && m.crop).map((m) => {
+  const out = markers.filter((m) => m.fix && m.crop).map((m) => {
     const s = shotOf(m);
     return { block_id: m.fix.block_id, crop: m.crop, screenshot: s ? s.name : "", shot: m.shot, marker: m.id,
              box: m.box, correction: s ? s.correction : null, corrected: !!m.fix.wrong };
   });
+  // A pick on a 3D model part is a confirmation too: its block and the part's evidence box (the crop the builder saw).
+  const M = project.model;
+  if (M) Object.entries(M.fixes).forEach(([i, f]) => {
+    const b = partBox(M.data.parts[i]), crop = M.crops[i];
+    if (!b || !crop) return;
+    const s = project.shots.find((x) => x.key === b.shot);
+    if (!s) return;
+    out.push({ block_id: f.block_id, crop, screenshot: s.name, shot: b.shot, part: Number(i), box: b.box,
+               correction: s.correction, corrected: !!f.wrong });
+  });
+  return out;
 }
 
 // ---------- save / open ----------
@@ -569,7 +625,7 @@ function projectJSON() {
     markers: markers.map((m) => ({ id: m.id, shot: m.shot, box: m.box, source: m.source,
       state: m.state === "pending" ? "error" : m.state, error: m.state === "pending" ? "not finished when saved" : m.error,
       result: m.result, fix: m.fix, crop: m.crop })),
-    confirmations: confirmations() };
+    confirmations: confirmations(), model3d: project.model };
 }
 async function saveProject() {
   if (!project.shots.length) return;
@@ -614,7 +670,8 @@ async function openProject(name) {
       shots.push(newShot(sd.key, sd.name, new File([blob], sd.name, { type: blob.type }), sd.correction));
     }
     markers.forEach((m) => m.el.remove()); markers = []; selected = null; nextId = 1;
-    project = { name: d.name || name, shots, current: null, dirty: false, savedAt: d.saved_at || "" };
+    project = { name: d.name || name, shots, current: null, dirty: false, savedAt: d.saved_at || "", model: d.model3d || null };
+    selPart = null; loadModelIntoView();
     shots.forEach((s) => uploadShot(s).catch(() => {}));
     (d.markers || []).forEach((md) => {
       const m = addMarker(md.box, md.source, md.state, md.shot, md.id);
@@ -679,11 +736,14 @@ function showError(msg) { $("error").textContent = msg; $("error").style.display
 function renderAll() {
   markers.forEach(updateMarker); renderDetail(); renderList(); renderInventory(); renderFlags(); renderProject(); renderStrip();
   $("saveProj").disabled = !project.shots.length;
+  $("tabs").hidden = !project.shots.length;
+  renderV3Bar();
 }
 // Top bar, at all times: how many markers in the whole project still need a look ("Check this" + "Unsure"; a
 // confirmed marker is neither).
 function renderFlags() {
-  const n = markers.filter(toCheck).length;
+  const M = project.model;
+  const n = markers.filter(toCheck).length + (M ? M.data.parts.filter((p, i) => ["check", "unsure"].includes(partState(i))).length : 0);
   $("flags").textContent = `${n} to check`;
   $("flags").classList.toggle("some", n > 0);
 }
@@ -702,6 +762,7 @@ const ACCURACY = "In testing on two real builds, the first guess was right a lit
 
 function renderDetail() {
   if (calibrating) return;
+  if (view === "model") { renderPartDetail(); return; }
   const m = markers.find((x) => x.id === selected), d = $("detail");
   if (!m) {
     d.innerHTML = carryBox() + (here().length ? '<p class="muted" id="hint">Select a marker to see its result.</p>'
@@ -769,29 +830,32 @@ function setFix(m, id) {
 // ---------- correction carry-over ----------
 // After a correction X -> Y, the other markers in the project whose original top guess was also X and that the
 // builder has not picked yet. The page only offers to step through them; it never changes them.
-let carry = null;   // {from, to, ids: [marker ids], at: index of the one shown, or -1 before "Review them"}
+let carry = null;   // {kind: "marker" | "part", from, to, ids, at: index of the one shown, or -1 before "Review them"}
 const sameGuess = (from, except) => markers.filter((x) => x !== except && x.state === "done" && !x.fix
   && finalId(x.result) === from).map((x) => x.id);
 function offerCarry(m) {
   const from = finalId(m.result);
   const ids = m.fix && m.fix.wrong ? sameGuess(from, m) : [];
-  carry = ids.length ? { from, to: m.fix.block_id, ids, at: -1 } : null;
+  carry = ids.length ? { kind: "marker", from, to: m.fix.block_id, ids, at: -1 } : null;
 }
 function carryStep(d) {
   if (!carry) return;
-  const left = carry.ids.filter((id) => { const x = markers.find((y) => y.id === id); return x && !x.fix; });
+  const isPart = carry.kind === "part";
+  const left = carry.ids.filter((id) => isPart ? project.model && !project.model.fixes[id]
+    : (() => { const x = markers.find((y) => y.id === id); return x && !x.fix; })());
   if (!left.length) { carry = null; renderAll(); return; }
-  const i = carry.at < 0 ? 0 : (left.indexOf(selected) + d + left.length) % left.length;
-  carry.ids = left; carry.at = i; select(left[i]);
+  const i = carry.at < 0 ? 0 : (left.indexOf(isPart ? selPart : selected) + d + left.length) % left.length;
+  carry.ids = left; carry.at = i;
+  if (isPart) selectPart(left[i]); else select(left[i]);
 }
 function carryBox() {
   if (!carry) return "";
-  const n = carry.ids.length;
+  const n = carry.ids.length, what = carry.kind === "part" ? "part" : "marker";
   if (carry.at < 0) return `<div class="carry" id="carry">You changed <code>${esc(carry.from)}</code> to <code>${esc(carry.to)}</code>.
-    ${n} other marker${n === 1 ? "" : "s"} say${n === 1 ? "s" : ""} <code>${esc(carry.from)}</code>. Review ${n === 1 ? "it" : "them"}?
+    ${n} other ${what}${n === 1 ? "" : "s"} say${n === 1 ? "s" : ""} <code>${esc(carry.from)}</code>. Review ${n === 1 ? "it" : "them"}?
     <div class="carry-btns"><button id="carryGo">Review ${n === 1 ? "it" : "them"}</button><button class="secondary" id="carryNo">No</button></div></div>`;
-  const pos = carry.ids.indexOf(selected);
-  return `<div class="carry" id="carry">Reviewing markers that said <code>${esc(carry.from)}</code>`
+  const pos = carry.ids.indexOf(carry.kind === "part" ? selPart : selected);
+  return `<div class="carry" id="carry">Reviewing ${what}s that said <code>${esc(carry.from)}</code>`
     + (pos >= 0 ? `: ${pos + 1} of ${n}.` : ".") + ` You changed one to <code>${esc(carry.to)}</code>; nothing changes unless you pick.
     <div class="carry-btns">${n > 1 ? '<button class="secondary" id="carryPrev">Previous</button><button class="secondary" id="carryNext">Next</button>' : ""}`
     + `<button class="secondary" id="carryNo">Done</button></div></div>`;
@@ -872,7 +936,7 @@ function inventoryRows() {
 // ---------- thumbnail strip: one per screenshot of the project; click to switch ----------
 function renderStrip() {
   const st = $("strip");
-  st.hidden = !project.shots.length;
+  st.hidden = !project.shots.length || view === "model";
   const sig = project.shots.map((s) => s.key + ":" + markers.filter((m) => m.shot === s.key).length).join(",") + "|" + project.current;
   if (st.dataset.sig === sig) return;
   st.dataset.sig = sig;
@@ -888,6 +952,7 @@ function estimateCounts() {
   const done = markers.filter((m) => m.state === "done"), k = (s) => done.filter((m) => stateOf(m) === s).length;
   return { n: done.length, ok: k("confirmed"), likely: k("likely"), check: k("check"), un: k("unsure") };
 }
+
 const countsText = (e) => [[e.ok, "confirmed"], [e.likely, "likely right"], [e.check, "check this"], [e.un, "unsure"]]
   .filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(", ");
 function estimateText() {
@@ -921,6 +986,209 @@ function renderInventory() {
     `<li><img src="${pic(id)}" alt=""><code title="${esc(id)}">${esc(id)}</code><span class="c">×${e.n}`
     + (e.ok ? ` <span class="ok">✓${e.ok}</span>` : "") + "</span>"
     + (e.likely + e.check + e.un ? `<span class="sts">${sts(e)}</span>` : "") + "</li>").join("");
+}
+// ---------- 3D model tab ----------
+// "Build model" runs stage A on the server for this project's screenshots (app/model3d/jobs.py): live with the app's
+// model calls (projected cost asked first), or, in demo mode, a replay of a saved build. The model shows each part's
+// first guess, labels hidden; clicking a block selects its part.
+const PART_STATE_TEXT = { likely: "Likely right", check: "Check this", unsure: "Unsure", unknown: "Unknown", confirmed: "Confirmed" };
+$("tabs").querySelectorAll("button.tab").forEach((b) => b.addEventListener("click", () => setView(b.dataset.tab)));
+function setView(v) {
+  view = v;
+  $("tabs").querySelectorAll("button.tab").forEach((b) => b.classList.toggle("cur", b.dataset.tab === v));
+  $("view3d").hidden = v !== "model";
+  $("fit").hidden = v === "model";
+  $("strip").hidden = v === "model" || !project.shots.length;
+  if (v === "model") { selected = null; markers.forEach(updateMarker); initView3d(); }
+  else { selPart = null; if (window.view3d) window.view3d.select(null); fitShot(); }
+  renderAll();
+}
+const partShown = (i) => { const M = project.model, f = M && M.fixes[i];
+  if (f) return f.block_id; const o = M && M.data.parts[i].options[0]; return o ? o.block_id : null; };
+const partState = (i) => { const M = project.model; return M.fixes[i] ? "confirmed" : M.data.parts[i].state; };
+const partBox = (p) => p.best && p.best.box ? p.best
+  : (p.evidence.find((e) => e.block) ? { shot: p.evidence.find((e) => e.block).shot, box: p.evidence.find((e) => e.block).block } : null);
+let v3ready = false;
+function initView3d() {
+  if (v3ready || !window.view3d) return;
+  window.view3d.init($("v3wrap")); v3ready = true;
+  window.view3d.setShowStates($("unsureToggle").checked);
+  loadModelIntoView();
+}
+window.addEventListener("view3d-ready", () => { if (view === "model") initView3d(); });
+function loadModelIntoView() {
+  const M = project.model;
+  $("v3empty").hidden = !!M;
+  if (!v3ready) return;
+  window.view3d.setModel(M ? M.data : null, { shown: partShown, state: partState, onPick: selectPart });
+  if (M) {
+    const top = M.data.bounds[1][1];
+    $("v3h").max = top; $("v3h").value = top; $("v3hv").textContent = "all"; window.view3d.setHeight(top);
+  }
+  $("v3hl").hidden = !M;
+}
+$("v3h").addEventListener("input", () => {
+  const h = Number($("v3h").value), top = Number($("v3h").max);
+  $("v3hv").textContent = h >= top ? "all" : `up to layer ${h + 1}`;
+  if (window.view3d) window.view3d.setHeight(h);
+});
+function selectPart(i) {
+  selPart = i; selected = null;
+  if (window.view3d) window.view3d.select(i);
+  renderAll();
+  if (i != null) ensureCrop(i).then(() => { if (selPart === i) renderDetail(); });
+}
+// The part's evidence crop, cut from the builder's own screenshot at full resolution.
+async function ensureCrop(i) {
+  const M = project.model, b = M && partBox(M.data.parts[i]);
+  if (!b || M.crops[i]) return;
+  const s = project.shots.find((x) => x.key === b.shot);
+  if (!s) return;
+  const im = new Image(); im.src = s.url; await im.decode();
+  const [x0, y0, x1, y1] = b.box.map(Math.round), c = document.createElement("canvas");
+  c.width = Math.max(1, x1 - x0); c.height = Math.max(1, y1 - y0);
+  c.getContext("2d").drawImage(im, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
+  M.crops[i] = c.toDataURL("image/png");
+}
+function renderV3Bar() {
+  const running = job && job.status === "running";
+  $("buildModel").disabled = running || !project.shots.length;
+  $("buildModel").textContent = project.model ? "Build again" : "Build model";
+  if (running) {
+    const st = job.steps.find((x) => !x.done) || job.steps[job.steps.length - 1];
+    $("v3prog").textContent = `${st.label}${st.n > 1 ? ` ${st.i} of ${st.n}` : ""}…`;
+  } else if (project.model) {
+    const ps = project.model.data.parts, n = (k) => ps.filter((p, i) => partState(i) === k).length;
+    $("v3prog").textContent = `${ps.length} parts · ${n("unknown")} unknown`;
+  } else $("v3prog").textContent = "";
+}
+$("buildModel").addEventListener("click", buildModel);
+async function buildModel() {
+  showError("");
+  try {
+    for (const s of project.shots) if (!s.sid) await (s.promise || uploadShot(s));
+    const keys = project.shots.map((s) => s.sid);
+    const plan = await fetch(`/api/model/plan?keys=${keys.join(",")}`).then((r) => r.json());
+    if (!plan.saved) {
+      if (plan.projected_usd > plan.room_usd) { showError(`Building the model would cost about $${plan.projected_usd.toFixed(2)}; `
+        + `the app's cap leaves $${plan.room_usd.toFixed(2)}. Raise APP_CEILING_USD in .env to continue.`); return; }
+      const calls = keys.length + 4 + 80;
+      if (!confirm(`Building the 3D model makes up to ${calls} model calls with Claude Fable and costs about `
+        + `$${plan.projected_usd.toFixed(2)} (measured on two test builds). It takes several minutes. Continue?`)) return;
+    }
+    if (project.model && !confirm("Replace the current model? Picks on its parts are lost.")) return;
+    const body = new FormData(); body.append("keys", JSON.stringify(keys));
+    const r = await fetch("/api/model/build", { method: "POST", body });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || `Request failed (${r.status})`);
+    job = d; selPart = null; renderAll(); pollJob();
+  } catch (e) { showError("Build model failed: " + e.message); }
+}
+function pollJob() {
+  if (!job || job.status !== "running") return;
+  setTimeout(async () => {
+    try {
+      const d = await fetch(`/api/model/job/${job.id}`).then((r) => r.json());
+      job = d; renderSpend(d.app_spend);
+      if (d.status === "done") {
+        project.model = { data: d.model, fixes: {}, crops: {} }; project.dirty = true; carry = null;
+        loadModelIntoView();
+      } else if (d.status === "error") showError(d.error || "Building the model failed.");
+    } catch (e) { showError("Lost the build job: " + e.message); job.status = "error"; }
+    renderAll(); pollJob();
+  }, 600);
+}
+function stepsHtml() {
+  return '<ul class="steps">' + job.steps.map((s) => {
+    const cur = !s.done && job.steps.find((x) => !x.done) === s && job.status === "running";
+    return `<li class="${s.done || cur ? "" : "todo"}"><span>${s.done ? "✓ " : cur ? '<span class="spin"></span>' : ""}${esc(s.label)}</span>`
+      + `<span class="n">${s.n > 1 ? `${s.i} of ${s.n}` : ""}</span></li>`;
+  }).join("") + "</ul>";
+}
+const KEY3D = '<div class="key" aria-label="Part outlines"><span><i></i>likely right</span><span><i class="check"></i>check this</span>'
+  + '<span><i class="dotted"></i>unsure</span><span><i class="confirmed"></i>confirmed</span><span><i class="unknown"></i>unknown</span></div>';
+function renderPartDetail() {
+  const d = $("detail"), M = project.model;
+  if (job && job.status === "running") {
+    d.innerHTML = `<div class="sec">Building the 3D model</div>${stepsHtml()}`;
+    return;
+  }
+  if (!M) {
+    d.innerHTML = '<p class="muted">“Build model” makes a rough 3D model of the build from this project\'s screenshots. '
+      + "Every part gets a block guess, hidden until you click it. Parts no screenshot shows are marked unknown, never guessed.</p>";
+    return;
+  }
+  if (selPart == null) {
+    d.innerHTML = carryBox() + '<p class="muted" style="margin:0">Click a block to see its part. Drag to turn, scroll to zoom, '
+      + 'and lower the height to see inside.</p>' + KEY3D;
+    wireCarry();
+    return;
+  }
+  const i = selPart, p = M.data.parts[i], fix = M.fixes[i], st = partState(i), b = partBox(p);
+  const shotNo = b ? project.shots.findIndex((s) => s.key === b.shot) + 1 : 0;
+  const thumb = M.crops[i] ? `<img src="${M.crops[i]}" alt="Where this part is seen">` : '<div class="ph"></div>';
+  let status;
+  if (st === "confirmed") status = fix.wrong
+    ? `<div class="status disagree">I had that wrong</div><div class="small">Now <code>${esc(fix.block_id)}</code> ✓</div>`
+    : '<div class="status agree">Confirmed ✓</div>';
+  else if (st === "unknown") status = '<div class="status">Unknown</div><div class="muted small">No screenshot shows this part. It is not guessed.</div>';
+  else if (st === "unsure") status = '<div class="status disagree">Unsure</div><div class="reason">'
+    + (p.source === "identify" ? "the close-up and the whole-build view name different materials" : "only the whole-build view guessed it") + "</div>";
+  else if (st === "likely") status = '<div class="status likely">Likely right</div><div class="muted small">the close-up and the whole-build view agree</div>';
+  else status = '<div class="status check">Check this</div><div class="muted small">1 run on one close-up</div>';
+  d.innerHTML = carryBox() + `<div class="sel-head">${thumb}<div><div class="muted small">Part: ${esc(p.name)} · ${p.blocks} block${p.blocks === 1 ? "" : "s"}`
+    + (shotNo ? ` · seen in screenshot ${shotNo}` : "") + `</div>${status}</div></div>`
+    + (p.many ? `<div class="many">${esc(M.data.messages.many)}</div>` : "")
+    + partRows(i) + `<div style="margin-top:8px"><div class="sec">Pick the right block</div>
+    <div class="muted small">${p.options.length ? "Click one of the blocks above, or type any block ID." : "Type any block ID."} It applies to the whole part.</div>
+    <div class="pick"><input id="pickId" list="blockIds" placeholder="Type a block ID" autocomplete="off" spellcheck="false">
+    <button id="pickGo" class="secondary">Use</button></div><div id="pickMsg"></div>`
+    + (fix ? '<button class="link" id="undoPick" style="margin-top:4px">Undo my pick</button>' : "") + "</div>" + partDetails(p)
+    + '<div style="margin-top:8px"><button class="link" id="closePart">Close</button></div>';
+  wireCarry();
+  d.querySelectorAll("button.row").forEach((x) => x.addEventListener("click", () => setPartFix(i, x.dataset.id)));
+  const go = () => {
+    const id = $("pickId").value.trim();
+    if (!id) return;
+    if (blockIds && !blockIds.has(id)) { $("pickMsg").textContent = `${id} is not a known block ID.`; return; }
+    setPartFix(i, id);
+  };
+  $("pickGo").addEventListener("click", go);
+  $("pickId").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+  if ($("undoPick")) $("undoPick").addEventListener("click", () => { delete M.fixes[i]; project.dirty = true; window.view3d.refresh(); renderAll(); });
+  $("closePart").addEventListener("click", () => selectPart(null));
+}
+function partRows(i) {
+  const p = project.model.data.parts[i], fix = project.model.fixes[i], pickId = fix && fix.block_id;
+  if (!p.options.length && !pickId) return "";
+  const row = (id, top, note) => `<button type="button" class="row${top ? " top" : ""}${id === pickId ? " picked" : ""}" data-id="${esc(id)}">
+      <img src="${pic(id)}" alt=""><span style="min-width:0"><code title="${esc(id)}">${esc(id)}</code>${note ? `<span class="also">${note}</span>` : ""}</span></button>`;
+  let h = p.options.map((o, k) => row(o.block_id, k === 0, o.block_id === pickId ? "✓ your pick"
+    : o.source === "whole-build" ? esc(o.label) : k ? "also possible" : "")).join("");
+  if (pickId && !p.options.some((o) => o.block_id === pickId)) h += row(pickId, false, "✓ your pick");
+  return '<div style="margin-top:12px"><div class="sec">Most likely blocks</div>' + h + "</div>";
+}
+function partDetails(p) {
+  const fb = p.options.find((o) => o.source === "whole-build");
+  return `<details style="margin-top:8px"><summary>Details</summary><p class="note">Model's own score (not checked against accuracy).</p>`
+    + `<div class="kv"><div><span class="muted">Close-up score</span><span>${num(p.score)}</span></div></div>`
+    + `<p>Close-up: the block identifier, one run on the box ${p.best ? "shown above" : "—"}. Whole-build view: the block the `
+    + `model named while rebuilding the whole build${fb ? `: <code>${esc(fb.block_id)}</code>` : " (one of the blocks above)"}.</p>`
+    + `<p>Shape: ${esc(p.kind.replace("_", " "))}.</p></details>`;
+}
+// A pick on a part applies to the whole part, becomes a confirmed block of the project (memory) and offers to review
+// the other parts whose first guess was the same block.
+async function setPartFix(i, id) {
+  const M = project.model, first = (M.data.parts[i].options[0] || {}).block_id || null;
+  M.fixes[i] = { block_id: id, wrong: id !== first }; project.dirty = true;
+  await ensureCrop(i);
+  shareCorrection({ fix: M.fixes[i], crop: M.crops[i] });
+  if (!(carry && carry.kind === "part" && carry.at >= 0 && carry.ids.includes(i))) {
+    const ids = M.fixes[i].wrong && first ? M.data.parts.map((p, k) => k).filter((k) => k !== i && !M.fixes[k] && partShown(k) === first) : [];
+    carry = ids.length ? { kind: "part", from: first, to: id, ids, at: -1 } : null;
+  }
+  if (window.view3d) window.view3d.refresh();
+  renderAll();
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 window.addEventListener("beforeunload", (e) => { if (project.dirty && markers.length) { e.preventDefault(); e.returnValue = ""; } });
