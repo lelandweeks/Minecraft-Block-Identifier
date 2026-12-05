@@ -1,0 +1,1046 @@
+{
+ "about": "PR #11 stage A: 3D model reconstruction spike. Numbers and block IDs only; specs and images are in samples/model3d/ (git-ignored). Written by hand from the run outputs of eval/run_model3d.py.",
+ "spend_usd": {
+  "smoke_call1": 0.0367,
+  "cherry_reconstruct": 5.4312,
+  "cherry_guesses": 3.025,
+  "crimson_reconstruct_run1_incl_failed_critique": 3.9694,
+  "crimson_reconstruct_run2": 2.908,
+  "crimson_guesses": 3.0601,
+  "total": 18.4304
+ },
+ "builds": {
+  "cherry": {
+   "screenshots": 5,
+   "ratings_by_round": [
+    5,
+    6,
+    6
+   ],
+   "kept_round": 2,
+   "counts": {
+    "parts": 80,
+    "unknown_parts": 0,
+    "blocks": 810,
+    "unknown_blocks": 0,
+    "hidden_parts": 0
+   },
+   "states": {
+    "likely": 0,
+    "check": 80,
+    "unsure": 0,
+    "unknown": 0,
+    "confirmed": 0
+   },
+   "label_check": {
+    "labels": 41,
+    "matched": 37,
+    "unmatched": 4,
+    "exact": 11,
+    "material": 12,
+    "shape": 24,
+    "reconstruction_exact": 17,
+    "by_state": {
+     "likely": {
+      "n": 0,
+      "exact": 0
+     },
+     "check": {
+      "n": 37,
+      "exact": 11
+     },
+     "unsure": {
+      "n": 0,
+      "exact": 0
+     },
+     "unknown": {
+      "n": 0,
+      "exact": 0
+     },
+     "confirmed": {
+      "n": 0,
+      "exact": 0
+     }
+    },
+    "distinct_parts_matched": 25
+   },
+   "label_rows": [
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_35_PM",
+     "label_id": 1,
+     "truth": "spruce_trapdoor",
+     "part": "deck stilt front",
+     "block": "dark_oak_log",
+     "reconstruction_block": "dark_oak_wood",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_35_PM",
+     "label_id": 2,
+     "truth": "lantern",
+     "part": "front hanging lantern",
+     "block": "lantern",
+     "reconstruction_block": "lantern",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_35_PM",
+     "label_id": 3,
+     "truth": "cherry_leaves",
+     "part": "roof edge cherry leaves",
+     "block": "cherry_leaves",
+     "reconstruction_block": "cherry_leaves",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_35_PM",
+     "label_id": 5,
+     "truth": "stone_brick_slab",
+     "part": "roof rows x14-x15 eave",
+     "block": "polished_blackstone_slab",
+     "reconstruction_block": "stone_brick_slab",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_35_PM",
+     "label_id": 6,
+     "truth": "cherry_trapdoor",
+     "part": "front window left of door",
+     "block": "cherry_trapdoor",
+     "reconstruction_block": "cherry_trapdoor",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_35_PM",
+     "label_id": 8,
+     "truth": "azalea",
+     "part": "planter azalea left",
+     "block": "azalea",
+     "reconstruction_block": "azalea",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_44_PM",
+     "label_id": 1,
+     "truth": "stripped_spruce_wood",
+     "part": "stair sides layer 2",
+     "block": "spruce_log",
+     "reconstruction_block": "dark_oak_wood",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_44_PM",
+     "label_id": 2,
+     "truth": "spruce_trapdoor",
+     "part": "front planter box",
+     "block": "spruce_trapdoor",
+     "reconstruction_block": "barrel",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_44_PM",
+     "label_id": 3,
+     "truth": "cherry_door",
+     "part": "front door",
+     "block": "cherry_door",
+     "reconstruction_block": "cherry_door",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_44_PM",
+     "label_id": 4,
+     "truth": "stripped_cherry_wood",
+     "part": "upper walls",
+     "block": "magenta_terracotta",
+     "reconstruction_block": "stripped_cherry_wood",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_44_PM",
+     "label_id": 5,
+     "truth": "stone_brick_slab",
+     "part": "roof rows x14-x15 eave",
+     "block": "polished_blackstone_slab",
+     "reconstruction_block": "stone_brick_slab",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_44_PM",
+     "label_id": 6,
+     "truth": "flowering_azalea",
+     "part": "planter azalea right",
+     "block": "flowering_azalea",
+     "reconstruction_block": "flowering_azalea",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_44_PM",
+     "label_id": 7,
+     "truth": "cherry_stairs",
+     "part": "gable fill lower",
+     "block": "magenta_terracotta",
+     "reconstruction_block": "cherry_planks",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_44_PM",
+     "label_id": 8,
+     "truth": "cherry_planks",
+     "part": "gable fill lower",
+     "block": "magenta_terracotta",
+     "reconstruction_block": "cherry_planks",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_44_PM",
+     "label_id": 9,
+     "truth": "oak_trapdoor",
+     "part": "chimney trapdoor band front",
+     "block": "oak_trapdoor",
+     "reconstruction_block": "oak_trapdoor",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_53_PM",
+     "label_id": 1,
+     "truth": "dark_oak_slab",
+     "part": "stair post trapdoor caps, high",
+     "block": "acacia_slab",
+     "reconstruction_block": "spruce_trapdoor",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_53_PM",
+     "label_id": 2,
+     "truth": "spruce_trapdoor",
+     "part": "front pillar left corner",
+     "block": "stripped_dark_oak_log",
+     "reconstruction_block": "dark_oak_wood",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_53_PM",
+     "label_id": 3,
+     "truth": "cherry_stairs",
+     "part": "roof cherry row x3",
+     "block": "cherry_stairs",
+     "reconstruction_block": "cherry_slab",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_53_PM",
+     "label_id": 4,
+     "truth": "stone_bricks",
+     "part": "chimney base buttress",
+     "block": "polished_blackstone_bricks",
+     "reconstruction_block": "stone_bricks",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_53_PM",
+     "label_id": 5,
+     "truth": "cherry_trapdoor",
+     "part": "front window left of door",
+     "block": "cherry_trapdoor",
+     "reconstruction_block": "cherry_trapdoor",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_53_PM",
+     "label_id": 6,
+     "truth": "mossy_stone_bricks",
+     "part": "ground floor walls",
+     "block": "stone_bricks",
+     "reconstruction_block": "stone_bricks",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_53_PM",
+     "label_id": 7,
+     "truth": "stripped_cherry_log",
+     "part": "upper walls",
+     "block": "magenta_terracotta",
+     "reconstruction_block": "stripped_cherry_wood",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_39_53_PM",
+     "label_id": 8,
+     "truth": "oak_trapdoor",
+     "part": "chimney trapdoor band left",
+     "block": "jungle_trapdoor",
+     "reconstruction_block": "oak_trapdoor",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_40_02_PM",
+     "label_id": 1,
+     "truth": "spruce_trapdoor",
+     "part": "deck stilt front",
+     "block": "dark_oak_log",
+     "reconstruction_block": "dark_oak_wood",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_40_02_PM",
+     "label_id": 3,
+     "truth": "spruce_fence",
+     "part": "deck railing right side",
+     "block": "rail",
+     "reconstruction_block": "spruce_fence",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_40_02_PM",
+     "label_id": 4,
+     "truth": "cherry_trapdoor",
+     "part": "upper walls",
+     "block": "magenta_terracotta",
+     "reconstruction_block": "stripped_cherry_wood",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_40_02_PM",
+     "label_id": 6,
+     "truth": "stone_brick_slab",
+     "part": "roof rows x14-x15 eave",
+     "block": "polished_blackstone_slab",
+     "reconstruction_block": "stone_brick_slab",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_40_02_PM",
+     "label_id": 7,
+     "truth": "cherry_stairs",
+     "part": "roof cherry row x13",
+     "block": "quartz_stairs",
+     "reconstruction_block": "cherry_slab",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_40_12_PM",
+     "label_id": 1,
+     "truth": "spruce_trapdoor",
+     "part": "back pillar centre-right",
+     "block": "brown_terracotta",
+     "reconstruction_block": "dark_oak_wood",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_40_12_PM",
+     "label_id": 2,
+     "truth": "mossy_stone_bricks",
+     "part": "ground floor walls",
+     "block": "stone_bricks",
+     "reconstruction_block": "stone_bricks",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_40_12_PM",
+     "label_id": 3,
+     "truth": "azalea",
+     "part": "upper walls",
+     "block": "magenta_terracotta",
+     "reconstruction_block": "stripped_cherry_wood",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_40_12_PM",
+     "label_id": 4,
+     "truth": "flowering_azalea",
+     "part": "upper walls",
+     "block": "magenta_terracotta",
+     "reconstruction_block": "stripped_cherry_wood",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_40_12_PM",
+     "label_id": 5,
+     "truth": "cherry_planks",
+     "part": "gable fill upper",
+     "block": "cherry_planks",
+     "reconstruction_block": "cherry_planks",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_40_12_PM",
+     "label_id": 6,
+     "truth": "stone_bricks",
+     "part": "roof row x4",
+     "block": "stone_brick_slab",
+     "reconstruction_block": "stone_brick_slab",
+     "exact": false,
+     "material": true,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_40_12_PM",
+     "label_id": 7,
+     "truth": "lantern",
+     "part": "upper walls",
+     "block": "magenta_terracotta",
+     "reconstruction_block": "stripped_cherry_wood",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_40_12_PM",
+     "label_id": 8,
+     "truth": "cherry_trapdoor",
+     "part": "upper walls",
+     "block": "magenta_terracotta",
+     "reconstruction_block": "stripped_cherry_wood",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-12-04_at_7_40_12_PM",
+     "label_id": 9,
+     "truth": "spruce_fence",
+     "part": "side deck floor",
+     "block": "dark_oak_slab",
+     "reconstruction_block": "dark_oak_wood",
+     "exact": false,
+     "material": false,
+     "shape": false
+    }
+   ],
+   "viewer": {
+    "states": {
+     "likely": 0,
+     "check": 31,
+     "unsure": 49,
+     "unknown": 0
+    },
+    "unknown_blocks": 0,
+    "blocks": 810,
+    "unknown_share": 0.0,
+    "parts_over_40_blocks": 3,
+    "agreement": {
+     "labels_in_agreeing_parts": 12,
+     "right": 9,
+     "agreeing_parts": 18
+    }
+   }
+  },
+  "crimson": {
+   "screenshots": 8,
+   "ratings_by_round": [
+    5,
+    6
+   ],
+   "kept_round": 1,
+   "counts": {
+    "parts": 80,
+    "unknown_parts": 0,
+    "blocks": 672,
+    "unknown_blocks": 0,
+    "hidden_parts": 0
+   },
+   "states": {
+    "likely": 0,
+    "check": 80,
+    "unsure": 0,
+    "unknown": 0,
+    "confirmed": 0
+   },
+   "label_check": {
+    "labels": 58,
+    "matched": 43,
+    "unmatched": 15,
+    "exact": 14,
+    "material": 15,
+    "shape": 20,
+    "reconstruction_exact": 7,
+    "by_state": {
+     "likely": {
+      "n": 0,
+      "exact": 0
+     },
+     "check": {
+      "n": 43,
+      "exact": 14
+     },
+     "unsure": {
+      "n": 0,
+      "exact": 0
+     },
+     "unknown": {
+      "n": 0,
+      "exact": 0
+     },
+     "confirmed": {
+      "n": 0,
+      "exact": 0
+     }
+    },
+    "distinct_parts_matched": 30
+   },
+   "label_rows": [
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_28_AM",
+     "label_id": 1,
+     "truth": "polished_tuff_stairs",
+     "part": "porch roof row 3",
+     "block": "polished_tuff_stairs",
+     "reconstruction_block": "stone_brick_slab",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_28_AM",
+     "label_id": 2,
+     "truth": "andesite",
+     "part": "porch pillar base left",
+     "block": "andesite",
+     "reconstruction_block": "stone_bricks",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_28_AM",
+     "label_id": 3,
+     "truth": "stripped_acacia_log",
+     "part": "roof, left slope",
+     "block": "polished_blackstone_stairs",
+     "reconstruction_block": "stone_brick_stairs",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_28_AM",
+     "label_id": 4,
+     "truth": "pale_oak_trapdoor",
+     "part": "front upper shutter right",
+     "block": "pale_oak_trapdoor",
+     "reconstruction_block": "birch_trapdoor",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_28_AM",
+     "label_id": 5,
+     "truth": "cobblestone",
+     "part": "porch centre column",
+     "block": "cobblestone",
+     "reconstruction_block": "cobblestone",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_28_AM",
+     "label_id": 6,
+     "truth": "pale_oak_door",
+     "part": "front door",
+     "block": "pale_oak_door",
+     "reconstruction_block": "birch_door",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_28_AM",
+     "label_id": 7,
+     "truth": "andesite_stairs",
+     "part": "front stairs",
+     "block": "stone_stairs",
+     "reconstruction_block": "cobblestone_stairs",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_28_AM",
+     "label_id": 8,
+     "truth": "pale_oak_hanging_sign",
+     "part": "porch front rail trapdoors",
+     "block": "pale_oak_trapdoor",
+     "reconstruction_block": "birch_trapdoor",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_28_AM",
+     "label_id": 9,
+     "truth": "pale_oak_slab",
+     "part": "front upper window sill",
+     "block": "pale_oak_slab",
+     "reconstruction_block": "birch_trapdoor",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_28_AM",
+     "label_id": 10,
+     "truth": "polished_tuff_stairs",
+     "part": "roof, left slope",
+     "block": "polished_blackstone_stairs",
+     "reconstruction_block": "stone_brick_stairs",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_28_AM",
+     "label_id": 11,
+     "truth": "pale_oak_fence_gate",
+     "part": "roof, left slope",
+     "block": "polished_blackstone_stairs",
+     "reconstruction_block": "stone_brick_stairs",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_36_AM",
+     "label_id": 3,
+     "truth": "pale_oak_door",
+     "part": "front door",
+     "block": "pale_oak_door",
+     "reconstruction_block": "birch_door",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_43_AM",
+     "label_id": 1,
+     "truth": "stripped_acacia_log",
+     "part": "roof, right slope",
+     "block": "polished_blackstone_stairs",
+     "reconstruction_block": "stone_brick_stairs",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_43_AM",
+     "label_id": 2,
+     "truth": "polished_tuff_stairs",
+     "part": "roof, right slope",
+     "block": "polished_blackstone_stairs",
+     "reconstruction_block": "stone_brick_stairs",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_43_AM",
+     "label_id": 4,
+     "truth": "diorite_wall",
+     "part": "porch post right, lower",
+     "block": "diorite_wall",
+     "reconstruction_block": "cobblestone_wall",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_43_AM",
+     "label_id": 5,
+     "truth": "pale_oak_trapdoor",
+     "part": "right wall lower shutters",
+     "block": "pale_oak_trapdoor",
+     "reconstruction_block": "birch_trapdoor",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_43_AM",
+     "label_id": 6,
+     "truth": "stone_bricks",
+     "part": "porch base",
+     "block": "stone_brick_stairs",
+     "reconstruction_block": "stone_bricks",
+     "exact": false,
+     "material": true,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_43_AM",
+     "label_id": 7,
+     "truth": "cobblestone",
+     "part": "porch base",
+     "block": "stone_brick_stairs",
+     "reconstruction_block": "stone_bricks",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_51_AM",
+     "label_id": 1,
+     "truth": "red_sandstone",
+     "part": "left wall log pillar",
+     "block": "red_sandstone",
+     "reconstruction_block": "stripped_acacia_log",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_51_AM",
+     "label_id": 2,
+     "truth": "pale_oak_trapdoor",
+     "part": "left wall lower shutter, front one",
+     "block": "pale_oak_trapdoor",
+     "reconstruction_block": "birch_trapdoor",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_51_AM",
+     "label_id": 3,
+     "truth": "pale_oak_shelf",
+     "part": "stair side trapdoor right",
+     "block": "pale_oak_trapdoor",
+     "reconstruction_block": "birch_trapdoor",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_51_AM",
+     "label_id": 5,
+     "truth": "polished_tuff_stairs",
+     "part": "left side awning",
+     "block": "deepslate_brick_stairs",
+     "reconstruction_block": "stone_brick_slab",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_51_AM",
+     "label_id": 6,
+     "truth": "lantern",
+     "part": "left garden lantern",
+     "block": "lantern",
+     "reconstruction_block": "lantern",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_51_AM",
+     "label_id": 7,
+     "truth": "pale_oak_trapdoor",
+     "part": "house walls",
+     "block": "stripped_acacia_log",
+     "reconstruction_block": "stripped_mangrove_log",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_51_AM",
+     "label_id": 8,
+     "truth": "stripped_acacia_log",
+     "part": "roof, left slope",
+     "block": "polished_blackstone_stairs",
+     "reconstruction_block": "stone_brick_stairs",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_51_AM",
+     "label_id": 9,
+     "truth": "pale_oak_trapdoor",
+     "part": "left eave white trim",
+     "block": "smooth_quartz_slab",
+     "reconstruction_block": "smooth_quartz_slab",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_59_AM",
+     "label_id": 1,
+     "truth": "lantern",
+     "part": "back lantern (image right)",
+     "block": "lantern",
+     "reconstruction_block": "lantern",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_59_AM",
+     "label_id": 4,
+     "truth": "andesite",
+     "part": "house foundation",
+     "block": "cobblestone_stairs",
+     "reconstruction_block": "stone_bricks",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_59_AM",
+     "label_id": 5,
+     "truth": "pale_oak_trapdoor",
+     "part": "back window sill",
+     "block": "iron_trapdoor",
+     "reconstruction_block": "birch_trapdoor",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_59_AM",
+     "label_id": 6,
+     "truth": "pale_oak_slab",
+     "part": "back window sill",
+     "block": "iron_trapdoor",
+     "reconstruction_block": "birch_trapdoor",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_59_AM",
+     "label_id": 7,
+     "truth": "white_stained_glass_pane",
+     "part": "back upper window",
+     "block": "pink_stained_glass_pane",
+     "reconstruction_block": "glass_pane",
+     "exact": false,
+     "material": false,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_59_AM",
+     "label_id": 8,
+     "truth": "polished_tuff_stairs",
+     "part": "back window awning",
+     "block": "polished_blackstone_slab",
+     "reconstruction_block": "stone_brick_slab",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_59_AM",
+     "label_id": 9,
+     "truth": "acacia_stairs",
+     "part": "back gable fill 2",
+     "block": "stripped_acacia_log",
+     "reconstruction_block": "stripped_mangrove_log",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_13_59_AM",
+     "label_id": 10,
+     "truth": "stone_bricks",
+     "part": "house foundation",
+     "block": "cobblestone_stairs",
+     "reconstruction_block": "stone_bricks",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_14_07_AM",
+     "label_id": 1,
+     "truth": "barrel",
+     "part": "interior barrels",
+     "block": "barrel",
+     "reconstruction_block": "barrel",
+     "exact": true,
+     "material": true,
+     "shape": true
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_14_07_AM",
+     "label_id": 6,
+     "truth": "stripped_oak_log",
+     "part": "ground floor ceiling",
+     "block": "smooth_red_sandstone_stairs",
+     "reconstruction_block": "spruce_planks",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_14_13_AM",
+     "label_id": 1,
+     "truth": "anvil",
+     "part": "back picture window",
+     "block": "white_stained_glass_pane",
+     "reconstruction_block": "glass_pane",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_14_13_AM",
+     "label_id": 3,
+     "truth": "stonecutter",
+     "part": "back picture window",
+     "block": "white_stained_glass_pane",
+     "reconstruction_block": "glass_pane",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_14_13_AM",
+     "label_id": 7,
+     "truth": "andesite",
+     "part": "interior floor",
+     "block": "pale_oak_stairs",
+     "reconstruction_block": "andesite",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_14_13_AM",
+     "label_id": 8,
+     "truth": "cobblestone",
+     "part": "interior floor",
+     "block": "pale_oak_stairs",
+     "reconstruction_block": "andesite",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_14_13_AM",
+     "label_id": 10,
+     "truth": "brewing_stand",
+     "part": "back picture window",
+     "block": "white_stained_glass_pane",
+     "reconstruction_block": "glass_pane",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_14_13_AM",
+     "label_id": 11,
+     "truth": "stripped_oak_log",
+     "part": "ground floor ceiling",
+     "block": "smooth_red_sandstone_stairs",
+     "reconstruction_block": "spruce_planks",
+     "exact": false,
+     "material": false,
+     "shape": false
+    },
+    {
+     "screenshot": "Screenshot_2026-11-02_at_9_14_13_AM",
+     "label_id": 12,
+     "truth": "stripped_spruce_log",
+     "part": "ground floor ceiling",
+     "block": "smooth_red_sandstone_stairs",
+     "reconstruction_block": "spruce_planks",
+     "exact": false,
+     "material": false,
+     "shape": false
+    }
+   ],
+   "viewer": {
+    "states": {
+     "likely": 0,
+     "check": 9,
+     "unsure": 71,
+     "unknown": 0
+    },
+    "unknown_blocks": 0,
+    "blocks": 672,
+    "unknown_share": 0.0,
+    "parts_over_40_blocks": 2,
+    "agreement": {
+     "labels_in_agreeing_parts": 5,
+     "right": 4,
+     "agreeing_parts": 8
+    }
+   }
+  }
+ },
+ "state_rule": {
+  "bar": 0.85,
+  "agree_likely": false,
+  "note": "Agree = the identify pipeline's top block equals the reconstruction call's block. Measured with the A4 label check on boxes already used (both builds' labels were used before), before the rule was applied. Under the 85% bar on both builds, so agreement does not make a part likely right; different materials -> unsure; otherwise check this."
+ }
+}

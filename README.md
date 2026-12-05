@@ -71,6 +71,77 @@ these same 99 boxes, after seeing that band right on 26 of 26. So the table desc
 not a fresh test, and a third build would be the first real one. On the memory-on run above, 8 of the
 31 boxes were Likely right (8 right), 23 Check this (13 right) and none Unsure.
 
+## 3D model of the build (PR #11)
+
+The **3D model** tab, beside the screenshots, turns a project's screenshots into a rotatable block model
+in which every part already has a block guess, hidden until you click it. **Build model** runs it and shows
+progress per step. The view carries the caption: *This model is the AI's estimate of the build's shape.
+Unknown parts are not guessed.*
+
+**How the model is made** (`app/model3d/`, Claude Fable):
+1. One call per screenshot: which side of the build it shows, the camera's height, the rough size in
+   blocks of what is visible, and notable features.
+2. One call with every screenshot and those answers returns the **build spec**: at most 80 parts. Each
+   part is one shape on a block grid (filled or hollow box, single block, run of stairs, slab layer,
+   fence or wall posts, thin panels, gable or shed roof run). It has a name, a block ID, and evidence
+   boxes saying where each screenshot shows it. The server checks the spec against a strict schema and
+   expands it to blocks; later parts overwrite earlier ones.
+3. Up to two critique rounds. The spec is drawn from each screenshot's side with a flat-colour software
+   renderer and sent beside its screenshot. The model rates the current spec and corrects it, a last call
+   rates the final round, and the round the model rated highest is kept.
+4. For every part with evidence, the existing identifier (app settings, memory on, **one run**) runs on
+   the part's best evidence box.
+
+**What is estimated:** everything about the shape. Sizes and positions are counted by the model from the
+screenshots; there is no camera solving or photogrammetry. Nothing checks the geometry.
+
+**What is unknown:** a part no screenshot shows. It is drawn as a hatched grey block and never guessed.
+In the two builds the model gave evidence to every part, so none is unknown; nothing checks that each
+evidence box really shows its part.
+
+**Each part has two guesses:** the identifier's top 3 from the close-up, and the block the reconstruction
+call named while looking at the whole build. The panel shows the top 3. If the whole-build block is not
+among them, it is added as a fourth option labelled *from the whole-build view*. The model is coloured
+(with real textures, from the local asset folder at runtime) by the first option.
+
+**Part states.** This rule was chosen on boxes already used: both builds' labels were used in PRs #5-#10.
+When the two guesses agree (same block ID), the labels inside those parts were right 9 of 12 times on the
+cherry blossom house and 4 of 5 on Crimson Hearth. That is under the 85% bar set beforehand on both
+builds, so **agreement did not help** and no part is "likely right". A part whose two guesses name
+different materials is **unsure**; every other part with evidence is **check this**. With one run per
+part, the app's own rule could not give "likely right" either.
+
+| Parts | Likely right | Check this | Unsure | Unknown |
+|---|---|---|---|---|
+| Cherry blossom house | 0 | 31 | 49 | 0 |
+| Crimson Hearth | 0 | 9 | 71 | 0 |
+
+**Picking a block** on a part applies to the whole part. It becomes a confirmed block of the project
+(project memory), and the page offers to review the other parts whose first guess was the same block.
+A part over 40 blocks carries the line *This part may contain more than one block.*
+
+**The inventory** can count from the markers or from the 3D model. From the model it counts blocks
+per type, with unknown blocks in their own row at the top.
+
+**Label check** (block labels only; nothing checks the geometry; `eval/MODEL3D.md`). A labelled box matches
+the part whose evidence box on the same screenshot contains its centre (the smallest such box wins):
+
+| | Cherry blossom house | Crimson Hearth |
+|---|---|---|
+| Labels that matched a part | 37 of 41 | 43 of 58 |
+| Exact / same material / same shape | 11 / 12 / 24 | 14 / 15 / 20 |
+| The whole-build view's block, exact | 17 | 7 |
+
+**Crimson Hearth's screenshots:** its model was built from its 7 screenshots plus `IMG_0628`, which was
+**sent by mistake**: it is a phone screenshot of a status page, not the build. No part rests on it, and
+the viewer leaves it out.
+
+**Cost:** building a model costs about $8-$10 (measured: $8.49 for the cherry blossom house; $9.94 for
+Crimson Hearth, of which about $2.74 was a critique call that ran out of output tokens). The page shows the projected cost and asks first;
+building again with the same screenshots in the same order replays from the disk cache for free.
+**Demo mode** (`APP_DEMO=1`) replays the saved models of both houses from `samples/model3d/` with no model
+call when the project holds their screenshots.
+
 ## Held-out result, PR #5 (Crimson Hearth; now development data)
 
 **The default got 15 of 31 held-out boxes exactly right (48.4%).** The 31 boxes are on 3 screenshots
@@ -565,6 +636,17 @@ PR #2 and #3 (conditions A-H2, the unmasked lookup, the per-pixel diagnosis, the
 
 ## Known limits
 
+- **The 3D model's shape is an estimate that nothing checks.** On the two builds it looks like the build
+  from every side (the cherry blossom house closely; Crimson Hearth roughly: the roof is drawn dark where
+  the build's is grey, and the curved roof is straight). The spec is capped at 80 parts, which both builds
+  hit.
+- **One identify run per part**, on one evidence box, decides every block of the part. Big parts mix
+  blocks (see the label check above).
+- **Leaves and grass are tinted one plain green** in the 3D view (the game tints them by biome); other
+  blocks show one texture on every face (no separate top textures for logs).
+- **A critique call can run out of output tokens** (Crimson Hearth's first try did, about $2.74 for
+  nothing at a 64,000-token cap). The loop then keeps the last spec.
+
 - **Two builds, 99 labelled boxes.** The PR #9 held-out result is 41 boxes of one cherry blossom house;
   one box is 2.4 points. Each configuration ran once, and answers vary from run to run (Fable's three
   runs on PR #5's development boxes got 19, 18 and 17). Both builds use default textures with shaders.
@@ -609,6 +691,17 @@ PR #2 and #3 (conditions A-H2, the unmasked lookup, the per-pixel diagnosis, the
   `stripped_acacia_log`).
 
 ## Open decisions
+
+PR #11 (3D model):
+1. **Which guess to show first?** The close-up identifier's (now) or the whole-build view's. Neither won on
+   both builds (exact 11 vs 17 on the cherry blossom house, 14 vs 7 on Crimson Hearth).
+2. **Large parts.** The model put whole walls with trapdoors, lanterns and plants on them into one part
+   (cherry "upper walls": 7 labels, one wrong identify run decided all 7). Splitting parts that span several
+   evidence boxes, or several identify runs per large part, would cost more calls.
+3. **More runs per part** would make "likely right" possible under the app's own rule (about $6 more per
+   build with 3 runs).
+4. **Rebuild Crimson Hearth on its 7 real screenshots** (about $8-$10), and test on a third build: every
+   number here is on boxes already used.
 
 PR #10:
 1. **Keep 3 runs now that memory is on?** On 31 held-out boxes, 3 runs with memory got the same 21 as one

@@ -194,11 +194,12 @@ class ModelClient:
 
     async def call_tool(self, *, system: list[dict], messages: list[dict], tool: dict,
                         max_tokens: int = 2048, model: str | None = None, effort: str | None = None,
-                        sample: int = 0) -> ToolResult:
+                        sample: int = 0, stream: bool = False) -> ToolResult:
         """Make the model call `tool` and return its parsed input. Cached on disk by request hash.
         Forced tool_choice where the model allows it; otherwise auto + an instruction (NO_FORCED_TOOL).
         `sample` > 0 asks for another, independent answer to the same request (votes): it is part of the cache key
-        only, never of the request, so the request itself is identical."""
+        only, never of the request, so the request itself is identical. `stream` = send it as a streaming request
+        (for long outputs such as a build spec; not part of the cache key)."""
         model = model or self.cfg.model_id
         tool = {**tool, "strict": True}
         payload = {
@@ -230,7 +231,7 @@ class ModelClient:
 
         async with self.sem:
             self.spend.check(model)
-            resp = await self._create_with_retry(payload)
+            resp = await self._create_with_retry(payload, stream=stream)
 
         u = resp.usage
         usage = {
@@ -255,10 +256,13 @@ class ModelClient:
                                     "model": model, "created": time.time()}))
         return ToolResult(data, usage, cost, cached=False)
 
-    async def _create_with_retry(self, payload: dict, attempts: int = 6):
+    async def _create_with_retry(self, payload: dict, attempts: int = 6, stream: bool = False):
         delay = 2.0
         for attempt in range(1, attempts + 1):
             try:
+                if stream:
+                    async with self.client.with_options(timeout=900).messages.stream(**payload) as s:
+                        return await s.get_final_message()
                 return await self.client.messages.create(**payload)
             except anthropic.RateLimitError as e:
                 if attempt == attempts:

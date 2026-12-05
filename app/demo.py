@@ -10,6 +10,12 @@ requests are in cache/responses. With APP_DEMO=1 the page snaps a box that overl
 screenshot to that box, so its request is the warmed one and returns at once. A box that matches no step runs live.
 The warmed memory for step i is the corrections of steps before i; if the presenter picks other blocks during the
 demo, later steps no longer match the cache and run live (correctly, just not instantly).
+
+3D model (PR #11): with APP_DEMO=1, "Build model" on a project that holds every screenshot of a saved build
+(samples/model3d/<build>/model.json, made by `python -m eval.run_model3d`; the cherry blossom house and Crimson Hearth)
+replays that saved result step by step with no model call (app/model3d/jobs.py replay_saved). Crimson Hearth's saved
+build was made with IMG_0628, a screenshot sent by mistake (it is not the build); it is not needed for the match and is
+shown nowhere.
 """
 from __future__ import annotations
 

@@ -128,8 +128,11 @@ class Settings:
             # the first key's ledger, kept as history (PRs #1-#4: $5.0369). Ceiling for PR #5's evals: $25.
             # PR #9: $30 of new spend on the same key, on top of the $10.0265 this ledger held when PR #9 started.
             # PR #10: $8 of new spend on the key (both ledgers); this ledger held $33.5798 when it started.
+            # PR #11 (3D model): $25 of new spend on the key (both ledgers); this ledger held $36.4174 and the app
+            # ledger $1.5203 when it started. The eval ledger's ceiling is the start plus the whole $25; the stage
+            # scripts also stop on the two ledgers together (eval/run_model3d.py).
             spend_ledger=Path(env("SPEND_LEDGER", str(REPO_ROOT / "cache" / "spend_key2.json"))),
-            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "41.5798")),
+            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "61.4174")),
             model_ceilings={k: float(v) for k, v in (
                 ("claude-haiku-5-5", env("HAIKU_CEILING_USD")), ("claude-sonnet-5-5", env("SONNET_CEILING_USD")),
                 ("claude-opus-5-5", env("OPUS_CEILING_USD")), ("claude-fable-5-2", env("FABLE_CEILING_USD"))) if v},
