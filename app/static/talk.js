@@ -24,6 +24,7 @@ const showFps = new URLSearchParams(location.search).has("fps");
 let renderer, scene, camera, backdrop, accent = new THREE.Color(0xf2a53a);
 let slides = [], cur = 0, move = null, fps = 0;
 let frozenT = null, showContent = true;   // set by the screenshot script (window.talk.freeze / view)
+let bandsDirty = false;                   // a slide's content changed size (the 3D model loaded)
 
 // ---------- small helpers ----------
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -214,7 +215,7 @@ class Slide {
   }
 }
 
-// ---------- what the backdrop keeps clear: boxes (stage px) around the text, labels and 3D objects of a slide ----------
+// ---------- what the backdrop stays under: boxes (stage px) around the text, labels and 3D objects of a slide ----------
 const ANCHOR = { top: [-0.5, 0], bottom: [-0.5, -1], center: [-0.5, -0.5], left: [0, -0.5], right: [-1, -0.5] };
 const _v = new THREE.Vector3(), _c = new THREE.Vector3(), _mi = new THREE.Matrix4(), _mw = new THREE.Matrix4();
 function toStage(v, cam, rect) {   // world point -> stage px
@@ -232,12 +233,12 @@ function sphereBox(center, r, cam, rect) {   // a world sphere -> a stage px box
 }
 const union = (a, b) => (!a ? b : !b ? a : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
 // Every mesh and line under obj: one box each (an instanced mesh: one box around all its instances, shown or not
-// yet). An object with userData.scrimR is one sphere of that radius (the turning 3D model).
+// yet). An object with userData.boundR is one sphere of that radius (the turning 3D model).
 function objectBoxes(obj, cam, rect, out) {
   if (!obj.visible) return;
-  if (obj.userData.scrimR != null) {
+  if (obj.userData.boundR != null) {
     obj.getWorldPosition(_c);
-    const b = sphereBox(_c, obj.userData.scrimR * obj.matrixWorld.getMaxScaleOnAxis(), cam, rect);
+    const b = sphereBox(_c, obj.userData.boundR * obj.matrixWorld.getMaxScaleOnAxis(), cam, rect);
     if (b) out.push(b);
     return;
   }
@@ -269,8 +270,24 @@ function contentBoxes(s, cam, rect, out) {
     const [x, y] = toStage(_c, cam, rect), [fx, fy] = ANCHOR[l.anchor] || ANCHOR.top;
     out.push([x + fx * w, y + fy * h, x + fx * w + w, y + fy * h + h]);
   }
-  objectBoxes(s.group, cam, rect, out);
+  for (const ch of s.group.children) objectBoxes(ch, cam, rect, out);   // (the group itself is hidden off its slide)
   return out;
+}
+// Every slide's boxes with all of its steps shown, seen from where the camera rests on it: the backdrop's band
+// starts under the lowest of them. After a resize and when a slide's content changes size.
+let rest = null;
+function computeBands() {
+  const rect = stage.getBoundingClientRect();
+  for (const s of slides) {
+    const saved = s.revs.map((r) => [r.clock, r.p, r.e]);
+    for (const r of s.revs) { r.clock = 99; r.p = 1; r.e = 1; if (r.apply) r.apply(1, r); }
+    s.group.updateMatrixWorld(true);
+    rest.copy(camera); rest.position.set(s.i * SPACING, 0, CAM_Z); rest.updateMatrixWorld();
+    s.boxes = contentBoxes(s, rest, rect, []);
+    s.revs.forEach((r, k) => { [r.clock, r.p, r.e] = saved[k]; if (r.apply) r.apply(r.e, r); });
+  }
+  const s = slides[cur];
+  if (s) backdrop.setSlide(s.boxes, s.data.backdrop || "full", cur, false);
 }
 
 // ---------- scenes ----------
@@ -306,7 +323,7 @@ function modelGroup(model, dim) {
   g.position.copy(c).multiplyScalar(-1);
   const out = new THREE.Group();
   out.add(g);
-  out.scale.setScalar(4.1 / (0.5 * size.length() || 1));   // its bounding sphere fits over its caption at every angle
+  out.scale.setScalar(MODEL_R / (0.5 * size.length() || 1));   // its bounding sphere fits over its caption at every angle
   return out;
 }
 // Where things sit, in scene units at z = 0: px (on the 1920 x 1080 stage) -> x, y.
@@ -325,21 +342,24 @@ function centreLines(s, top = 190) {
   box.style.top = `${Math.max(top * u, (top * u + bottom - box.offsetHeight) / 2).toFixed(1)}px`;
 }
 
+// The 3D model on slides 1 and 10: centred at (1444, MODEL_Y) px, turning inside a sphere of MODEL_R units, over its
+// caption (.figcap in talk.html, which starts just under that sphere).
+const MODEL_Y = 360, MODEL_R = 3.6;
 SCENES.model = (s, sc) => {
   const dim = sc.dim ? 0.6 : 1;
   const tilt = new THREE.Group(), pivot = new THREE.Group();
-  tilt.position.set(sx(1444) * 21 / 20, sy(420) * 21 / 20, -1);   // centred over its caption (.figcap)
+  tilt.position.set(sx(1444) * 21 / 20, sy(MODEL_Y) * 21 / 20, -1);
   tilt.rotation.x = 0.32;
   tilt.add(pivot);
   s.group.add(tilt);
-  let shown = blockMesh(sc.fallback_block || "stone_bricks", 3.2, { dim });   // until (or unless) the saved model loads
+  let shown = blockMesh(sc.fallback_block || "stone_bricks", 2.8, { dim });   // until (or unless) the saved model loads
   pivot.add(shown);
-  pivot.userData.scrimR = 3.2 * 0.87;   // the backdrop keeps clear of the sphere it turns in
+  pivot.userData.boundR = 2.8 * 0.87;   // the backdrop stays under the sphere it turns in
   if (sc.build) {
     loadModel(sc.build).then((m) => {
       let g = null;
       try { g = modelGroup(m, dim); } catch (e) { g = null; }
-      if (g) { pivot.remove(shown); pivot.add(g); pivot.userData.scrimR = 4.1; }
+      if (g) { pivot.remove(shown); pivot.add(g); pivot.userData.boundR = MODEL_R; bandsDirty = true; }
     });
   }
   s.ticks.push((t) => { pivot.rotation.y = t * 0.22; });
@@ -544,7 +564,11 @@ SCENES.counts = (s, sc) => {
       const h = row.bars.length * row.pitch + (row.bars.length - 1) * gapY + below;
       row.ln._el.style.marginBottom = `${(h * unit + 56 * u).toFixed(1)}px`;
     }
-    centreLines(s);
+    // the lines from the top and the closing line (the caption) right under the last bars, so that the backdrop
+    // has room at the bottom
+    const box = s.el.querySelector(".lines"), capEl = s.el.querySelector(".caption");
+    box.style.top = `${(190 * u).toFixed(1)}px`;
+    if (capEl) { capEl.style.bottom = "auto"; capEl.style.top = `${(box.offsetTop + box.offsetHeight).toFixed(1)}px`; }
     for (const row of rows) {
       let y = yOfLine(row.ln._el, 1) - below - row.pitch / 2;
       for (const b of row.bars) {
@@ -620,7 +644,7 @@ function go(i, step, instant) {
     move = instant ? null : { x0: camera.position.x, x1: to, t: 0 };
     if (instant) { camera.position.set(to, 0, CAM_Z); slides.forEach((o, k) => { o.group.visible = k === i; }); }
     cur = i;
-    backdrop.setLevel(s.data.backdrop || "full", instant);
+    backdrop.setSlide(s.boxes, s.data.backdrop || "full", i, instant);
   }
   s.setStep(step, instant);
   history.replaceState(null, "", `#${i + 1}${step ? "." + step : ""}`);
@@ -670,9 +694,10 @@ function resize() {
   for (const s of slides) for (const f of s.layouts) f();
   const rect = stage.getBoundingClientRect();
   for (const s of slides) s.measure(rect);
+  computeBands();
 }
 
-let last = performance.now(), fpsN = 0, fpsT = 0, rest = null, clearBoxes = [];
+let last = performance.now(), fpsN = 0, fpsT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000), t = frozenT != null ? frozenT : now / 1000;
@@ -692,18 +717,9 @@ function frame(now) {
     s.update(t, dt);
     if (s === slides[cur]) s.placeLabels(rect);
   }
-  // The backdrop first (its scene clears the canvas to the page colour). Scrims around everything on screen now;
-  // the terrain keeps clear of the current slide as it is when the camera rests on it.
-  const boxes = [];
-  if (backdrop.visible || backdrop.enabled) {
-    scene.updateMatrixWorld();
-    for (const s of slides) if (s.group.visible) contentBoxes(s, camera, rect, boxes);
-    if (move) {
-      rest.copy(camera); rest.position.set(cur * SPACING, 0, CAM_Z); rest.updateMatrixWorld();
-      clearBoxes = contentBoxes(slides[cur], rest, rect, []);
-    } else clearBoxes = contentBoxes(slides[cur], camera, rect, []);
-  }
-  backdrop.update(t, dt, camera.position.x / SPACING, boxes, clearBoxes);
+  if (bandsDirty) { bandsDirty = false; computeBands(); }
+  // the backdrop first (its scene clears the canvas to the page colour)
+  backdrop.update(t, dt, camera.position.x / SPACING);
   renderer.render(backdrop.scene, backdrop.camera);
   renderer.clearDepth();
   if (showContent) renderer.render(scene, camera);

@@ -11,7 +11,10 @@ samples/talk/<width>x<height>/slide_<nn>.png (samples/ is git-ignored) and check
   - the backdrop changes what is behind text by at most 15% (1.15:1 contrast, pixel by pixel, backdrop on vs off);
   - no backdrop pixel shows where the slide draws anything (its scene, bars, labels or text): a backdrop-only shot
     must be the page colour wherever a backdrop-off shot is not;
-  - the terrain is at most 14% of the slide height.
+  - the backdrop is one horizon band: in the backdrop-only shot nothing but the clouds differs from the page colour
+    above the band's top, and that top is at least 40 px (at 1080p) below the lowest pixel the slide draws;
+  - the terrain stays inside the band.
+It prints, per slide, the band's height or "thin glow".
 The clock is frozen for the shots so that every shot of a slide shows the same frame. Exit code 1 when a check
 fails. tests/test_talk.py runs the same checks."""
 from __future__ import annotations
@@ -32,7 +35,7 @@ OUT = REPO_ROOT / "samples" / "talk"
 BG = np.array([0x14, 0x16, 0x1A])
 MIN_TEXT_CONTRAST = 7.0
 MAX_BACKDROP_UNDER_TEXT = 1.15
-MAX_TERRAIN = 0.14
+MIN_GAP = 40          # px at 1080p between the lowest content and the band
 
 # Runs in the page: problems with the text of the slide that is showing.
 CHECK_JS = """
@@ -151,9 +154,34 @@ def backdrop_checks(pg, label: str, stats: dict) -> list[str]:
         ys, xs = np.nonzero(drawn & shows)
         out.append(f"{label}: the backdrop shows behind the slide's content at {n} px "
                    f"(x {xs.min()}-{xs.max()}, y {ys.min()}-{ys.max()})")
-    stats["max_terrain"] = max(stats["max_terrain"], info["terrain_fraction"])
-    if info["terrain_fraction"] > MAX_TERRAIN:
-        out.append(f"{label}: terrain is {info['terrain_fraction']:.1%} of the slide height (at most {MAX_TERRAIN:.0%})")
+    # one band: nothing but the clouds above its top, and its top well under the content
+    h, w = back.shape[:2]
+    scale = h / 1080
+    others = shows.copy()
+    for c in info["clouds"]:
+        others[max(0, int(c[1]) - 2):int(np.ceil(c[3])) + 2, max(0, int(c[0]) - 2):int(np.ceil(c[2])) + 2] = False
+    top = int(np.floor(info["band_top"])) - 1
+    n_above = int(others[:max(0, top)].sum())
+    if n_above:
+        ys, xs = np.nonzero(others[:top])
+        out.append(f"{label}: {n_above} backdrop px above the band's top (y {top}), at x {xs.min()}-{xs.max()}, "
+                   f"y {ys.min()}-{ys.max()}")
+    rows = np.nonzero(others.any(axis=1))[0]
+    hud = np.zeros_like(drawn)
+    for t in texts:
+        if t["hud"] and (sl := _cut(drawn, t["box"])) is not None:
+            hud[sl[0].start - 12:sl[0].stop + 12, sl[1].start - 16:sl[1].stop + 16] = True
+    content_rows = np.nonzero((np.abs(content - BG).max(axis=2) > 10) & ~hud)[0]
+    if len(rows) and len(content_rows):
+        gap = (rows.min() - content_rows.max()) / scale
+        stats["min_gap"] = min(stats["min_gap"], gap)
+        if gap < MIN_GAP:
+            out.append(f"{label}: the backdrop starts {gap:.0f} px under the lowest content (at least {MIN_GAP})")
+    if info["terrain_top"] is not None and info["terrain_top"] < info["band_top"] - 0.5:
+        out.append(f"{label}: terrain reaches y {info['terrain_top']:.0f}, above the band's top {info['band_top']:.0f}")
+    stats["bands"].setdefault(label.split(" slide ")[1], {})[label.split(" ")[0]] = (
+        f"band {info['band_px']:.0f} px" if info["mode"] == "band" else
+        "thin glow" if info["mode"] == "thin" else info["mode"])
     return out
 
 
@@ -175,7 +203,7 @@ def run(browser, url: str, out: Path | None = OUT, stats: dict | None = None) ->
     problems = []
     if stats is None:
         stats = {}
-    stats.update(min_contrast=(99.0, ""), max_under_text=1.0, overlap_px=0, max_terrain=0.0)
+    stats.update(min_contrast=(99.0, ""), max_under_text=1.0, overlap_px=0, min_gap=9999.0, bands={})
     for w, h in SIZES:
         pg = browser.new_page(viewport={"width": w, "height": h})
         errors = []
@@ -222,7 +250,9 @@ def main() -> int:
     print(f"Lowest text contrast: {stats['min_contrast'][0]:.2f}:1 ({stats['min_contrast'][1]})")
     print(f"Largest backdrop change behind text: {stats['max_under_text']:.3f}:1 (at most {MAX_BACKDROP_UNDER_TEXT})")
     print(f"Backdrop pixels behind slide content: {stats['overlap_px']}")
-    print(f"Tallest terrain: {stats['max_terrain']:.1%} of the slide height (at most {MAX_TERRAIN:.0%})")
+    print(f"Smallest gap between content and backdrop: {stats['min_gap']:.0f} px at 1080p (at least {MIN_GAP})")
+    for k, v in sorted(stats["bands"].items(), key=lambda kv: int(kv[0])):
+        print(f"  slide {int(k):2d}: " + ", ".join(f"{size} {what}" for size, what in v.items()))
     print("\n".join(problems) if problems else "Every check passed on every slide at both sizes.")
     return 1 if problems else 0
 
