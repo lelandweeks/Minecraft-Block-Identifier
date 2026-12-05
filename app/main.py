@@ -94,6 +94,7 @@ def config() -> dict:
                                           else settings.lookup_distance_threshold),
             "memory": settings.app_memory,
             "demo": demo.public_steps() if settings.app_demo else None,
+            "demo_recheck": demo.public_recheck() if settings.app_demo else None,
             "likely_score": states.LIKELY_SCORE,   # "Likely right" from this top score up (app/states.py)
             "dark_luma": light.DARK_LUMA,   # the page flags a box whose block_luma is below this as too dark
             "recheck_run_usd": recheck.run_usd(), "recheck_part_votes": recheck.PART_VOTES}

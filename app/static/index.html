@@ -618,11 +618,11 @@ const plural = (n, w, ws) => `${n} ${n === 1 ? w : ws || w + "s"}`;
 function renderRecheck() {
   const el = $("recheck"), t = recheckTargets(), n = t.ms.length + t.ps.length, k = confirmations().length;
   const can = isFG() && cfg.memory && k > 0 && n > 0;
-  el.hidden = !(can || recheck);
+  el.hidden = !(can || recheck || demoRecheckHint());
   if (el.hidden) return;
-  let h = "";
-  if (recheck && recheck.running) h = `<div class="spin">Re-checking ${recheck.done} of ${recheck.total}…</div>`;
-  else if (can) h = `<button id="recheckGo" class="secondary wrap" title="Run every marker and 3D part you have not confirmed again, with your confirmed blocks as examples">`
+  let h = demoRecheckHint();
+  if (recheck && recheck.running) h += `<div class="spin">Re-checking ${recheck.done} of ${recheck.total}…</div>`;
+  else if (can) h += `<button id="recheckGo" class="secondary wrap" title="Run every marker and 3D part you have not confirmed again, with your confirmed blocks as examples">`
     + `Re-check with my corrections (${plural(n, "box", "boxes")}, about $${recheckUsd(t).toFixed(2)})</button>`;
   if (recheck && !recheck.running) {
     const c = recheck.changed;
@@ -643,19 +643,31 @@ function renderRecheck() {
     if (x.kind === "part") { if (view !== "model") setView("model"); selectPart(x.id); } else select(x.id);
   }));
 }
+// Demo mode (APP_DEMO=1): the script's re-check step (app/demo.py), shown while its project is open and until it ran.
+const demoStep = () => cfg.demo_recheck && !cfg.demo_recheck.error && project.name === cfg.demo_recheck.project
+  ? cfg.demo_recheck : null;
+function demoRecheckHint() {
+  const st = demoStep();
+  if (!st || (recheck && !recheck.running)) return "";
+  const picks = st.part_corrections.map((c) => `part “${esc(((project.model && project.model.data.parts[c.part]) || {}).name || c.part)}”: `
+    + `<code>${esc(c.block_id)}</code>`).concat(st.marker_corrections.map((c) => `marker ${c.marker}: <code>${esc(c.block_id)}</code>`));
+  return `<div class="carry" style="border-color:#7b3fb8;background:#f4eefa">Demo step: pick ${picks.join(", ")}, then `
+    + `“Re-check with my corrections”. Its answers are in the cache, so it costs nothing.</div>`;
+}
 async function runRecheck() {
   const t = recheckTargets(), n = t.ms.length + t.ps.length, k = confirmations().length, M = project.model;
   if (!n) return;
   const runs = recheckRuns(t), usd = recheckUsd(t);
   const room = lastSpend ? lastSpend.cap_usd - lastSpend.usd : Infinity;
-  if (usd > room) { showError(`The re-check would cost about $${usd.toFixed(2)}; the app's cap leaves $${room.toFixed(2)}. `
+  if (usd > room && !demoStep()) { showError(`The re-check would cost about $${usd.toFixed(2)}; the app's cap leaves $${room.toFixed(2)}. `
     + "Raise APP_CEILING_USD in .env to continue."); return; }
   const what = [t.ms.length ? plural(t.ms.length, "marker") : "", t.ps.length ? plural(t.ps.length, "3D model part") : ""].filter(Boolean).join(" and ");
   if (!confirm(`Re-check ${what} with your ${plural(k, "confirmed block")} as examples?
 
 This makes ${runs} model runs `
     + `(${cfg.votes || 1} per marker, ${cfg.recheck_part_votes || 1} per part) and costs about $${usd.toFixed(2)} `
-    + `(answers already in the cache cost nothing). Confirmed blocks are not changed. Continue?`)) return;
+    + `(answers already in the cache cost nothing). Confirmed blocks are not changed.`
+    + (demoStep() ? "\n\nDemo mode: if you made the scripted picks, every answer is in the cache." : "") + " Continue?")) return;
   showError("");
   if (t.ps.length && M.data.parts.some((p) => !("whole_build" in p))) {   // a model saved before parts carried it
     const wb = await fetch(`/api/model/whole_build?keys=${project.shots.map((s) => s.key).join(",")}&parts=${M.data.parts.length}`)

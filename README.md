@@ -9,6 +9,55 @@ against hand-labelled ground truth; `/evals` shows every result.
 Default: method **F** with **Claude Fable** (`claude-fable-5-2`), effort `medium`, **3 runs per box**,
 majority answer, **memory on**. Every piece is a setting ([Settings](#settings)); no code edits needed.
 
+## Corrections that improve later answers (PR #12)
+
+Both builds were used before this PR (Crimson Hearth in PRs #5-#11, the cherry blossom house in PRs #9-#11);
+every number below is on boxes already seen, one run per box.
+
+- **Save and reopen works.** Opening any saved project with an identified marker used to fail ("Open failed:
+  Cannot read properties of undefined"). Fixed; a browser test corrects a marker and a 3D part on a copy of
+  `samples/projects/cherry_house`, saves, reloads, opens, and checks that both corrections, the model, the
+  states, the "to check" count and the inventory come back (`tests/test_save_reopen.py`).
+- **Re-check with my corrections.** A button "Re-check with my corrections (N boxes, about $X)" re-runs every
+  marker and every 3D part you have not confirmed, with the project's confirmed blocks as examples (a pick on a 3D
+  part counts). It shows the runs and the cost and asks first; markers get the app's 3 runs, parts 1 run like the
+  3D build; the cost uses the measured price of one memory run ($0.0445, `eval/results_learning.json`). A confirmed
+  block is never changed. Afterwards **Changed after your corrections** lists old → new per marker and part, and
+  each keeps its old answer under **Before the re-check** (saved with the project). On cherry_house, one part
+  correction (upper walls → `cherry_planks`) changed the first guess of 41 of the 79 other parts; whether those
+  changes are right was not scored (the parts have no labels of their own).
+- **Similarity gate** ([eval/GATE.md](eval/GATE.md)): a confirmed crop is shown as an example only when its colour
+  distance to the new box is at most **23.2** (the distance already used to pick examples). Chosen on Crimson Hearth
+  only (k = 10): the candidates 15.8 and 23.2 both got 36 of 48, as did no gate; the rule set beforehand took the
+  larger. On the cherry blossom house (k = 10): **23 of 31 with the gate, 21 of 31 without**; not yet confirmed 14 vs
+  12 of 21, already confirmed 9 vs 9 of 10. Kept (rule: the new-block group must not get worse, the confirmed group
+  may drop at most 1 box). Two boxes of 31 is within what a second run could change.
+- **Corrections library across builds** (off by default, nothing leaves the machine). With **Share my corrections
+  across my builds** on, **Save project** puts the project's confirmed blocks in `samples/library/` (block ID, the
+  crop, the source project); other projects then get them as examples after their own confirmed blocks, under the
+  same gate, marked "Confirmed by the builder in another build". The panel lists entries per block type with
+  Delete per entry and Delete all.
+- **Cross-build eval** ([eval/CROSSBUILD.md](eval/CROSSBUILD.md)): each build's labels as the library for the other
+  build's boxes, memory from the library only. **Two builds by one builder with similar lighting.**
+
+  | Boxes | Block type | Boxes | Exact, no memory | Exact, library | Material, no memory / library | Shape, no memory / library |
+  |---|---|---|---|---|---|---|
+  | Cherry blossom house (Crimson Hearth library) | in the library | 11 | 7 | 8 | 7 / 10 | 8 / 9 |
+  | | not in the library | 30 | 20 | 20 | 22 / 22 | 23 / 20 |
+  | Crimson Hearth (cherry blossom house library) | in the library | 5 | 3 | 5 | 3 / 5 | 4 / 5 |
+  | | not in the library | 53 | **31** | **25** | 32 / 28 | 40 / 39 |
+
+  It helped block types already in the library (10 of 16 → 13 of 16) and, on Crimson Hearth, hurt the others
+  (31 → 25 of 53). The switch stays off by default and says so.
+- **Clicks no longer identify.** A single click shows "Drag a box around one block."; the fixed click square is
+  gone from the page.
+- **The block pictures are pinned.** At 12:15 on 2026-12-05 the separate `blocks` repo merged a commit that
+  re-rendered 61 block pictures, `oak_door` among them, which is a shape example in every first call. From then on
+  no cached answer matched: evals, demo mode and the app replay would all have run live. `python -m app.pin_assets`
+  copies the pictures and textures as of the commit before (read from that repo's git history; its working tree
+  is not touched) into `cache/assets_pinned/` (git-ignored), and the app uses that copy when it is there.
+- **Demo mode** has a re-check step for cherry_house (below, [Project memory](#project-memory)).
+
 ## Held-out result (PR #9): a second build, 41 boxes
 
 **The default got 26 of 41 held-out boxes exactly right (63.4%).** The 41 boxes are on 5 screenshots
@@ -288,6 +337,10 @@ confirmed. Picking a block for a marker (the first guess, another guess, or a ty
   confirmed crop nearest by colour.
 - The example count (6) and wording (A) were fixed on the development boxes, then frozen
   ([eval/LEARNING.md](eval/LEARNING.md)).
+- **Similarity gate** (PR #12, `GATE_DISTANCE` = 23.2): a confirmed block farther than that in colour is not shown
+  and its material is not added; with none close enough the request is the plain one ([eval/GATE.md](eval/GATE.md)).
+- A pick on a **3D model part** is a confirmed block too (its evidence box).
+- **Re-check with my corrections** runs the unconfirmed markers and parts again with them (PR #12, above).
 
 **Correction carry-over.** After a correction X → Y, if other markers in the project still have X as
 their top guess, the panel offers: "You changed X to Y. N other markers say X. Review them?" Review steps
@@ -299,7 +352,7 @@ through them (Previous / Next / Done). Nothing is changed automatically.
 |---|---|---|
 | The project (screenshots, markers, results, confirmed blocks with crops) | the open page only | always; gone on reload unless saved |
 | The same, on disk | `samples/projects/<name>/project.json` + the screenshots | only when you click **Save project**; **Open project** loads it |
-| Shared corrections: the block ID you chose and the crop, nothing else | `samples/shared_corrections.jsonl` | only for corrections made while **Share my corrections** is on (off by default, this page only) |
+| Corrections library: each confirmed block's ID, crop and source project | `samples/library/` | only on **Save project** while **Share my corrections across my builds** is on (off by default); delete per entry or all in the panel |
 | Uploaded screenshots | server memory (last 20) | while the server runs |
 | Model answers | `cache/responses/` | every model call (as before) |
 
@@ -324,6 +377,13 @@ screenshot, box, optional correction (the block the presenter picks).
   (Check this, tagged "matches a block you confirmed"); a roof stair (Check this).
 - If the presenter confirms blocks the script does not list, later steps no longer match the cache and
   run live.
+- **Re-check step** (PR #12): the script's `"recheck"` entry names a saved project and the picks to make
+  (`{"project": "cherry_house", "part_corrections": [{"part": 2, "block_id": "cherry_planks"}]}`).
+  `python -m app.demo_warm --recheck` sends every request the page will send. Open project cherry_house, go to
+  the 3D model tab, click the pink upper wall, pick `cherry_planks`, then click **Re-check with my corrections**:
+  all 79 parts answer from the cache (checked through the page at 1280 and 730 px wide: 158 of 158 requests from
+  the cache, $0). The confirm box still shows the live cost; in demo mode it adds that the answers are cached.
+  Keep the sharing switch off for this step (the library would change the requests).
 
 ## Evals (PR #9)
 
@@ -454,6 +514,10 @@ with an environment variable:
 | palette-data `blocks.json` (which faces each block has) | `BLOCKS_JSON` |
 | Eval ground-truth fixtures | `GROUNDTRUTH_DIR` |
 
+**Pinned copy** (PR #12): when `cache/assets_pinned/` exists (made by `python -m app.pin_assets` from the
+`blocks` repo's git history at a fixed commit), the first three folders are read from it, so the requests and the
+disk cache do not change when the `blocks` repo moves on. The env vars still override it.
+
 `data/block_shapes.json` (committed: facts, not assets) maps each block ID to its shape and material.
 It is built by `python3.11 -m data.build_block_shapes` from the MCBI database's `block_shape` table
 plus name rules for the 92 IDs the database lacks. The real-build screenshots and their labels stay
@@ -526,8 +590,8 @@ shots `samples/ui_730.png`, `samples/ui_1280.png`, git-ignored):
   it. Either way the marker becomes confirmed (solid green outline, check mark), is no longer
   counted as unsure, and the picked block is used in the marker list and the inventory. "Undo my
   pick" reverts. A picked marker is a confirmed block of the project and an example for later boxes
-  ([Project memory](#project-memory)). It is saved on disk only by **Save project** (or, for corrections
-  only, by **Share my corrections**, off by default).
+  ([Project memory](#project-memory)). It is saved on disk only by **Save project** (and, with **Share my
+  corrections across my builds** on, also put in the local corrections library).
 - The marker list has one line per marker on the shown screenshot (**Clear this screenshot** removes
   them); click a line to select that marker. Under it, **Inventory** covers the whole project: one line
   per block type, how many markers, how many of them confirmed (✓), and under it how many are likely
@@ -552,6 +616,10 @@ python3.11 -m eval.run_learning --set heldout --ks 0,5,10,20 --seeds 1,2 --heldo
 python3.11 -m eval.run_learning report                        # rebuild eval/LEARNING.md, no API calls
 python3.11 -m eval.run_evals6 [--set heldout]                 # 6a-6d from stored runs, no API calls
 python3.11 -m app.demo_warm                                   # warm the cache for demo mode
+python3.11 -m app.demo_warm --recheck                         # warm the demo's re-check step (PR #12)
+python3.11 -m eval.run_gate tune|cherry|report                # similarity gate (PR #12)
+python3.11 -m eval.run_crossbuild [report]                    # cross-build library eval (PR #12)
+python3.11 -m app.pin_assets                                  # pin the block pictures and textures in cache/
 ```
 
 Every run prints a 3-box smoke test and the projected cost first; `run_learning` also stops if the
@@ -691,6 +759,16 @@ PR #2 and #3 (conditions A-H2, the unmasked lookup, the per-pixel diagnosis, the
   `stripped_acacia_log`).
 
 ## Open decisions
+
+PR #12 (corrections):
+1. **Keep the library's examples for block types it does not contain?** On Crimson Hearth they cost 6 of 53 boxes
+   (31 → 25); on the cherry blossom house nothing (20 → 20 of 30). Showing library examples only when the nearest
+   one is very close, or only their block IDs as options, would need its own test on a third build.
+2. **Score the re-check on the 3D parts.** One correction changed 41 of 79 parts' first guesses on cherry_house; the
+   parts have no labels, so whether that is better is not measured.
+3. **Pin or follow the `blocks` repo?** The pinned pictures keep every cached answer valid; moving to the new
+   renders means re-running what is needed live (all evals and the demo).
+4. **A third build** is still needed for any fresh number: the gate and the library were tested on boxes used before.
 
 PR #11 (3D model):
 1. **Which guess to show first?** The close-up identifier's (now) or the whole-build view's. Neither won on
