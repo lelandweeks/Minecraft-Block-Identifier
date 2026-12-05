@@ -60,7 +60,6 @@ class Settings:
     app_method: str  # "F" (material + shape, Haiku) | "G" (same, Sonnet) | "E" (old: lookup + Haiku) | "D" (lookup only)
     unsure_fg: dict  # F/G unsure rule per method: t_material, t_shape, disagree, t_dist (see eval/UNSURE.md)
     h2_close: float  # H2: make the material call when the lookup's top-two distance gap is below this
-    click_crop_px: int  # default square crop side for a single click, in screenshot pixels
     max_concurrency: int
     max_references: int
     spend_ceiling_usd: float
@@ -128,7 +127,6 @@ class Settings:
                        # development boxes 3-of-3 agreement was right on 16 of 19 boxes, 2-of-3 on 2 of 8.
                        "F@claude-fable-5-2@votes": {"kind": "agreement"}},
             h2_close=float(env("H2_CLOSE", "0.0297")),   # tuned on fixture 01 by eval/h2_tune.py (eval/H2.md)
-            click_crop_px=int(env("CLICK_CROP_PX", "64")),
             max_concurrency=int(env("MAX_CONCURRENCY", "6")),
             max_references=int(env("MAX_REFERENCES", "12")),
             # PR #5 runs on a new API key ($80 limit) with a new ledger, cache/spend_key2.json; cache/spend.json is

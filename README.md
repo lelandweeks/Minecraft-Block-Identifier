@@ -398,8 +398,8 @@ in Details.
      (`APP_PALETTE_HINT=0`): as a hint it cost Sonnet 4 of 27 boxes.
    - **Calibration** (`/api/calibrate`): per-channel factors from a block you know. The route still
      works; the page no longer has the button (the control is kept hidden in `index.html`).
-2. **You draw a box** around one block or one visible face. (A single click identifies a square of
-   `CLICK_CROP_PX`, default 64 screenshot pixels, instead.)
+2. **You draw a box** around one block or one visible face. A single click identifies nothing; it shows
+   "Drag a box around one block." (PR #12: the fixed click square was removed.)
 3. **Call 1, shape and first guesses.** A cached block first shows one labelled example picture per
    shape (11 shapes). Then the model sees a context view (3x the box, box outlined in red) and the box
    enlarged, and answers with a **shape**, a confidence, up to **3 material guesses** and one sentence.

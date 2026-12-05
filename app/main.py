@@ -92,7 +92,7 @@ def config() -> dict:
             "unsure_threshold": settings.unsure_threshold,
             "lookup_distance_threshold": (settings.lookup_distance_threshold_d if settings.app_method == "D"
                                           else settings.lookup_distance_threshold),
-            "click_crop_px": settings.click_crop_px, "memory": settings.app_memory,
+            "memory": settings.app_memory,
             "demo": demo.public_steps() if settings.app_demo else None,
             "likely_score": states.LIKELY_SCORE,   # "Likely right" from this top score up (app/states.py)
             "dark_luma": light.DARK_LUMA,   # the page flags a box whose block_luma is below this as too dark

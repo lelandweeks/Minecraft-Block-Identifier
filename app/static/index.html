@@ -83,8 +83,8 @@
   .marker.confirmed { border-style:solid; border-color:var(--ok); background:rgba(23,101,58,.12); }
   .marker.confirmed .num { background:var(--ok); }
   .marker.confirmed .num::after { content:" ✓"; }
-  #hover, #band { position:absolute; pointer-events:none; display:none; }
-  #hover { border:1px dashed rgba(255,255,255,.95); outline:1px dashed rgba(0,0,0,.6); }
+  #band { position:absolute; pointer-events:none; display:none; }
+  #hint.nudge { color:var(--ink); font-weight:600; }
   #band { border:2px dashed var(--sel); background:rgba(29,154,85,.12); }
   body.calibrating #overlay { cursor:cell; }
   body.calibrating #band { border-color:#c47f00; background:rgba(196,127,0,.15); }
@@ -240,11 +240,9 @@
 </header>
 <!-- scope line; the spend-cap message sits at its right end (the top bar has no room left for it at 700px) -->
 <div id="scope"><span>Works for Minecraft Java Edition with default textures. Answers are estimates.</span><span id="topinfo"></span></div>
-<!-- Not on the page (kept working, settings unchanged): click-size slider (a single click uses CLICK_CROP_PX),
-     "Suggest regions", calibration, the auto-exposure banner and the "Blocks in this build" palette panel
+<!-- Not on the page (kept working, settings unchanged): "Suggest regions", calibration, the auto-exposure banner and the "Blocks in this build" palette panel
      (APP_PALETTE is now off by default). Remove `hidden` to bring a control back. -->
 <div id="offpage" hidden>
-  <input type="range" id="size" min="16" max="256" step="8" value="64"> <span id="sizeVal">64 px</span>
   <button id="suggest" class="secondary" disabled>Suggest regions (experimental)</button>
   <button id="calibrate" class="secondary" disabled>Calibrate</button>
   <div id="light"></div>
@@ -266,7 +264,7 @@
       <div id="stage" hidden>
         <img id="shot" alt="Uploaded screenshot">
         <div id="below"></div>
-        <div id="overlay"><div id="hover"></div><div id="band"></div></div>
+        <div id="overlay"><div id="band"></div></div>
       </div>
     </div>
     <div id="strip" hidden></div>
@@ -289,9 +287,10 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const DRAG_PX = 5;          // display pixels of movement before a press becomes a drag
-const MIN_BOX = 4;          // screenshot pixels; smaller drags count as a click
+const MIN_BOX = 4;          // screenshot pixels; smaller drags count as a click (which identifies nothing)
+let nudge = false;          // true while rendering right after a click: the hint is shown as a reminder
 const NARROW = matchMedia("(max-width: 699px)");
-let cfg = { method: "E", click_crop_px: 64, dark_luma: 21, likely_score: 0.75 };
+let cfg = { method: "E", dark_luma: 21, likely_score: 0.75 };
 let blockIds = null;        // Set of every known block ID (/api/block_ids): autocomplete and checking typed picks
 let lastSpend = null;
 // ---------- the project ----------
@@ -315,7 +314,7 @@ const here = () => markers.filter((m) => m.shot === project.current);
 const noCorrection = () => ({ gain: 1, factors: [1, 1, 1], calibrated_with: null });
 
 fetch("/api/config").then((r) => r.json()).then((c) => {
-  cfg = c; $("size").value = c.click_crop_px; sizeLabel(); renderTop(); renderAll();
+  cfg = c; renderTop(); renderAll();
   $("demoTag").hidden = !c.demo;
   if (c.demo && c.demo.some((x) => x.error)) showError("Demo script: " + c.demo.find((x) => x.error).error);
 }).catch(() => {});
@@ -328,10 +327,7 @@ fetch("/api/block_ids").then((r) => r.json()).then((ids) => {
 const img = $("shot"), overlay = $("overlay");
 const natW = () => img.naturalWidth, natH = () => img.naturalHeight;
 const scale = () => img.getBoundingClientRect().width / natW();   // display px per screenshot px
-const clickSize = () => Number($("size").value);                  // = CLICK_CROP_PX (the slider is off the page)
 
-function sizeLabel() { $("sizeVal").textContent = `${clickSize()} px`; }
-$("size").addEventListener("input", sizeLabel);
 $("unsureToggle").addEventListener("change", (e) => {
   document.body.classList.toggle("show-unsure", e.target.checked);
   if (window.view3d) window.view3d.setShowStates(e.target.checked);
@@ -411,7 +407,7 @@ function fitShot() {
 new ResizeObserver(fitShot).observe($("fit"));
 window.addEventListener("resize", fitShot);
 
-// ---------- pointer: click = square crop, drag = box ----------
+// ---------- pointer: drag = box; a click alone identifies nothing and asks for a box ----------
 function toNat(ev) {
   const r = overlay.getBoundingClientRect(), s = scale();
   return { x: Math.min(natW(), Math.max(0, (ev.clientX - r.left) / s)),
@@ -422,12 +418,6 @@ function place(el, b) {   // b in screenshot px
   Object.assign(el.style, { left: b[0] / natW() * 100 + "%", top: b[1] / natH() * 100 + "%",
     width: (b[2] - b[0]) / natW() * 100 + "%", height: (b[3] - b[1]) / natH() * 100 + "%", display: "block" });
 }
-function squareAt(p) {
-  const s = Math.min(clickSize(), natW(), natH());
-  const x0 = Math.min(Math.max(0, Math.round(p.x - s / 2)), natW() - s);
-  const y0 = Math.min(Math.max(0, Math.round(p.y - s / 2)), natH() - s);
-  return [x0, y0, x0 + s, y0 + s];
-}
 overlay.addEventListener("pointerdown", (ev) => {
   if (ev.target !== overlay || ev.button !== 0) return;
   press = { start: toNat(ev), drag: false };
@@ -437,20 +427,20 @@ overlay.addEventListener("pointermove", (ev) => {
   const p = toNat(ev);
   if (press) {
     if (!press.drag && Math.hypot(p.cx - press.start.cx, p.cy - press.start.cy) > DRAG_PX) press.drag = true;
-    if (press.drag) { $("hover").style.display = "none"; place($("band"), boxFrom(press.start, p)); }
-  } else if (ev.target === overlay) {
-    place($("hover"), squareAt(p));
-  } else $("hover").style.display = "none";
+    if (press.drag) place($("band"), boxFrom(press.start, p));
+  }
 });
-overlay.addEventListener("pointerleave", () => { if (!press) $("hover").style.display = "none"; });
 overlay.addEventListener("pointerup", (ev) => {
   if (!press) return;
   const p = toNat(ev), wasDrag = press.drag, start = press.start;
   press = null; $("band").style.display = "none";
-  let box = wasDrag ? boxFrom(start, p) : null, kind = "box";
-  if (!box || box[2] - box[0] < MIN_BOX || box[3] - box[1] < MIN_BOX) { box = squareAt(start); kind = "click"; }
+  const box = wasDrag ? boxFrom(start, p) : null;
+  if (!box || box[2] - box[0] < MIN_BOX || box[3] - box[1] < MIN_BOX) {   // a click (or a tiny drag): no identify
+    if (!calibrating) { selected = null; nudge = true; renderAll(); nudge = false; }
+    return;
+  }
   if (calibrating) { calBox = box; place($("band"), box); renderCalibration(); return; }
-  identify(demoSnap(box), kind);
+  identify(demoSnap(box), "box");
 });
 // ---------- demo mode (APP_DEMO=1, app/demo.py) ----------
 // A box that overlaps the next scripted box on the same screenshot snaps to it, so its answer comes from the cache
@@ -922,8 +912,9 @@ function renderDetail() {
   if (view === "model") { renderPartDetail(); return; }
   const m = markers.find((x) => x.id === selected), d = $("detail");
   if (!m) {
-    d.innerHTML = carryBox() + (here().length ? '<p class="muted" id="hint">Select a marker to see its result.</p>'
-      : '<p class="muted" id="hint">Drag a box around one block. Clicks use a fixed square and are less accurate.</p>')
+    d.innerHTML = carryBox() + (nudge ? '<p class="nudge" id="hint">Drag a box around one block.</p>'
+      : here().length ? '<p class="muted" id="hint">Select a marker to see its result, or drag a box around another block.</p>'
+      : '<p class="muted" id="hint">Drag a box around one block.</p>')
       + `<p class="muted" id="accuracy" style="margin:8px 0 0">${ACCURACY}</p>`;
     wireCarry();
     return;
