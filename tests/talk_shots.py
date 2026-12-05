@@ -26,7 +26,7 @@ CHECK_JS = """
   const de = document.documentElement;
   if (de.scrollWidth > innerWidth || de.scrollHeight > innerHeight) out.push("the page scrolls");
   const cur = document.querySelector(".slide.cur");
-  const els = [...cur.querySelectorAll("h1, .line, .caption, .credit, .footer, .lbl")]
+  const els = [...cur.querySelectorAll("h1, .line, .caption, .figcap, .credit, .footer, .lbl")]
     .filter((e) => parseFloat(getComputedStyle(e).opacity) > 0.05 && e.textContent.trim());
   const name = (e) => JSON.stringify(e.textContent.trim().slice(0, 40));
   const rects = els.map((e) => e.getBoundingClientRect());
@@ -71,7 +71,7 @@ def run(browser, url: str, out: Path | None = OUT) -> list[str]:
         n = pg.evaluate("window.talk.count")
         for i in range(n):
             pg.evaluate(f"window.talk.go({i})")     # all steps shown, no animation
-            pg.wait_for_timeout(2200)               # the "10 → 13" change and the fades
+            pg.wait_for_timeout(2200)               # the texture change on slide 9 and the fades
             for p in pg.evaluate(CHECK_JS):
                 problems.append(f"{w}x{h} slide {i + 1}: {p}")
             if out is not None:

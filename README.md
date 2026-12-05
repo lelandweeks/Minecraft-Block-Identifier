@@ -15,8 +15,8 @@ Ten full-window slides for the 15-minute video: a three.js scene per slide (the 
 over it. No model calls.
 
 - **Text and numbers:** all in [app/static/talk.json](app/static/talk.json) (slide text, bar values, block IDs,
-  speaker notes, time per slide). Edit it and reload. Bars and block grids are drawn from the numbers written
-  there ("5 of 27", "10 → 13 of 16").
+  speaker notes, time per slide). Edit it and reload. Bars are drawn from the numbers written there
+  ("5 of 27"); state outlines use the app's marker styles.
 - **Keys:** right / left arrow = next / previous step, then slide (PageDown / PageUp and Space also work); Home;
   End; F = full screen; H = hide the slide number. `/talk#6` opens slide 6. `/talk?fps` shows the frame rate
   next to the slide number.

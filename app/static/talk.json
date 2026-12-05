@@ -1,5 +1,5 @@
 {
-  "_how_to_edit": "All text and numbers of /talk and /talk/notes. Edit and reload the page. 'step' = how many right-arrow presses before the element shows (0 = shown when the slide opens). Bars and block grids are drawn from the numbers written in 'value' and 'text' ('5 of 27', '10 → 13 of 16'). 'block' names are block IDs; their textures load from the local asset folder.",
+  "_how_to_edit": "All text and numbers of /talk and /talk/notes. Edit and reload the page. 'step' = how many right-arrow presses before the element shows (0 = shown when the slide opens). Bars are drawn from the numbers written in 'value' and 'text' ('5 of 27'); a line's 'bars' are drawn under it, each on one line. 'block' names are block IDs; their textures load from the local asset folder. 'states' are drawn in the app's marker outlines (likely, check, unsure). An 'emblem' is a small still scene beside a line.",
   "accent": "#f2a53a",
   "slides": [
     {
@@ -10,12 +10,14 @@
         { "text": "Leland Weeks, INFO 693", "step": 0 }
       ],
       "credit": "Build: Crimson Hearth by WBuilds",
-      "scene": { "type": "model", "build": "crimson", "fallback_block": "red_sandstone" },
+      "scene": { "type": "model", "build": "crimson", "fallback_block": "red_sandstone",
+                 "caption": "3D model the tool built from 7 screenshots. The roof block is wrong." },
       "time": "0:30",
       "notes": "Introduce yourself and the course.\nThis is a tool for people who build in Minecraft.\nThe house on screen is Crimson Hearth by WBuilds. The tool made this 3D model from screenshots of the build."
     },
     {
       "id": "problem",
+      "layout": "top",
       "heading": "The problem",
       "lines": [
         { "text": "You see a build you love. Which blocks is it made of?", "step": 0 },
@@ -45,7 +47,13 @@
         "type": "candidates",
         "block": "polished_tuff",
         "candidates": ["polished_tuff", "tuff_bricks", "stone_bricks"],
-        "candidates_step": 2
+        "candidates_step": 2,
+        "states": [
+          { "state": "likely", "label": "likely right" },
+          { "state": "check", "label": "check this" },
+          { "state": "unsure", "label": "unsure" }
+        ],
+        "states_step": 3
       },
       "time": "1:30",
       "notes": "The builder stays in charge. They drag a box around one block. The AI does not label the screenshot by itself.\nLabels stay hidden until the builder asks for them.\nEvery answer is three guesses. The builder picks. The second press slides the three guesses out on screen.\nEach answer has one of three states. Likely right: the score is 0.75 or more and the three runs agree. Unsure: the runs disagree or the box is too dark. Check this: everything else."
@@ -65,9 +73,13 @@
           "views": "close-up + wider view",
           "shape": "shape",
           "material": "material",
-          "block": "block",
-          "state": "state"
-        }
+          "block": "block"
+        },
+        "states": [
+          { "state": "likely", "label": "likely right" },
+          { "state": "check", "label": "check this" },
+          { "state": "unsure", "label": "unsure" }
+        ]
       },
       "time": "1:30",
       "notes": "Left to right. The builder draws a box.\nThe model gets two pictures: the box enlarged and a wider view around it.\nCall 1 answers the shape, for example stairs or slab. Call 2 answers the material, picked from 13 options that a colour lookup and the model's own guesses supply.\nBlock = material + shape.\nAll of this runs 3 times. The 3 runs give the state.\nThe model is Claude Fable 5.2."
@@ -81,7 +93,7 @@
         "blocks": ["pale_oak_planks", "polished_tuff", "stone_bricks", "andesite", "cherry_planks", "red_sandstone", "spruce_planks", "cobblestone"]
       },
       "time": "4:00",
-      "notes": "Switch to the app (demo mode).\nOpen the cherry house project. Drag a box around one block. Show the three guesses and the state.\nConfirm one block. Run the re-check with corrections.\nShow the 3D model tab.\nCome back to this page and press the right arrow."
+      "notes": "Switch to the app (demo mode).\n1. Upload the Crimson Hearth front screenshot. Point at the scope line.\n2. Box the door: likely right.\n3. Box the front step: unsure. Correct it to andesite_stairs.\n4. Box a shutter: iron_trapdoor. Pick pale_oak_trapdoor.\n5. Box a second shutter: now right, tagged.\n6. Open the inventory and copy the list.\n7. Open the cherry house project and rotate the 3D model.\n8. Correct \"upper walls\" to cherry_planks and press re-check.\n9. Open /evals and show the three charts.\nCome back to this page and press the right arrow."
     },
     {
       "id": "accuracy",
@@ -124,12 +136,13 @@
       "id": "knows",
       "heading": "Results: does it know when it is wrong?",
       "lines": [
-        { "text": "Its own confidence: no.", "step": 1 },
+        { "text": "Its own confidence: no.", "step": 1,
+          "bars": [{ "value": "26 of 27", "label": "flagged 26 of 27 boxes", "label_side": "right" }] },
         { "text": "Three runs agreeing: caught 3 of 16 wrong answers.", "step": 2 },
         { "text": "Score of 0.75 or more: right 26 of 26.", "step": 3 }
       ],
       "caption": { "text": "Small sample. Built on the same boxes.", "step": 4 },
-      "scene": { "type": "counts", "pitch": 0.5 },
+      "scene": { "type": "counts" },
       "time": "1:30",
       "notes": "A tool that is wrong half the time must say when to check.\nRules built on the model's own confidence did not hold up on boxes they were not tuned on.\nRunning 3 times and flagging disagreement caught only 3 of the 16 wrong answers on the fresh boxes. Most wrong answers were the same in all 3 runs.\nOne thing held: every box with a score of 0.75 or more was right, 26 of 26 across both builds. That became the likely right state.\nSay the limit out loud: the sample is small, and the rule was built on these same boxes. It needs a third build."
     },
@@ -138,11 +151,13 @@
       "heading": "Results: does labeling help?",
       "lines": [
         { "text": "Block types I had labeled: 9 of 10 right.", "step": 1 },
-        { "text": "From another build's labels: 10 → 13 of 16.", "step": 2 },
-        { "text": "Block types I had not labeled: no gain; 51 → 45 of 83 with another build's labels.", "step": 3 }
+        { "text": "From another build's labels: 10 → 13 of 16.", "step": 2,
+          "bars": [{ "value": "10 of 16", "label": "before" }, { "value": "13 of 16", "label": "after" }] },
+        { "text": "Block types I had not labeled: no gain; 51 → 45 of 83 with another build's labels.", "step": 3,
+          "bars": [{ "value": "51 of 83", "label": "before" }, { "value": "45 of 83", "label": "after" }] }
       ],
       "caption": { "text": "Labels help what you labeled.", "step": 4 },
-      "scene": { "type": "counts", "pitch": 0.36 },
+      "scene": { "type": "counts" },
       "time": "1:30",
       "notes": "When the builder confirms a block, the tool shows that crop to the model as an example on later boxes.\nOn block types I had already labeled in the same build: 9 of 10 right.\nUsing the labels of one build on the other build: 10 of 16 became 13 of 16 for block types that were in those labels.\nFor block types that were not labeled there was no gain. With another build's labels it got worse: 51 of 83 became 45 of 83.\nThat is why sharing labels across builds is off by default.\nBoth builds are by one builder with similar lighting."
     },
@@ -150,16 +165,16 @@
       "id": "course",
       "heading": "What the course changed in the design",
       "lines": [
-        { "text": "Show options, do not defend one answer", "source": "Miller, 2023", "step": 1 },
-        { "text": "Act by confidence and cost of error", "source": "Horvitz, 1999", "step": 2 },
-        { "text": "Own the mistake after a correction", "source": "Mahmood et al., 2022", "step": 3 },
-        { "text": "Sharing off by default", "source": "Kerry, 2020", "step": 4 }
+        { "text": "Show options, do not defend one answer", "source": "Miller, 2023", "step": 1,
+          "emblem": { "kind": "options", "blocks": ["polished_tuff", "tuff_bricks", "stone_bricks"] } },
+        { "text": "Act by confidence and cost of error", "source": "Horvitz, 1999", "step": 2,
+          "emblem": { "kind": "unsure", "blocks": ["polished_tuff"] } },
+        { "text": "Own the mistake after a correction", "source": "Mahmood et al., 2022", "step": 3,
+          "emblem": { "kind": "change", "blocks": ["iron_trapdoor", "pale_oak_trapdoor"] } },
+        { "text": "Sharing off by default", "source": "Kerry, 2020", "step": 4,
+          "emblem": { "kind": "off", "blocks": ["cherry_planks"] } }
       ],
-      "scene": {
-        "type": "drift",
-        "side": "right",
-        "blocks": ["pale_oak_planks", "polished_tuff", "stone_bricks", "cherry_planks"]
-      },
+      "scene": { "type": "emblems" },
       "time": "1:00",
       "notes": "Four design choices came from the course readings.\nMiller: give the person options and evidence to weigh, not one recommendation to accept or reject. That is the three guesses.\nHorvitz: what the system does should depend on how sure it is and what a mistake costs. That is the three states.\nMahmood and others: after an error, the system should own it. After a correction the app shows what changed and keeps the old answer visible.\nKerry: privacy by default. The corrections library is off until the builder turns it on, and nothing leaves the machine."
     },
@@ -173,7 +188,8 @@
         { "text": "Next: test with real builders.", "step": 4, "accent": true }
       ],
       "footer": "Built with Claude (Anthropic). Screenshots: WBuilds.",
-      "scene": { "type": "model", "build": "crimson", "fallback_block": "red_sandstone", "dim": true },
+      "scene": { "type": "model", "build": "crimson", "fallback_block": "red_sandstone", "dim": true,
+                 "caption": "3D model the tool built from 7 screenshots. The roof block is wrong." },
       "time": "1:00",
       "notes": "Everything was measured on two builds, and all screenshots come from one builder. Default textures with shaders.\nThe 3D model is the AI's estimate. Nothing checks it against the real build.\nOne box costs about 11 cents with 3 runs.\nThe next step is to watch real builders use it.\nThank the audience."
     }

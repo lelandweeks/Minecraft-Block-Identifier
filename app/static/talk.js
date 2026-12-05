@@ -134,6 +134,11 @@ class Slide {
       this.addStepEl(c, data.caption.step || 0);
       this.el.append(c);
     }
+    if (data.scene && data.scene.caption) {   // one sentence per line
+      const c = el("p", "figcap");
+      for (const t of String(data.scene.caption).split(/(?<=\.)\s+/)) c.append(el("span", "", t));
+      this.el.append(c);
+    }
     if (data.credit) this.el.append(el("p", "credit", data.credit));
     if (data.footer) this.el.append(el("p", "footer", data.footer));
     stage.append(this.el);
@@ -151,10 +156,20 @@ class Slide {
     obj.visible = false;
     return this.rev(step, delay, (e) => { obj.visible = e > 0.001; obj.scale.copy(s0).multiplyScalar(Math.max(e, 0.001)); });
   }
+  // anchor: "top" (under pos), "bottom" (over pos), "center", "left" (starts at pos), "right" (ends at pos).
+  // size: a square of that many scene units (at z = 0), for outlines drawn over a block.
   label(text, pos, opts = {}) {
     const e = el("div", "lbl " + (opts.cls || ""), text);
     this.el.append(e);
-    this.labels.push({ el: e, pos, rev: opts.rev || null, anchor: opts.anchor || "top" });
+    this.labels.push({ el: e, pos, rev: opts.rev || null, anchor: opts.anchor || "top", size: opts.size || null });
+    return e;
+  }
+  // An outline over a block in one of the app's three marker styles: "likely", "check" or "unsure" (with a "?" tag).
+  marker(state, pos, size, rev) {
+    const e = el("div", "mk " + state);
+    if (state === "unsure") e.append(el("span", "num", "?"));
+    this.el.append(e);
+    this.labels.push({ el: e, pos, rev: rev || null, anchor: "center", size: [size, size] });
     return e;
   }
   get maxStep() {
@@ -175,11 +190,13 @@ class Slide {
     for (const f of this.ticks) f(t, dt);
   }
   placeLabels(rect) {
-    const v = new THREE.Vector3();
+    const v = new THREE.Vector3(), unit = rect.height / VH;   // px per scene unit at z = 0
+    const shift = { top: "-50%, 0", bottom: "-50%, -100%", center: "-50%, -50%", left: "0, -50%", right: "-100%, -50%" };
     for (const l of this.labels) {
       v.copy(l.pos); this.group.localToWorld(v); v.project(camera);
       const x = (v.x * 0.5 + 0.5) * innerWidth - rect.left, y = (-v.y * 0.5 + 0.5) * innerHeight - rect.top;
-      l.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, ${l.anchor === "bottom" ? "-100%" : "0"})`;
+      if (l.size) { l.el.style.width = `${(l.size[0] * unit).toFixed(1)}px`; l.el.style.height = `${(l.size[1] * unit).toFixed(1)}px`; }
+      l.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(${shift[l.anchor] || shift.top})`;
       l.el.style.opacity = l.rev ? l.rev.e.toFixed(3) : "1";
     }
   }
@@ -218,17 +235,33 @@ function modelGroup(model, dim) {
   g.position.copy(c).multiplyScalar(-1);
   const out = new THREE.Group();
   out.add(g);
-  out.scale.setScalar(3.7 / (0.5 * size.length() || 1));   // its bounding sphere fits beside the text at every angle
+  out.scale.setScalar(4.1 / (0.5 * size.length() || 1));   // its bounding sphere fits over its caption at every angle
   return out;
 }
+// Where things sit, in scene units at z = 0: px (on the 1920 x 1080 stage) -> x, y.
+const sx = (px) => -VW / 2 + px * VW / 1920, sy = (px) => VH / 2 - px * VH / 1080;
+// y of the middle (or, with at = 1, the bottom) of a line of text on its slide.
+function yOfLine(p, at = 0.5) {
+  const box = p.parentElement, H = stage.clientHeight || 1;
+  return (0.5 - (box.offsetTop + p.offsetTop + p.offsetHeight * at) / H) * VH;
+}
+// Centre a slide's lines in the room between its heading and its caption (or the bottom of the slide).
+function centreLines(s, top = 190) {
+  const box = s.el.querySelector(".lines");
+  if (!box) return;
+  const u = (stage.clientHeight || 1) / 1080, cap = s.el.querySelector(".caption");
+  const bottom = cap ? cap.offsetTop - 40 * u : 1010 * u;
+  box.style.top = `${Math.max(top * u, (top * u + bottom - box.offsetHeight) / 2).toFixed(1)}px`;
+}
+
 SCENES.model = (s, sc) => {
   const dim = sc.dim ? 0.6 : 1;
   const tilt = new THREE.Group(), pivot = new THREE.Group();
-  tilt.position.set(4.7, 0.3, -1);
+  tilt.position.set(sx(1444) * 21 / 20, sy(420) * 21 / 20, -1);   // centred over its caption (.figcap)
   tilt.rotation.x = 0.32;
   tilt.add(pivot);
   s.group.add(tilt);
-  let shown = blockMesh(sc.fallback_block || "stone_bricks", 3, { dim });   // until (or unless) the saved model loads
+  let shown = blockMesh(sc.fallback_block || "stone_bricks", 3.2, { dim });   // until (or unless) the saved model loads
   pivot.add(shown);
   if (sc.build) {
     loadModel(sc.build).then((m) => {
@@ -240,94 +273,107 @@ SCENES.model = (s, sc) => {
   s.ticks.push((t) => { pivot.rotation.y = t * 0.22; });
 };
 
+// Rows of look-alike blocks under the text. Trapdoors stand still, all at one angle, facing the camera.
 SCENES.lookalikes = (s, sc) => {
-  const rows = sc.rows || [], cx = 4.3, size = 1.45;
+  const rows = sc.rows || [], ys = sc.row_y || [0.5, -2.75];
   const rev = s.rev(sc.names_step || 1, 0, null);
   rows.forEach((row, ri) => {
-    const y = rows.length > 1 ? 1.75 - ri * (3.9 / (rows.length - 1)) : -0.2;
-    const gap = Math.min(3.0, 7.6 / Math.max(1, row.length - 1));
+    const y = ys[ri] != null ? ys[ri] : 0.5 - ri * 3.25;
+    const flat = row.every((id) => kindOf(id) === "trapdoor");
+    const size = flat ? 2.0 : 1.75, gap = flat ? 4.4 : 3.7;
     row.forEach((id, k) => {
-      const x = cx + (k - (row.length - 1) / 2) * gap;
+      const x = (k - (row.length - 1) / 2) * gap;
       const hold = new THREE.Group(), m = blockMesh(id, size);
-      hold.position.set(x, y, 0); hold.rotation.x = 0.3;
+      hold.position.set(x, y, 0); hold.rotation.x = flat ? 0.12 : 0.3;
       hold.add(m); s.group.add(hold);
-      s.ticks.push((t) => { m.rotation.y = t * 0.5 + k * 0.9 + ri * 0.5; });
-      s.label(id, new THREE.Vector3(x, y - size * 0.86, 0), { cls: "mono", rev });
+      if (flat) m.rotation.y = 0.35;
+      else s.ticks.push((t) => { m.rotation.y = t * 0.5 + k * 0.9 + ri * 0.5; });
+      s.label(id, new THREE.Vector3(x, y - size * (flat ? 0.62 : 0.86), 0), { cls: "mono", rev });
     });
   });
 };
 
+// One block, its three candidates sliding out with their names, and the three states below in the app's outlines.
 SCENES.candidates = (s, sc) => {
-  const main = new THREE.Vector3(1.7, 0.1, 0);
-  const hold = new THREE.Group(), m = blockMesh(sc.block, 2.4);
+  const cx = sc.x != null ? sc.x : 4.4, gap = 2.65, yMain = 2.35, yCand = -0.35, yState = -3.15;
+  const main = new THREE.Vector3(cx, yMain, 0);
+  const hold = new THREE.Group(), m = blockMesh(sc.block, 1.9);
   hold.position.copy(main); hold.rotation.x = 0.3; hold.add(m); s.group.add(hold);
   s.ticks.push((t) => { m.rotation.y = t * 0.4; });
   (sc.candidates || []).forEach((id, k) => {
-    const to = new THREE.Vector3(4.5 + k * 1.75, 0.1, 0);
+    const to = new THREE.Vector3(cx + (k - 1) * gap, yCand, 0);
     const h = new THREE.Group(), c = blockMesh(id, 1.2);
     h.rotation.x = 0.3; h.add(c); h.visible = false; s.group.add(h);
-    s.rev(sc.candidates_step || 1, k * 0.12, (e) => {
+    const r = s.rev(sc.candidates_step || 1, k * 0.12, (e) => {
       h.visible = e > 0.001;
       h.position.lerpVectors(main, to, e);
       h.scale.setScalar(Math.max(e, 0.001));
     });
     s.ticks.push((t) => { c.rotation.y = t * 0.4 + 0.5 + k * 0.4; });
+    s.label(id, new THREE.Vector3(to.x, yCand - 1.05, 0), { cls: "mono", rev: r });
+  });
+  (sc.states || []).forEach((st, k) => {
+    const x = cx + (k - 1) * gap, h = new THREE.Group(), c = blockMesh(sc.block, 1.0);
+    h.position.set(x, yState, 0); h.rotation.x = 0.3; c.rotation.y = 0.6; h.add(c); s.group.add(h);
+    const r = s.appear(h, sc.states_step || 1, k * 0.12);
+    s.marker(st.state, new THREE.Vector3(x, yState, 0), 1.55, r);
+    s.label(st.label, new THREE.Vector3(x, yState - 0.95, 0), { rev: r });
   });
 };
 
 SCENES.flow = (s, sc) => {
   const L = sc.labels || {}, step = sc.step || 1, mat = sc.material || "stone_bricks", block = sc.block || mat;
-  const P = { box: [-7.7, -0.3], views: [-4.1, -0.3], shape: [-0.3, 1.75], material: [-0.3, -2.35], block: [3.7, -0.3], state: [7.4, -0.3] };
+  const P = { box: [-7.95, 0], views: [-4.1, 0], shape: [-0.35, 2.25], material: [-0.35, -2.25], block: [3.55, 0], state: [7.75, 0] };
   const D = { box: 0, views: 0.4, shape: 0.8, material: 0.8, block: 1.2, state: 1.6 };
   const sway = (obj, ph) => s.ticks.push((t) => { obj.rotation.y = 0.55 + Math.sin(t * 0.6 + ph) * 0.35; });
   const node = (key, build, labelDrop) => {
     const g = new THREE.Group();
     g.position.set(P[key][0], P[key][1], 0);
-    build(g);
     s.group.add(g);
     const r = s.appear(g, step, D[key]);
+    build(g, r);
     if (L[key]) s.label(L[key], new THREE.Vector3(P[key][0], P[key][1] - labelDrop, 0), { rev: r });
   };
   const tilted = (g) => { const h = new THREE.Group(); h.rotation.x = 0.3; g.add(h); return h; };
   node("box", (g) => {
-    const h = tilted(g), m = blockMesh(mat, 1.4);
+    const h = tilted(g), m = blockMesh(mat, 1.45);
     m.add(outline(1.18, null));
     h.add(m); sway(m, 0);
-  }, 1.35);
+  }, 1.55);
   node("views", (g) => {
     const h = tilted(g);
-    const near = blockMesh(mat, 1.15); near.position.x = -0.95; h.add(near); sway(near, 1);
-    const wall = new THREE.Group(); wall.position.x = 0.95;
+    const near = blockMesh(mat, 1.35); near.position.x = -1.05; h.add(near); sway(near, 1);
+    const wall = new THREE.Group(); wall.position.x = 1.05;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-      const c = blockMesh(mat, 0.5, { dim: a || b ? 0.6 : 1 }); c.position.set(a * 0.54, b * 0.54, 0);
+      const c = blockMesh(mat, 0.58, { dim: a || b ? 0.6 : 1 }); c.position.set(a * 0.62, b * 0.62, 0);
       if (!a && !b) c.add(outline(1.1, null));
       wall.add(c);
     }
     h.add(wall); sway(wall, 2);
-  }, 1.35);
+  }, 1.55);
   node("shape", (g) => {
-    const m = blockMesh(block, 1.3, { kind: "stairs", material: new THREE.MeshLambertMaterial({ color: PLAIN }) });
+    const m = blockMesh(block, 1.6, { kind: "stairs", material: new THREE.MeshLambertMaterial({ color: PLAIN }) });
     tilted(g).add(m); sway(m, 3);
-  }, 1.2);
+  }, 1.3);
   node("material", (g) => {
-    const m = blockMesh(mat, 1.3, { kind: "panel" });
+    const m = blockMesh(mat, 1.6, { kind: "panel" });
     tilted(g).add(m); sway(m, 4);
-  }, 1.2);
+  }, 1.3);
   node("block", (g) => {
-    const m = blockMesh(block, 1.7, { kind: kindOf(block) });
+    const m = blockMesh(block, 2.0, { kind: kindOf(block) });
     tilted(g).add(m); sway(m, 5);
-  }, 1.5);
-  node("state", (g) => {   // three states, told apart by line pattern as in the app: solid, dashed, dotted
-    const h = tilted(g);
-    [null, [0.25, 0.18], [0.07, 0.09]].forEach((dash, k) => {
-      const c = blockMesh(mat, 0.62, { dim: 0.75 }); c.position.x = (k - 1) * 0.95;
-      c.add(outline(1.25, dash)); c.rotation.y = 0.55;
-      h.add(c);
+  }, 1.75);
+  node("state", (g, r) => {   // three blocks in the app's three marker outlines, each named
+    (sc.states || []).forEach((st, k) => {
+      const oy = (1 - k) * 1.85, h = new THREE.Group(), c = blockMesh(mat, 0.72);
+      h.position.y = oy; h.rotation.x = 0.3; c.rotation.y = 0.55; h.add(c); g.add(h);
+      s.marker(st.state, new THREE.Vector3(P.state[0], P.state[1] + oy, 0), 1.12, r);
+      s.label(st.label, new THREE.Vector3(P.state[0], P.state[1] + oy - 0.66, 0), { rev: r });
     });
-  }, 1.0);
+  }, 3.15);
   const lineMat = new THREE.MeshBasicMaterial({ color: LINE });
   const link = (a, b, delay, ra, rb) => {   // an arrow from node a to node b
-    const A = new THREE.Vector2(...P[a]), B = new THREE.Vector2(...P[b]), d = B.clone().sub(A), len = d.length();
+    const A = new THREE.Vector2(...P[a]), B = new THREE.Vector2(...P[b]), d = B.clone().sub(A);
     d.normalize();
     const from = A.clone().addScaledVector(d, ra), to = B.clone().addScaledVector(d, -rb), n = from.distanceTo(to);
     const g = new THREE.Group();
@@ -338,21 +384,20 @@ SCENES.flow = (s, sc) => {
     head.rotation.z = -Math.PI / 2; head.position.x = n - 0.15;
     g.add(bar, head); g.visible = false; s.group.add(g);
     s.rev(step, delay, (e) => { g.visible = e > 0.001; g.scale.x = Math.max(e, 0.001); });
-    return len;
   };
-  link("box", "views", 0.25, 1.15, 1.75);
-  link("views", "shape", 0.65, 1.75, 1.05);
-  link("views", "material", 0.65, 1.75, 1.05);
-  link("shape", "block", 1.05, 1.05, 1.3);
-  link("material", "block", 1.05, 1.05, 1.3);
-  link("block", "state", 1.45, 1.3, 1.5);
+  link("box", "views", 0.25, 1.15, 2.15);
+  link("views", "shape", 0.65, 2.1, 1.2);
+  link("views", "material", 0.65, 2.1, 1.2);
+  link("shape", "block", 1.05, 1.2, 1.55);
+  link("material", "block", 1.05, 1.2, 1.55);
+  link("block", "state", 1.45, 1.55, 0.8);
 };
 
 SCENES.drift = (s, sc) => {
-  const ids = sc.blocks || ["stone_bricks"], per = sc.side ? 4 : 5, rnd = rng(7 + s.i);
-  const x0 = sc.side === "right" ? 2.5 : -12, x1 = 12, dummy = new THREE.Object3D();
+  const ids = sc.blocks || ["stone_bricks"], per = 5, rnd = rng(7 + s.i);
+  const x0 = -12, x1 = 12, dummy = new THREE.Object3D();
   ids.forEach((id) => {
-    const mesh = new THREE.InstancedMesh(shapeGeo("cube"), blockMat(id, sc.side ? 0.55 : 0.42), per);
+    const mesh = new THREE.InstancedMesh(shapeGeo("cube"), blockMat(id, 0.42), per);
     mesh.frustumCulled = false;
     const items = [];
     for (let k = 0; k < per; k++) {
@@ -376,14 +421,14 @@ SCENES.drift = (s, sc) => {
 // Bars of stacked blocks: one block per box, every bar the same full height, so the filled share is the accuracy.
 SCENES.bars = (s, sc) => {
   const groups = sc.groups || [], total = groups.reduce((n, g) => n + g.bars.length, 0);
-  const y0 = -3.2, H = 4.9, w = 1.1, left = -7.8, right = 7.4;
-  // x positions: bars 2 units apart inside a group, the groups spread over the width
-  const span = right - left, gapIn = 2.0, free = span - groups.reduce((n, g) => n + (g.bars.length - 1) * gapIn, 0);
+  const y0 = -3.4, H = 5.7, w = 1.3, left = -7.9, right = 7.45;
+  // x positions: bars 2.2 units apart inside a group, the groups spread over the width
+  const span = right - left, gapIn = 2.2, free = span - groups.reduce((n, g) => n + (g.bars.length - 1) * gapIn, 0);
   const gapOut = groups.length > 1 ? free / (groups.length - 1) : 0;
   const offMat = new THREE.MeshLambertMaterial({ color: CELL_OFF, transparent: true, opacity: 0.75 });
   const dummy = new THREE.Object3D();
   let x = total ? left : 0;
-  groups.forEach((g, gi) => {
+  groups.forEach((g) => {
     const xs = [];
     g.bars.forEach((b, bi) => {
       const c = parseCount(b.value) || { to: 0, of: 1 }, n = Math.max(1, c.of), k = Math.min(n, c.to), pitch = H / n;
@@ -411,48 +456,107 @@ SCENES.bars = (s, sc) => {
     });
     if (g.note) {
       const r = s.rev(g.step || 1, 0.3, null);
-      s.label(g.note, new THREE.Vector3((xs[0] + xs[xs.length - 1]) / 2, y0 - 0.95, 0), { cls: "muted", rev: r });
+      s.label(g.note, new THREE.Vector3((xs[0] + xs[xs.length - 1]) / 2, y0 - 1.05, 0), { cls: "muted", rev: r });
     }
     x += gapOut - gapIn;
   });
 };
 
-// One grid of small blocks beside each line that says "a of b" (or "a → b of c"): b blocks, a of them lit.
+// Under each line, one bar per count ("a of b": b blocks in one row, a of them lit). A line gives its bars in "bars"
+// ([{ value, label, label_side }]); without it, the count in its text. Each bar stays on one line: the block size
+// shrinks to fit; the bars of one line share a block size. Labels sit left of the bar (in a shared gutter) or right.
 SCENES.counts = (s, sc) => {
-  const pitch = sc.pitch || 0.36, x0 = 1.1, x1 = 9.1, cols = Math.max(1, Math.floor((x1 - x0) / pitch));
-  const dummy = new THREE.Object3D(), offColor = new THREE.Color(CELL_OFF);
+  const cap = sc.max_pitch || 0.5, gapY = 0.16, below = 0.25, xL = sx(96), xR = sx(1824);
+  const dummy = new THREE.Object3D(), offColor = new THREE.Color(CELL_OFF), rows = [];
   (s.data.lines || []).forEach((ln, k) => {
-    const c = ln.blocks === false ? null : parseCount(ln.text);
-    if (!c) return;
-    const n = Math.max(1, c.of), rows = Math.ceil(n / cols);
-    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(pitch * 0.78, pitch * 0.78, pitch * 0.78),
-                                         new THREE.MeshLambertMaterial({ color: 0xffffff }), n);
-    for (let j = 0; j < n; j++) {
-      dummy.position.set(x0 + ((j % cols) + 0.5) * pitch, ((rows - 1) / 2 - Math.floor(j / cols)) * pitch, 0);
-      dummy.rotation.set(0.35, 0.5, 0);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(j, dummy.matrix);
+    const step = ln.step != null ? ln.step : k + 1;
+    const specs = ln.bars || (ln.blocks === false ? [] : [{ value: ln.text }]), bars = [];
+    specs.forEach((b, bi) => {
+      const c = parseCount(b.value);
+      if (!c) return;
+      const n = Math.max(1, c.of), lit = Math.min(n, c.to);
+      const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), n);
+      for (let j = 0; j < n; j++) mesh.setColorAt(j, j < lit ? accent : offColor);
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      s.group.add(mesh);
+      const r = s.rev(step, bi * 0.2, (e, raw) => { mesh.count = Math.round(n * clamp01((raw.clock - raw.delay) / 0.6)); });
+      const side = b.label_side === "right" ? "right" : "left", pos = new THREE.Vector3();
+      const lab = b.label ? s.label(b.label, pos, { rev: r, anchor: side === "right" ? "left" : "right", cls: side === "left" ? "muted" : "" }) : null;
+      bars.push({ mesh, n, lab, side, pos });
+    });
+    if (bars.length) rows.push({ ln, bars });
+  });
+  s.layouts.push(() => {
+    const H = stage.clientHeight || 1, unit = H / VH, u = H / 1080;
+    const wOf = (e) => e.offsetWidth / unit;
+    const gutter = Math.max(0, ...rows.flatMap((row) => row.bars.filter((b) => b.lab && b.side === "left").map((b) => wOf(b.lab) + 0.3)));
+    const x0 = xL + gutter;
+    for (const row of rows) {
+      row.pitch = Math.min(cap, ...row.bars.map((b) => (xR - x0 - (b.lab && b.side === "right" ? wOf(b.lab) + 0.3 : 0)) / b.n));
+      const h = row.bars.length * row.pitch + (row.bars.length - 1) * gapY + below;
+      row.ln._el.style.marginBottom = `${(h * unit + 56 * u).toFixed(1)}px`;
     }
-    let lit = -1;
-    const paint = (m) => {
-      if (m === lit) return;
-      lit = m;
-      for (let j = 0; j < n; j++) mesh.setColorAt(j, j < m ? accent : offColor);
-      mesh.instanceColor.needsUpdate = true;
+    centreLines(s);
+    for (const row of rows) {
+      let y = yOfLine(row.ln._el, 1) - below - row.pitch / 2;
+      for (const b of row.bars) {
+        for (let j = 0; j < b.n; j++) {
+          dummy.position.set(x0 + (j + 0.5) * row.pitch, y, 0);
+          dummy.rotation.set(0.35, 0.5, 0);
+          dummy.scale.setScalar(row.pitch * 0.72);
+          dummy.updateMatrix();
+          b.mesh.setMatrixAt(j, dummy.matrix);
+        }
+        b.mesh.instanceMatrix.needsUpdate = true;
+        b.pos.set(b.side === "right" ? x0 + b.n * row.pitch + 0.3 : x0 - 0.3, y, 0);
+        y -= row.pitch + gapY;
+      }
+    }
+  });
+};
+
+// A small still scene beside each line that has an "emblem": "options" (three blocks side by side), "unsure" (a block
+// in the app's unsure outline), "change" (a block that turns once and shows another texture), "off" (a block behind
+// an off switch). Each appears with its line.
+SCENES.emblems = (s, sc) => {
+  const cx = sc.x != null ? sc.x : 4.4, size = sc.size || 1.25;
+  const items = [];
+  (s.data.lines || []).forEach((ln, k) => {
+    const em = ln.emblem;
+    if (!em) return;
+    const step = ln.step != null ? ln.step : k + 1, kind = em.kind || em, ids = em.blocks || ["polished_tuff"];
+    const g = new THREE.Group(), pos = new THREE.Vector3(cx, 0, 0);
+    s.group.add(g);
+    const r = s.appear(g, step, 0.1);
+    const turn = (id) => (kindOf(id) === "trapdoor" ? 0.3 : 0.6);   // a trapdoor shows more of its face
+    const cube = (id, x) => {
+      const h = new THREE.Group(), m = blockMesh(id, size);
+      h.position.x = x; h.rotation.x = 0.3; m.rotation.y = turn(id); h.add(m); g.add(h);
+      return m;
     };
-    paint(Math.min(n, c.from));
-    mesh.count = 0;
-    s.group.add(mesh);
-    s.rev(ln.step != null ? ln.step : k + 1, 0, (e, raw) => {
-      mesh.count = Math.round(n * clamp01(raw.clock / 0.6));
-      paint(Math.min(n, raw.clock > 1.3 ? c.to : c.from));   // "10 → 13": 10 lit first, then 13
-    });
-    // level with its line of text
-    s.layouts.push(() => {
-      const p = ln._el, box = p.parentElement;
-      const mid = box.offsetTop + p.offsetTop + p.offsetHeight / 2;
-      mesh.position.y = (0.5 - mid / (stage.clientHeight || 1)) * VH;
-    });
+    if (kind === "options") ids.slice(0, 3).forEach((id, j) => cube(id, (j - 1) * size * 1.75));
+    else if (kind === "unsure") { cube(ids[0], 0); s.marker("unsure", pos, size * 1.5, r); }
+    else if (kind === "change") {
+      const m = cube(ids[0], 0), a = blockMat(ids[0]), b = blockMat(ids[1] || ids[0]);
+      s.rev(step, 1.1, (e, raw) => {   // one half turn, the new texture from the middle of the turn on
+        const p = easeInOut(clamp01((raw.clock - raw.delay) / 0.6));
+        m.rotation.y = turn(ids[0]) + Math.PI * p;
+        m.material = p >= 0.5 ? b : a;
+      });
+    } else if (kind === "off") {
+      cube(ids[0], 0);
+      s.label("", pos, { cls: "sw", anchor: "center", size: [size * 1.3, size * 0.62], rev: r });
+    }
+    items.push({ g, pos, ln });
+  });
+  s.layouts.push(() => {
+    centreLines(s, 220);   // room above the first scene
+    for (const it of items) {
+      const y = yOfLine(it.ln._el);
+      it.g.position.set(cx, y, 0);
+      it.pos.set(cx, y, 0);
+    }
   });
 };
 
