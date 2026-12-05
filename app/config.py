@@ -68,6 +68,8 @@ class Settings:
     app_options: int      # material options shown to call 2 (lookup top n-3 + the model's 3 guesses)
     app_shape_filter: bool  # drop lookup candidates whose shape is "other" when the box's shape is a building shape
     app_votes: int        # runs per box; majority answer for material and for shape
+    app_memory: bool      # show the model the project's confirmed blocks (app/memory.py); none confirmed = no change
+    app_demo: bool        # demo mode (app/demo.py): a box that overlaps the next scripted box snaps to it
     cache_dir: Path
 
     @classmethod
@@ -124,8 +126,9 @@ class Settings:
             max_references=int(env("MAX_REFERENCES", "12")),
             # PR #5 runs on a new API key ($80 limit) with a new ledger, cache/spend_key2.json; cache/spend.json is
             # the first key's ledger, kept as history (PRs #1-#4: $5.0369). Ceiling for PR #5's evals: $25.
+            # PR #9: $30 of new spend on the same key, on top of the $10.0265 this ledger held when PR #9 started.
             spend_ledger=Path(env("SPEND_LEDGER", str(REPO_ROOT / "cache" / "spend_key2.json"))),
-            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "25")),
+            spend_ceiling_usd=float(env("SPEND_CEILING_USD", "40.0265")),
             model_ceilings={k: float(v) for k, v in (
                 ("claude-haiku-5-5", env("HAIKU_CEILING_USD")), ("claude-sonnet-5-5", env("SONNET_CEILING_USD")),
                 ("claude-opus-5-5", env("OPUS_CEILING_USD")), ("claude-fable-5-2", env("FABLE_CEILING_USD"))) if v},
@@ -141,6 +144,10 @@ class Settings:
             app_options=int(env("APP_OPTIONS", "13")),
             app_shape_filter=env("APP_SHAPE_FILTER", "0") == "1",
             app_votes=int(env("APP_VOTES", "3")),
+            # Project memory (PR #9): on by default. With no confirmed blocks the requests are byte-identical to the
+            # merged pipeline, so cached answers still apply.
+            app_memory=env("APP_MEMORY", "1") == "1",
+            app_demo=env("APP_DEMO", "0") == "1",
             cache_dir=Path(env("CACHE_DIR", str(REPO_ROOT / "cache"))),
         )
 

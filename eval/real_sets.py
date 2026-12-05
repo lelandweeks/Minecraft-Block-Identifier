@@ -42,3 +42,44 @@ def heldout_boxes() -> list[dict]:
 def unused_count() -> int:
     """Boxes added to a development screenshot after PR #5 started: in neither set."""
     return sum(1 for t in all_boxes() if t["fixture"] in DEV_FIXTURES and (t["fixture"], t["id"]) not in DEV_IDS)
+
+
+# ---------- PR #9 (memory and evals) ----------
+# Development: all 58 boxes on the 7 Crimson Hearth screenshots (PR #5's development and held-out sets together, both
+# used before). Every design and tuning choice of PR #9 is made on these only. Read by name, so no other label file is
+# opened while developing.
+CRIMSON_FIXTURES = ("Screenshot_2026-11-02_at_9_13_28_AM", "Screenshot_2026-11-02_at_9_13_36_AM",
+                    "Screenshot_2026-11-02_at_9_13_43_AM", "Screenshot_2026-11-02_at_9_13_51_AM",
+                    "Screenshot_2026-11-02_at_9_13_59_AM", "Screenshot_2026-11-02_at_9_14_07_AM",
+                    "Screenshot_2026-11-02_at_9_14_13_AM")
+CRIMSON_N = 58
+
+
+def _boxes_of(name: str) -> list[dict]:
+    import json
+    d = json.loads((realfix.fixture_path(name)).read_text())
+    return [{"fixture": name, "screenshot": str(REPO_ROOT / d["screenshot"]), "id": b["id"], "box": b["box"],
+             "truth": b["block_id"], "material": b["material"], "shape": b["shape"]} for b in d["boxes"]]
+
+
+def crimson_boxes() -> list[dict]:
+    out = [t for f in CRIMSON_FIXTURES for t in _boxes_of(f)]
+    if len(out) != CRIMSON_N:
+        raise SystemExit(f"Expected {CRIMSON_N} Crimson Hearth boxes, found {len(out)}: a development fixture changed.")
+    return out
+
+
+# Held-out for PR #9: the second build (a cherry blossom house), frozen when the user said labelling was finished,
+# before any model call on it: 41 boxes on these 5 screenshots.
+BUILD2_FIXTURES = ("Screenshot_2026-12-04_at_7_39_35_PM", "Screenshot_2026-12-04_at_7_39_44_PM",
+                   "Screenshot_2026-12-04_at_7_39_53_PM", "Screenshot_2026-12-04_at_7_40_02_PM",
+                   "Screenshot_2026-12-04_at_7_40_12_PM")
+BUILD2_N = 41
+
+
+def build2_boxes() -> list[dict]:
+    """Held-out for PR #9 (item 7 only)."""
+    out = [t for f in BUILD2_FIXTURES for t in _boxes_of(f)]
+    if len(out) != BUILD2_N:
+        raise SystemExit(f"Expected {BUILD2_N} held-out boxes, found {len(out)}: a held-out fixture changed.")
+    return out

@@ -1,14 +1,50 @@
 # Minecraft Block Identifier
 
-Class project demo. Upload a Minecraft screenshot, drag a box around one block, and get the block
+Class project demo. Upload Minecraft screenshots of one build, drag a box around a block, and get the block
 as **material + shape** (for example `tuff_bricks` + `stairs` = `tuff_brick_stairs`): the 3 most likely
-blocks with pictures and confidences, the reasons, and an unsure flag. A separate eval measures
-accuracy against hand-labelled ground truth.
+blocks with pictures, the reasons, and an unsure flag. Blocks you confirm or correct become examples
+for the rest of the build ([Project memory](#project-memory)). A separate eval measures accuracy
+against hand-labelled ground truth; `/evals` shows every result.
 
 Default: method **F** with **Claude Fable** (`claude-fable-5-2`), effort `medium`, **3 runs per box**,
-majority answer. Every piece is a setting ([Settings](#settings)); no code edits needed.
+majority answer, **memory on**. Every piece is a setting ([Settings](#settings)); no code edits needed.
 
-## Held-out result
+## Held-out result (PR #9): a second build, 41 boxes
+
+**The default got 26 of 41 held-out boxes exactly right (63.4%).** The 41 boxes are on 5 screenshots
+of a second build (a cherry blossom house), labelled on `/score` while PR #9 was being built. Nothing was
+tuned on it: every choice of PR #9 was made on the 58 Crimson Hearth boxes, the set was frozen in
+`eval/real_sets.py` when labelling was finished, each configuration below ran once, and nothing was
+changed afterwards.
+
+**Learning from confirmed blocks** (one run per box, memory 6 examples, wording A; the first k labels
+of a seeded random order are revealed as confirmed blocks and every remaining box is identified; two
+orderings, summed; "memory off" is the same boxes without memory):
+
+| k (labels confirmed) | Boxes scored | Exact, memory on | Exact, memory off | No-model baseline (nearest confirmed crop) |
+|---|---|---|---|---|
+| 0 | 41 | 27 (65.9%) | 27 (65.9%) | – |
+| 5 | 72 | **47 (65.3%)** | 46 (63.9%) | 12 (16.7%) |
+| 10 | 62 | **44 (71.0%)** | 42 (67.7%) | 13 (21.0%) |
+| 20 | 42 | **29 (69.0%)** | 27 (64.3%) | 9 (21.4%) |
+| all k > 0 | 176 | **120 (68.2%)** | 115 (65.3%) | 34 (19.3%) |
+
+- **Memory helps where the block was already confirmed, and only there:** 51 of 56 with memory against
+  42 of 56 without. On block types not yet confirmed it did slightly worse: 69 of 120 against 73.
+- **The gain is small on this build:** +5 of 176 (+2.8 points), against +11 of 86 on the development
+  boxes it was chosen on. Ordering 1 at k = 5 was one box worse with memory.
+- **The no-model baseline (nearest confirmed crop) is far behind** (34 of 176): the model is doing the work.
+
+| Builder rule (default, 41 boxes) | Wrong blocks left |
+|---|---|
+| Accepts every first guess | 15 |
+| Checks only the 5 flagged boxes | 13 |
+| Checks all three guesses on every box | 10 |
+
+A check fixes a box only if the true block is among the three guesses shown. Flags and the model's own
+score: [Evals](#evals-pr-9). Full tables: [eval/LEARNING.md](eval/LEARNING.md), [eval/EVALS6.md](eval/EVALS6.md).
+
+## Held-out result, PR #5 (Crimson Hearth; now development data)
 
 **The default got 15 of 31 held-out boxes exactly right (48.4%).** The 31 boxes are on 3 screenshots
 of a real build (Crimson Hearth, a shader-lit house) that no choice in this project was made on. They
@@ -41,7 +77,7 @@ In plain terms:
   - `cobblestone` → `pink_concrete_powder` under the shader's light;
   - `red_sandstone` → `red_sandstone_wall`.
 
-## What the numbers mean
+## What the PR #5 numbers mean
 
 - **Small sample.** On 31 boxes, one box is 3.2 points. The held-out boxes are from the same build as
   the development boxes (other views of the same house), so this is not a measure on other builds,
@@ -132,6 +168,125 @@ Numbers this affects (all measured at `medium`, none matching what the app actua
 
 The app now sends `APP_EFFORT` (default `medium`) on every call, so app and eval match.
 
+## Project memory
+
+A **project** is one build: several screenshots, the markers on each, and the blocks the builder
+confirmed. Picking a block for a marker (the first guess, another guess, or a typed ID) makes it a
+**confirmed block**: its block ID, its crop and the screenshot it came from.
+
+**How the model uses it** (`app/memory.py`, setting `APP_MEMORY`, on by default):
+- For each new box, up to **6 confirmed blocks** are chosen, nearest the box by colour (mean Lab colour
+  and brightness spread of the block's pixels), **at most 2 per block ID**.
+- Both model calls see them after the box's own images: each crop with its block ID, "Confirmed by the
+  builder in this build", under a heading that says they are **evidence, not a restriction: the boxed
+  block may be a block that is not confirmed yet**.
+- The confirmed blocks' materials are added to the material options (nearest first, at most 6 added).
+- With **no confirmed blocks the requests are byte-identical** to the pipeline without memory, so cached
+  answers still apply. This is tested (`tests/test_memory.py`) and held on real data: the 58
+  development boxes at k = 0 came 58 of 58 from the cache.
+- The crops are cut on the server from its copy of the screenshot, with that screenshot's lighting
+  correction. If the server no longer has it, the page's own crop is used.
+- Details shows which confirmed blocks were shown and the **no-model baseline**: the block of the
+  confirmed crop nearest by colour.
+- The example count (6) and wording (A) were fixed on the development boxes, then frozen
+  ([eval/LEARNING.md](eval/LEARNING.md)).
+
+**Correction carry-over.** After a correction X → Y, if other markers in the project still have X as
+their top guess, the panel offers: "You changed X to Y. N other markers say X. Review them?" Review steps
+through them (Previous / Next / Done). Nothing is changed automatically.
+
+**What is stored, and where:**
+
+| What | Where | When |
+|---|---|---|
+| The project (screenshots, markers, results, confirmed blocks with crops) | the open page only | always; gone on reload unless saved |
+| The same, on disk | `samples/projects/<name>/project.json` + the screenshots | only when you click **Save project**; **Open project** loads it |
+| Shared corrections: the block ID you chose and the crop, nothing else | `samples/shared_corrections.jsonl` | only for corrections made while **Share my corrections** is on (off by default, this page only) |
+| Uploaded screenshots | server memory (last 20) | while the server runs |
+| Model answers | `cache/responses/` | every model call (as before) |
+
+`samples/` and `cache/` are git-ignored, so none of this can be committed. Nothing leaves the
+machine except the model calls themselves.
+
+**Several screenshots.** **Add screenshot** adds one to the project; the thumbnail strip under the
+screenshot switches between them (number and marker count on each). Markers stay with their screenshot.
+The inventory, the unsure count, the memory and the carry-over prompt cover the whole project.
+**Copy list** and **Download CSV** export the inventory, headed "Estimate" with the confirmed and unsure
+counts.
+
+**Demo mode** (`APP_DEMO=1`). `samples/demo_script.json` (git-ignored) is an ordered list of steps:
+screenshot, box, optional correction (the block the presenter picks).
+- `python -m app.demo_warm` runs the script through the app's own request, so every step is in the disk
+  cache. Each step gets the corrections of earlier steps as memory.
+- In the page, a box that overlaps the next scripted box (30% of the smaller box) on the same screenshot
+  snaps to it and answers at once. A "demo mode" tag shows in the top bar. Any other box runs live.
+- A starter script for Crimson Hearth is in place. Its steps: the door; a shutter the model calls
+  `iron_trapdoor` (pick `pale_oak_trapdoor`); a second shutter, which the memory then gets right; the
+  front step; a roof stair.
+- If the presenter confirms blocks the script does not list, later steps no longer match the cache and
+  run live.
+
+## Evals (PR #9)
+
+No new model calls except the learning curve (item 5) and the held-out run (item 7). Development = the
+58 Crimson Hearth boxes; held-out = the 41 boxes of the second build. `/evals` draws all of it.
+
+**Learning curve on the development boxes** (one ordering; 6 examples, wording A):
+
+| k | Boxes | Exact, memory on | Exact, memory off (same boxes) | Already confirmed: on / off | Not yet confirmed: on / off | No-model baseline |
+|---|---|---|---|---|---|---|
+| 10 | 48 | **36** (75.0%) | 29 (60.4%) | 10 / 3 of 10 | 26 / 26 of 38 | 5 |
+| 20 | 38 | **27** (71.1%) | 23 (60.5%) | 8 / 3 of 11 | 19 / 20 of 27 | 3 |
+
+Choosing the example count and wording (most exact over k = 10 and 20; a tie goes to fewer examples,
+then wording A): 6 examples with wording A got 63, 6 with wording B 63, and 3 with wording A 62. The
+differences are within noise.
+
+**6a Builder simulation** (default, wrong blocks left; a check fixes a box only if the true block is
+among the three guesses shown):
+
+| Builder rule | Development (58) | Held-out (41) |
+|---|---|---|
+| Accepts every first guess | 25 | 15 |
+| Checks only flagged boxes | 22 (12 flagged) | 13 (5 flagged) |
+| Checks all three guesses on every box | 17 | 10 |
+
+**6b Family and version.** Most misses are in a few families. Development: `pale_oak_planks` family
+5 of 12, `polished_tuff` 2 of 6, `andesite` 2 of 5. Held-out: `cherry_planks` 8 of 10, `spruce_planks`
+4 of 7, `stone_bricks` 4 of 7. **By version: not usable.** `block-versions.json` starts at its oldest
+ingested version (26.1.2) and gives that version to every older block. All 58 development boxes and all
+41 held-out boxes are in that one bucket, so accuracy by version shows nothing. Tables:
+[eval/EVALS6.md](eval/EVALS6.md).
+
+**6c Look-alike family flag** (flag an answer whose material is in a family with known look-alikes):
+
+| Flag | Development: flagged | caught | Held-out: flagged | caught |
+|---|---|---|---|---|
+| Run disagreement (the app's flag) | 12 of 58 | 9 of 25 | 5 of 41 | 2 of 15 |
+| Given families (pale oak, birch, quartz, iron; tuff, stone brick, andesite, cobblestone) | 26 | 12 | 8 | 2 |
+| Given families OR run disagreement | 30 | 16 | 11 | 4 |
+| Given + same visible texture | 30 | 13 | 14 | 4 |
+| Given + same visible texture OR run disagreement | 33 | 16 | 16 | 6 |
+| Given + same visible texture + development confusions | 43 | 24 (in-sample) | 20 | 6 |
+| All three OR run disagreement | 43 | 24 (in-sample) | 22 | 8 |
+
+On the held-out build no flag caught more than about half the wrong answers without flagging over half
+the boxes. The development-confusion families were built from the development boxes, so their
+development row says nothing.
+
+**6d The model's own score against accuracy** (top block's score = material x shape, means over the 3
+runs; 4 equal bands, fixed before looking):
+
+| Score | Development: right | Held-out: right |
+|---|---|---|
+| 0.00-0.25 | 1 of 6 | 0 of 1 |
+| 0.25-0.50 | 9 of 24 | 9 of 21 |
+| 0.50-0.75 | 7 of 12 | 7 of 9 |
+| 0.75-1.00 | **16 of 16** | **10 of 10** |
+
+Every box scored 0.75 or more was right on both builds (26 of 26). The page still shows the score only
+in Details, labelled "not checked against accuracy" (see Open decisions).
+
 ## How a block is chosen (the default)
 
 1. **Upload, once per screenshot.** The page sends the whole screenshot to the server once.
@@ -213,6 +368,7 @@ python3.11 -m uvicorn app.main:app --port 8000
 # open http://127.0.0.1:8000          identifier
 # open http://127.0.0.1:8000/score    label a real screenshot for the scored test (no model calls)
 # open http://127.0.0.1:8000/fixture  build a shape-wall fixture from a screenshot
+# open http://127.0.0.1:8000/evals    every eval result, with charts (no model calls)
 ```
 
 ### Settings
@@ -230,18 +386,21 @@ python3.11 -m uvicorn app.main:app --port 8000
 | `APP_CONTEXT` | `0` | whole screenshot (downscaled, box outlined) in the shape call |
 | `APP_OPTIONS` | `13` | material options in call 2 |
 | `APP_SHAPE_FILTER` | `0` | drop "other"-shape materials from the lookup for building shapes |
+| `APP_MEMORY` | `1` | show the model the project's confirmed blocks ([Project memory](#project-memory)) |
+| `APP_DEMO` | `0` | demo mode: boxes near the next step of `samples/demo_script.json` snap to it |
 | `APP_LEDGER`, `APP_CEILING_USD` | `cache/app_spend.json`, `15` | the app's own spend ledger and cap |
-| `SPEND_LEDGER`, `SPEND_CEILING_USD` | `cache/spend_key2.json`, `25` | the evals' ledger and cap |
+| `SPEND_LEDGER`, `SPEND_CEILING_USD` | `cache/spend_key2.json`, `40.0265` | the evals' ledger and cap (PR #9: $30 on top of $10.0265) |
 | `HAIKU_` / `SONNET_` / `OPUS_` / `FABLE_CEILING_USD` | unset | optional per-model caps (evals) |
 
 The app checks its spend against the cap on every call, but the page shows nothing about it until the
 cap is reached. Then every model call is refused, the line under the top bar shows "Spend cap reached"
 at its right end (hover it for the amount and how to raise the cap) and the result panel says so.
 
-Using the app (the page fits one window from 700px wide; only the result panel scrolls):
+Using the app (the page fits one window from 700px wide; only the result panel scrolls; reference
+shots `samples/ui_730.png`, `samples/ui_1280.png`, git-ignored):
 - The line under the top bar gives the scope: Minecraft Java Edition with default textures; answers are
   estimates. Until a marker is selected the panel also says how often the first guess was right in
-  testing (about half the time on a real build: 15 of 31 held-out boxes).
+  testing (a little over half the time on two real builds: 15 of 31 and 26 of 41 held-out boxes).
 - **Drag a box** around one block. A single click uses a fixed square and is less accurate; the
   panel says so until the first marker exists. The marker shows a spinner and the panel says
   "Identifying…"; a voted box takes several seconds.
@@ -258,11 +417,15 @@ Using the app (the page fits one window from 700px wide; only the result panel s
   `/api/block_ids`). Picking another block shows "I had that wrong"; picking the first guess confirms
   it. Either way the marker becomes confirmed (solid green outline, check mark), is no longer
   counted as unsure, and the picked block is used in the marker list and the inventory. "Undo my
-  pick" reverts. Picks stay in the browser only: nothing is sent to or saved on the server, and
-  they are gone on reload.
-- The marker list has one line per marker; click a line to select that marker. Under it,
-  **Inventory** has one line per block type: how many markers, how many of them confirmed (✓) and
-  how many unsure.
+  pick" reverts. A picked marker is a confirmed block of the project and an example for later boxes
+  ([Project memory](#project-memory)). It is saved on disk only by **Save project** (or, for corrections
+  only, by **Share my corrections**, off by default).
+- The marker list has one line per marker on the shown screenshot (**Clear this screenshot** removes
+  them); click a line to select that marker. Under it, **Inventory** covers the whole project: one line
+  per block type, how many markers, how many of them confirmed (✓) and how many unsure; **Copy list**
+  and **Download CSV** export it.
+- Top bar: **Add screenshot**, **Open project**, **Save project**, **Show unsure**, the project's
+  unsure count, and "demo mode" when `APP_DEMO=1`. Under the screenshot, the thumbnail strip.
 - The auto-exposure line sits in the bottom-left corner of the screenshot.
 - Under 700px wide the panel moves below the screenshot.
 
@@ -276,9 +439,15 @@ python3.11 -m eval.run_real --model claude-sonnet-5-5 --effort high --context 1 
 python3.11 -m eval.run_real --sample 1                        # an independent re-run (votes use samples 0-2)
 python3.11 -m eval.run_real report                            # rebuild eval/REAL_DEV.md, no API calls
 python3.11 -m eval.run_real --set heldout ...                 # held-out boxes; then python3.11 -m eval.report_heldout
+python3.11 -m eval.run_learning                               # learning curve, development (k = 0, 10, 20)
+python3.11 -m eval.run_learning --set heldout --ks 0,5,10,20 --seeds 1,2 --heldout-ok   # PR #9 item 7
+python3.11 -m eval.run_learning report                        # rebuild eval/LEARNING.md, no API calls
+python3.11 -m eval.run_evals6 [--set heldout]                 # 6a-6d from stored runs, no API calls
+python3.11 -m app.demo_warm                                   # warm the cache for demo mode
 ```
 
-Every run prints a 3-box smoke test and the projected cost first. Responses are cached in `cache/`, so
+Every run prints a 3-box smoke test and the projected cost first; `run_learning` also stops if the
+projection does not fit PR #9's $30. Responses are cached in `cache/`, so
 reruns only pay for new calls. Other evals: `eval.unsure_real`, `eval.shape_filter_eval` (no API),
 PR #4's `eval.run_v4`, `eval.mask_eval`, `eval.light_eval`, `eval.unsure_v4`, and PR #3's `eval.run_fg`,
 `eval.unsure_fg`.
@@ -359,11 +528,20 @@ PR #2 and #3 (conditions A-H2, the unmasked lookup, the per-pixel diagnosis, the
 
 ## Known limits
 
-- **One build, 58 labelled boxes.** The held-out result is 31 boxes on 3 screenshots of the same house
-  as the 27 development boxes. One box is 3.2 points. Each configuration ran once (the vote: three
-  runs), and the models' answers vary from run to run: Fable's three runs on the development boxes
-  got 19, 18 and 17.
-- **The unsure flag is a weak warning.** On the held-out boxes it caught 3 of 16 wrong answers. Most
+- **Two builds, 99 labelled boxes.** The PR #9 held-out result is 41 boxes of one cherry blossom house;
+  one box is 2.4 points. Each configuration ran once, and answers vary from run to run (Fable's three
+  runs on PR #5's development boxes got 19, 18 and 17). Both builds use default textures with shaders.
+- **Memory's held-out gain is small and comes only from block types already confirmed** (+9 there, −4
+  on not yet confirmed, +5 of 176 in all). The learning curve ran one run per box; the app runs 3 with
+  memory, which was not measured. The orderings reveal random boxes. A builder confirms the boxes they
+  look at, often the hard ones, which was not simulated.
+- **Memory makes requests bigger:** about $0.046 per run with 6 examples against $0.038 without (Fable),
+  so about $0.14 per box with 3 runs.
+- **Memory can change an answer the builder liked.** In the demo script the front step was flagged
+  without memory (`quartz_stairs`, 2 of 3 runs). With one pale-oak trapdoor confirmed it became
+  `stone_stairs`, unflagged and still wrong.
+- **The unsure flag is a weak warning.** It caught 2 of 15 wrong answers on the PR #9 held-out build and
+  3 of 16 on PR #5's. Most
   wrong answers were the same in all three runs. On the development boxes no rule reached the 75%
   target on held-out folds.
 - **Voting costs 3x and did not raise accuracy** (development 18 vs 19; held-out 15 vs 15). It is in
@@ -384,13 +562,29 @@ PR #2 and #3 (conditions A-H2, the unmasked lookup, the per-pixel diagnosis, the
 - **The palette hint hurt Sonnet** (7 vs 11 of 27). It was not tested with Fable, so the app only shows
   the palette.
 - **The app keeps uploaded screenshots in server memory** (the last 20). After a restart, the page
-  uploads the screenshot again automatically when a box is sent.
+  uploads the screenshot again automatically when a box is sent. A project with more than 20
+  screenshots falls back to the page's own crops for confirmed blocks on the evicted ones.
+- **Saved projects hold full screenshots and every result**; there is no delete button (remove the
+  folder under `samples/projects/`).
 - **Night needs calibration** (PR #4: 3-9% exact on the night wall without a click). The page shows
   the uncorrected screenshot.
 - **Look-alike blocks count as wrong** in the strict score (`stripped_acacia_wood` for
   `stripped_acacia_log`).
 
 ## Open decisions
+
+PR #9:
+1. **Keep memory on by default?** It helped on block types already confirmed (51 of 56 vs 42 on the
+   held-out build) and hurt slightly on new ones (69 of 120 vs 73), +5 of 176 in all, at about 1.2x
+   the cost per run.
+2. **Use the model's score as a "sure" mark?** Every box at 0.75 or more was right on both builds (26 of
+   26, 4 bands fixed beforehand). The page still calls it "not checked against accuracy".
+3. **Add the look-alike flag?** With the given families + same visible texture, OR run disagreement, it
+   caught 6 of 15 held-out wrong answers flagging 16 of 41 boxes, against 2 of 15 flagging 5 today.
+4. **The demo script's front step** is no longer flagged once memory has one confirmation. Move it before
+   the shutter correction if the demo needs a flagged box.
+
+Earlier:
 
 1. **Keep the vote in the default?** It gives the agreement flag, but no accuracy gain, at 3x the
    cost. `APP_VOTES=1` costs $0.038 per box with the same held-out accuracy.

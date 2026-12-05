@@ -28,7 +28,7 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageDraw
 
-from app import assets, light, mask as fgmask, matlookup, shapes
+from app import assets, light, mask as fgmask, matlookup, memory as pmemory, shapes
 from app.client import ModelClient, ModelError, ToolResult, image_block
 from app.config import settings
 
@@ -319,13 +319,15 @@ async def palette_pass(client: ModelClient, img: Image.Image, model: str, effort
 
 async def call1(client: ModelClient, view: Image.Image, crop: Image.Image, model: str,
                 effort: str | None = None, examples: bool = True, overview: Image.Image | None = None,
-                hint: str | None = None, sample: int = 0) -> tuple[dict, ToolResult]:
+                hint: str | None = None, sample: int = 0, mem: list[dict] | None = None) -> tuple[dict, ToolResult]:
+    """`mem` = project-memory content blocks (app/memory.py), after the box's own images; None adds nothing."""
     content = [*(shape_examples() if examples else ()),
                *(({"type": "text", "text": "Whole screenshot (downscaled, block outlined in red):"},
                   image_block(overview)) if overview is not None else ()),
                {"type": "text", "text": "Context view (block outlined in red):"}, image_block(view),
                {"type": "text", "text": "Close-up of the boxed area:"}, image_block(crop),
                *(({"type": "text", "text": hint},) if hint else ()),
+               *(mem or ()),
                {"type": "text", "text": "What shape is the outlined block, and what material is it made of?"}]
     res = await client.call_tool(system=_system_call1(), messages=[{"role": "user", "content": content}],
                                  tool=TOOL_CALL1, max_tokens=max_tokens_for(effort), model=model, effort=effort,
@@ -343,7 +345,7 @@ async def call1(client: ModelClient, view: Image.Image, crop: Image.Image, model
 
 async def call2(client: ModelClient, crop: Image.Image, options: list[str], faces: dict[str, str | None],
                 shape: str, model: str, effort: str | None = None, hint: str | None = None,
-                sample: int = 0) -> tuple[dict, ToolResult]:
+                sample: int = 0, mem: list[dict] | None = None) -> tuple[dict, ToolResult]:
     content: list[dict] = [{"type": "text", "text": "Block to identify (close-up):"}, image_block(crop),
                            {"type": "text", "text": (f"Its shape was judged to be '{shape}'; judge only the material. "
                                                      "Options, each with its flat texture then its block picture:")}]
@@ -357,6 +359,8 @@ async def call2(client: ModelClient, crop: Image.Image, options: list[str], face
             content.append(image_block(ren))
     if hint:
         content.append({"type": "text", "text": hint})
+    if mem:
+        content += mem
     content.append({"type": "text", "text": "Which material is the block made of? Choose from the options."})
     res = await client.call_tool(system=SYSTEM_CALL2, messages=[{"role": "user", "content": content}],
                                  tool=TOOL_CALL2, max_tokens=max_tokens_for(effort), model=model, effort=effort,
@@ -474,7 +478,9 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
                        examples: bool = True, rot: bool | None = None,
                        model: str | None = None, palette: list[dict] | None = None, context: bool = False,
                        n_options: int = N_OPTIONS, shape_filter: bool = False,
-                       sample: int = 0, palette_signal: list[str] | None = None) -> tuple[dict, dict]:
+                       sample: int = 0, palette_signal: list[str] | None = None,
+                       memory: list[pmemory.Confirmed] | None = None, memory_n: int = pmemory.N_EXAMPLES,
+                       memory_wording: str = pmemory.DEFAULT_WORDING) -> tuple[dict, dict]:
     """Run method F, G, H or H2 on one box. Returns (result, {"cost": new spend, "usage": [...], ...}).
     `close` overrides H2's closeness threshold (the eval uses infinity on fixture 01 to tune it).
     `correction` (app/light.py) is applied to the image before the lookup and before any image goes to the model;
@@ -485,7 +491,9 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
     PR #5 options: `palette` (from palette_pass on the same corrected screenshot) is given to both calls as a hint;
     `context` adds the whole screenshot to call 1; `n_options` material options in call 2 (lookup top n-3 + the
     model's 3); `shape_filter` (matlookup); `sample` > 0 = another independent answer (votes); `palette_signal` =
-    the screenshot's palette block IDs, used only by an unsure rule with "palette": true (never sent to the model)."""
+    the screenshot's palette block IDs, used only by an unsure rule with "palette": true (never sent to the model).
+    `memory` = the project's confirmed blocks (app/memory.py): up to memory_n nearest by colour are shown to both
+    calls and their materials join call 2's options. Empty or None = the request is unchanged (cache still hits)."""
     model = model or MODELS[method]
     rule = unsure_rule(method, model)
     corr = correction or light.Correction()
@@ -496,7 +504,15 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
     dark = too_dark(fg)
     hint = palette_hint(palette) if palette else None
     overview = make_overview(img, box) if context else None
-    c1, r1 = await call1(client, view, crop_up, model, effort, examples, overview=overview, hint=hint, sample=sample)
+    mem, mem_ex, mem_opts, mem_nearest = None, [], [], None
+    if memory:
+        target = pmemory.colour_feature(tight)
+        mem_ex = pmemory.choose_examples(memory, target, n=memory_n)
+        mem_opts = pmemory.option_materials(memory, target, n=memory_n)
+        mem_nearest = pmemory.nearest_block(memory, target)
+        mem = pmemory.content(mem_ex, memory_wording) if mem_ex else None
+    c1, r1 = await call1(client, view, crop_up, model, effort, examples, overview=overview, hint=hint, sample=sample,
+                         mem=mem)
     n_lookup = LOOKUP_K if n_options == N_OPTIONS else n_options - MODEL_GUESSES
     lk = matlookup.lookup_materials(tight, k=max(LOOKUP_K, n_lookup), shape=c1["shape"], mask=mask,
                                     params=None if rot is None else {"dihedral": rot}, shape_filter=shape_filter)
@@ -510,7 +526,9 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
     if method in ("F", "G") or (method == "H3" and not lookup_decides):
         options = option_set(lk_mats, [m["material"] for m in c1["materials"]],
                              cap=MAX_OPTIONS if n_options == N_OPTIONS else n_options, n_lookup=n_lookup)
-        c2, r2 = await call2(client, crop_up, options, faces, c1["shape"], model, effort, hint=hint, sample=sample)
+        options += [m for m in mem_opts if m not in options]   # confirmed materials: added beyond the cap
+        c2, r2 = await call2(client, crop_up, options, faces, c1["shape"], model, effort, hint=hint, sample=sample,
+                             mem=mem)
     elif method == "H3":
         options = lk_mats[:H2_OPTIONS]
     else:
@@ -557,6 +575,8 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
         "unsure": bool(reasons), "unsure_reasons": reasons,
         "in_palette": (mat in {shapes.material_of(b) for b in palette_signal}) if palette_signal else None,
         "correction": corr.to_json(), "block_luma": round(light.block_luma(fg), 2), "mask_fill": round(fg.fill, 3),
+        "memory": {"examples": [c.block_id for c in mem_ex], "confirmed_materials": mem_opts,
+                   "nearest_confirmed": mem_nearest} if memory else None,
     }
     return result, {"cost": sum(_fresh(r) for r in calls), "usage": [r.usage for r in calls],
                     "cost_at_call": sum(r.cost_usd for r in calls), "cached": all(r.cached for r in calls)}

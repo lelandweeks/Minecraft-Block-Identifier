@@ -1,0 +1,1519 @@
+{
+"dev": {
+"set": "dev",
+"n": 58,
+"exact": 33,
+"builder": {
+"accept_all": 25,
+"check_flagged": 22,
+"check_all": 17,
+"flagged": 12
+},
+"by_family": {
+"pale_oak_planks": {
+"n": 12,
+"right": 5
+},
+"polished_tuff": {
+"n": 6,
+"right": 2
+},
+"andesite": {
+"n": 5,
+"right": 2
+},
+"cobblestone": {
+"n": 4,
+"right": 3
+},
+"stripped_acacia_log": {
+"n": 3,
+"right": 2
+},
+"diorite": {
+"n": 2,
+"right": 1
+},
+"lantern": {
+"n": 2,
+"right": 2
+},
+"stone_bricks": {
+"n": 2,
+"right": 1
+},
+"stripped_oak_log": {
+"n": 2,
+"right": 0
+},
+"acacia_planks": {
+"n": 1,
+"right": 1
+},
+"anvil": {
+"n": 1,
+"right": 1
+},
+"barrel": {
+"n": 1,
+"right": 1
+},
+"blast_furnace": {
+"n": 1,
+"right": 1
+},
+"brewing_stand": {
+"n": 1,
+"right": 1
+},
+"chiseled_bookshelf": {
+"n": 1,
+"right": 1
+},
+"crafting_table": {
+"n": 1,
+"right": 1
+},
+"firefly_bush": {
+"n": 1,
+"right": 1
+},
+"fletching_table": {
+"n": 1,
+"right": 1
+},
+"furnace": {
+"n": 1,
+"right": 1
+},
+"grindstone": {
+"n": 1,
+"right": 1
+},
+"pale_oak_hanging_sign": {
+"n": 1,
+"right": 1
+},
+"pale_oak_shelf": {
+"n": 1,
+"right": 0
+},
+"red_sandstone": {
+"n": 1,
+"right": 0
+},
+"rose_bush": {
+"n": 1,
+"right": 1
+},
+"smoker": {
+"n": 1,
+"right": 1
+},
+"spruce_planks": {
+"n": 1,
+"right": 0
+},
+"stonecutter": {
+"n": 1,
+"right": 1
+},
+"stripped_spruce_log": {
+"n": 1,
+"right": 0
+},
+"white_stained_glass_pane": {
+"n": 1,
+"right": 0
+}
+},
+"by_version": {
+"26.1.2 or earlier (oldest version in the data)": {
+"n": 58,
+"right": 33
+}
+},
+"confusion_families": [
+[
+"andesite",
+"clay",
+"cobblestone",
+"diorite",
+"gray_concrete",
+"iron_block",
+"light_blue_terracotta",
+"pale_oak_planks",
+"pale_oak_shelf",
+"pink_concrete_powder",
+"polished_tuff",
+"purpur_block",
+"quartz_block",
+"quartz_bricks"
+],
+[
+"stripped_acacia_log",
+"stripped_acacia_wood"
+],
+[
+"pink_stained_glass",
+"white_stained_glass"
+],
+[
+"packed_ice_bricks",
+"stone_bricks"
+],
+[
+"brown_mushroom_block",
+"brown_wool",
+"stripped_oak_log"
+],
+[
+"barrel",
+"spruce_planks"
+],
+[
+"brown_candle",
+"stripped_spruce_log"
+]
+],
+"flags": {
+"run disagreement (the app's flag)": {
+"n": 58,
+"flagged": 12,
+"wrong": 25,
+"caught": 9
+},
+"look-alike: given families": {
+"n": 58,
+"flagged": 26,
+"wrong": 25,
+"caught": 12
+},
+"look-alike: given families OR run disagreement": {
+"n": 58,
+"flagged": 30,
+"wrong": 25,
+"caught": 16
+},
+"look-alike: given + same visible texture": {
+"n": 58,
+"flagged": 30,
+"wrong": 25,
+"caught": 13
+},
+"look-alike: given + same visible texture OR run disagreement": {
+"n": 58,
+"flagged": 33,
+"wrong": 25,
+"caught": 16
+},
+"look-alike: given + same visible texture + development confusions": {
+"n": 58,
+"flagged": 43,
+"wrong": 25,
+"caught": 24
+},
+"look-alike: given + same visible texture + development confusions OR run disagreement": {
+"n": 58,
+"flagged": 43,
+"wrong": 25,
+"caught": 24
+}
+},
+"score_bands": [
+{
+"band": "0.00-0.25",
+"n": 6,
+"right": 1
+},
+{
+"band": "0.25-0.50",
+"n": 24,
+"right": 9
+},
+{
+"band": "0.50-0.75",
+"n": 12,
+"right": 7
+},
+{
+"band": "0.75-1.00",
+"n": 16,
+"right": 16
+}
+],
+"per_box": [
+{
+"box": "Screenshot_2026-11-02_at_9_13_28_AM|1|487,430,539,477|polished_tuff_stairs",
+"answer": "clay",
+"top3": [
+"clay",
+"polished_tuff",
+"polished_andesite"
+],
+"agreement": 2,
+"score": 0.34
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_28_AM|2|215,681,284,747|andesite",
+"answer": "andesite",
+"top3": [
+"andesite",
+"stone",
+"clay"
+],
+"agreement": 3,
+"score": 0.55
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_28_AM|3|332,325,383,379|stripped_acacia_log",
+"answer": "stripped_acacia_log",
+"top3": [
+"stripped_acacia_log",
+"red_terracotta",
+"terracotta"
+],
+"agreement": 3,
+"score": 0.4628
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_28_AM|4|585,279,636,335|pale_oak_trapdoor",
+"answer": "pale_oak_trapdoor",
+"top3": [
+"pale_oak_trapdoor",
+"iron_trapdoor",
+"stripped_pale_oak_log"
+],
+"agreement": 3,
+"score": 0.5378
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_28_AM|5|484,678,547,744|cobblestone",
+"answer": "cobblestone",
+"top3": [
+"cobblestone",
+"diorite",
+"clay"
+],
+"agreement": 2,
+"score": 0.36
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_28_AM|6|393,577,436,668|pale_oak_door",
+"answer": "pale_oak_door",
+"top3": [
+"pale_oak_door",
+"iron_door",
+"polished_calcite"
+],
+"agreement": 3,
+"score": 0.8245
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_28_AM|7|347,814,411,922|andesite_stairs",
+"answer": "quartz_stairs",
+"top3": [
+"quartz_stairs",
+"smooth_quartz_stairs",
+"stone_stairs"
+],
+"agreement": 2,
+"score": 0.3322
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_28_AM|8|669,668,734,730|pale_oak_hanging_sign",
+"answer": "pale_oak_hanging_sign",
+"top3": [
+"pale_oak_hanging_sign",
+"poplar_hanging_sign",
+"stripped_pale_oak_log"
+],
+"agreement": 3,
+"score": 0.78
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_28_AM|9|483,372,539,400|pale_oak_slab",
+"answer": "quartz_stairs",
+"top3": [
+"quartz_stairs",
+"smooth_quartz_stairs",
+"pale_oak_stairs"
+],
+"agreement": 2,
+"score": 0.1834
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_28_AM|10|315,201,372,263|polished_tuff_stairs",
+"answer": "andesite_stairs",
+"top3": [
+"andesite_stairs",
+"tuff_stairs",
+"polished_tuff_stairs"
+],
+"agreement": 2,
+"score": 0.2942
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_28_AM|11|268,320,312,367|pale_oak_fence_gate",
+"answer": "pale_oak_fence_gate",
+"top3": [
+"pale_oak_fence_gate",
+"iron_block",
+"quartz_block"
+],
+"agreement": 2,
+"score": 0.3483
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_36_AM|1|482,374,535,401|pale_oak_slab",
+"answer": "quartz_bricks",
+"top3": [
+"quartz_bricks",
+"polished_calcite_brick_slab",
+"snow_brick_slab"
+],
+"agreement": 3,
+"score": 0.3417
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_36_AM|2|342,733,397,808|cobblestone_stairs",
+"answer": "cobblestone_stairs",
+"top3": [
+"cobblestone_stairs",
+"andesite_stairs",
+"gravel"
+],
+"agreement": 3,
+"score": 0.48
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_36_AM|3|390,578,435,670|pale_oak_door",
+"answer": "pale_oak_door",
+"top3": [
+"pale_oak_door",
+"cherry_door",
+"cherry_log"
+],
+"agreement": 3,
+"score": 0.5497
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_43_AM|1|470,375,507,404|stripped_acacia_log",
+"answer": "stripped_acacia_wood",
+"top3": [
+"stripped_acacia_wood",
+"stripped_acacia_log",
+"orange_terracotta"
+],
+"agreement": 2,
+"score": 0.2
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_43_AM|2|650,236,697,262|polished_tuff_stairs",
+"answer": "polished_tuff_stairs",
+"top3": [
+"polished_tuff_stairs",
+"tuff_brick_stairs",
+"chiseled_tuff_bricks"
+],
+"agreement": 3,
+"score": 0.4266
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_43_AM|3|364,186,412,213|polished_tuff_slab",
+"answer": "gray_concrete_slab",
+"top3": [
+"gray_concrete_slab",
+"black_concrete_powder",
+"black_wool_slab"
+],
+"agreement": 3,
+"score": 0.2666
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_43_AM|4|480,595,521,660|diorite_wall",
+"answer": "diorite_wall",
+"top3": [
+"diorite_wall",
+"calcite_wall",
+"polished_diorite"
+],
+"agreement": 3,
+"score": 0.5625
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_43_AM|5|637,562,662,606|pale_oak_trapdoor",
+"answer": "iron_trapdoor",
+"top3": [
+"iron_trapdoor",
+"pale_oak_trapdoor",
+"white_stained_glass"
+],
+"agreement": 2,
+"score": 0.4
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_43_AM|6|412,718,455,782|stone_bricks",
+"answer": "stone_bricks",
+"top3": [
+"stone_bricks",
+"cracked_stone_bricks",
+"snow_bricks"
+],
+"agreement": 3,
+"score": 0.5067
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_43_AM|7|287,628,324,682|cobblestone",
+"answer": "cobblestone",
+"top3": [
+"cobblestone",
+"clay",
+"andesite"
+],
+"agreement": 3,
+"score": 0.43
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_51_AM|1|408,622,457,677|red_sandstone",
+"answer": "red_sandstone_wall",
+"top3": [
+"red_sandstone_wall",
+"cut_red_sandstone",
+"chiseled_red_sandstone"
+],
+"agreement": 3,
+"score": 0.6267
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_51_AM|2|319,553,359,610|pale_oak_trapdoor",
+"answer": "pale_oak_trapdoor",
+"top3": [
+"pale_oak_trapdoor",
+"iron_trapdoor",
+"pearlescent_froglight"
+],
+"agreement": 3,
+"score": 0.63
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_51_AM|3|706,808,784,858|pale_oak_shelf",
+"answer": "pale_oak_trapdoor",
+"top3": [
+"pale_oak_trapdoor",
+"iron_trapdoor",
+"pearlescent_froglight"
+],
+"agreement": 3,
+"score": 0.39
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_51_AM|4|628,658,706,726|andesite",
+"answer": "andesite",
+"top3": [
+"andesite",
+"clay",
+"stone"
+],
+"agreement": 3,
+"score": 0.48
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_51_AM|5|544,447,583,514|polished_tuff_stairs",
+"answer": "polished_tuff_stairs",
+"top3": [
+"polished_tuff_stairs",
+"mossy_stone_brick_stairs",
+"tuff_brick_stairs"
+],
+"agreement": 1,
+"score": 0.15
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_51_AM|6|306,679,338,720|lantern",
+"answer": "lantern",
+"top3": [
+"lantern",
+"copper_lantern",
+"waxed_copper_lantern"
+],
+"agreement": 3,
+"score": 0.8407
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_51_AM|7|583,519,690,534|pale_oak_trapdoor",
+"answer": "quartz_slab",
+"top3": [
+"quartz_slab",
+"polished_calcite_slab",
+"smooth_quartz_slab"
+],
+"agreement": 2,
+"score": 0.22
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_51_AM|8|473,344,533,407|stripped_acacia_log",
+"answer": "stripped_acacia_log",
+"top3": [
+"stripped_acacia_log",
+"stripped_mangrove_log",
+"stripped_acacia_wood"
+],
+"agreement": 3,
+"score": 0.3
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_51_AM|9|335,320,420,337|pale_oak_trapdoor",
+"answer": "iron_trapdoor",
+"top3": [
+"iron_trapdoor",
+"light_blue_terracotta",
+"pale_oak_trapdoor"
+],
+"agreement": 3,
+"score": 0.44
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_51_AM|10|740,551,777,610|diorite_wall",
+"answer": "cobblestone_wall",
+"top3": [
+"cobblestone_wall",
+"andesite_wall",
+"clay"
+],
+"agreement": 3,
+"score": 0.48
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_59_AM|1|612,348,638,402|lantern",
+"answer": "lantern",
+"top3": [
+"lantern",
+"copper_lantern",
+"soul_lantern"
+],
+"agreement": 3,
+"score": 0.9021
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_59_AM|2|325,764,365,868|rose_bush",
+"answer": "rose_bush",
+"top3": [
+"rose_bush",
+"poppy",
+"sweet_berry_bush"
+],
+"agreement": 3,
+"score": 0.9021
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_59_AM|3|703,809,768,875|firefly_bush",
+"answer": "firefly_bush",
+"top3": [
+"firefly_bush",
+"tall_dry_grass",
+"bush"
+],
+"agreement": 3,
+"score": 0.8075
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_59_AM|4|256,741,312,800|andesite",
+"answer": "cobblestone",
+"top3": [
+"cobblestone",
+"stone",
+"andesite"
+],
+"agreement": 3,
+"score": 0.4134
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_59_AM|5|477,688,534,724|pale_oak_trapdoor",
+"answer": "iron_trapdoor",
+"top3": [
+"iron_trapdoor",
+"pale_oak_trapdoor",
+"white_stained_glass"
+],
+"agreement": 3,
+"score": 0.38
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_59_AM|6|533,706,596,739|pale_oak_slab",
+"answer": "quartz_bricks",
+"top3": [
+"quartz_bricks",
+"snow_brick_stairs",
+"polished_calcite_brick_stairs"
+],
+"agreement": 3,
+"score": 0.2833
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_59_AM|7|478,305,532,360|white_stained_glass_pane",
+"answer": "pink_stained_glass_pane",
+"top3": [
+"pink_stained_glass_pane",
+"glass_pane",
+"white_stained_glass_pane"
+],
+"agreement": 3,
+"score": 0.46
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_59_AM|8|354,467,407,526|polished_tuff_stairs",
+"answer": "light_blue_terracotta",
+"top3": [
+"light_blue_terracotta",
+"polished_blackstone_stairs",
+"mycelium"
+],
+"agreement": 2,
+"score": 0.2444
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_59_AM|9|473,234,536,299|acacia_stairs",
+"answer": "acacia_stairs",
+"top3": [
+"acacia_stairs",
+"resin_brick_stairs",
+"mangrove_stairs"
+],
+"agreement": 3,
+"score": 0.7066
+},
+{
+"box": "Screenshot_2026-11-02_at_9_13_59_AM|10|534,742,585,798|stone_bricks",
+"answer": "packed_ice_bricks",
+"top3": [
+"packed_ice_bricks",
+"stone_bricks",
+"infested_stone_bricks"
+],
+"agreement": 3,
+"score": 0.5866
+},
+{
+"box": "Screenshot_2026-11-02_at_9_14_07_AM|1|178,665,303,769|barrel",
+"answer": "barrel",
+"top3": [
+"barrel",
+"composter",
+"pumpkin"
+],
+"agreement": 3,
+"score": 0.81
+},
+{
+"box": "Screenshot_2026-11-02_at_9_14_07_AM|2|310,650,424,756|blast_furnace",
+"answer": "blast_furnace",
+"top3": [
+"blast_furnace",
+"furnace",
+"smoker"
+],
+"agreement": 3,
+"score": 0.819
+},
+{
+"box": "Screenshot_2026-11-02_at_9_14_07_AM|3|427,653,530,750|furnace",
+"answer": "furnace",
+"top3": [
+"furnace",
+"smoker",
+"blast_furnace"
+],
+"agreement": 3,
+"score": 0.782
+},
+{
+"box": "Screenshot_2026-11-02_at_9_14_07_AM|4|771,423,879,526|grindstone",
+"answer": "grindstone",
+"top3": [
+"grindstone",
+"stonecutter",
+"jungle_planks"
+],
+"agreement": 3,
+"score": 0.81
+},
+{
+"box": "Screenshot_2026-11-02_at_9_14_07_AM|5|540,637,626,742|smoker",
+"answer": "smoker",
+"top3": [
+"smoker",
+"furnace",
+"barrel"
+],
+"agreement": 3,
+"score": 0.8392
+},
+{
+"box": "Screenshot_2026-11-02_at_9_14_07_AM|6|437,127,588,236|stripped_oak_log",
+"answer": "brown_wool",
+"top3": [
+"brown_wool",
+"brown_concrete_powder",
+"brown_mushroom_block"
+],
+"agreement": 3,
+"score": 0.2928
+},
+{
+"box": "Screenshot_2026-11-02_at_9_14_13_AM|1|482,486,589,590|anvil",
+"answer": "anvil",
+"top3": [
+"anvil",
+"chipped_anvil",
+"damaged_anvil"
+],
+"agreement": 3,
+"score": 0.475
+},
+{
+"box": "Screenshot_2026-11-02_at_9_14_13_AM|2|274,599,378,702|crafting_table",
+"answer": "crafting_table",
+"top3": [
+"crafting_table",
+"fletching_table",
+"oak_planks"
+],
+"agreement": 3,
+"score": 0.8217
+},
+{
+"box": "Screenshot_2026-11-02_at_9_14_13_AM|3|374,494,481,593|stonecutter",
+"answer": "stonecutter",
+"top3": [
+"stonecutter",
+"grindstone",
+"mycelium"
+],
+"agreement": 3,
+"score": 0.81
+},
+{
+"box": "Screenshot_2026-11-02_at_9_14_13_AM|4|801,598,898,693|chiseled_bookshelf",
+"answer": "chiseled_bookshelf",
+"top3": [
+"chiseled_bookshelf",
+"bookshelf",
+"loom"
+],
+"agreement": 3,
+"score": 0.7905
+},
+{
+"box": "Screenshot_2026-11-02_at_9_14_13_AM|6|698,590,800,688|fletching_table",
+"answer": "fletching_table",
+"top3": [
+"fletching_table",
+"birch_planks",
+"barrel"
+],
+"agreement": 3,
+"score": 0.9215
+},
+{
+"box": "Screenshot_2026-11-02_at_9_14_13_AM|7|352,765,470,851|andesite",
+"answer": "purpur_block",
+"top3": [
+"purpur_block",
+"cherry_planks",
+"light_blue_terracotta"
+],
+"agreement": 3,
+"score": 0.68
+},
+{
+"box": "Screenshot_2026-11-02_at_9_14_13_AM|8|134,864,267,1000|cobblestone",
+"answer": "pink_concrete_powder",
+"top3": [
+"pink_concrete_powder",
+"calcite",
+"diorite"
+],
+"agreement": 3,
+"score": 0.5866
+},
+{
+"box": "Screenshot_2026-11-02_at_9_14_13_AM|9|864,364,1002,503|spruce_trapdoor",
+"answer": "barrel",
+"top3": [
+"barrel",
+"composter",
+"spruce_planks"
+],
+"agreement": 3,
+"score": 0.54
+},
+{
+"box": "Screenshot_2026-11-02_at_9_14_13_AM|10|597,497,677,593|brewing_stand",
+"answer": "brewing_stand",
+"top3": [
+"brewing_stand",
+"end_rod",
+"powered_rail"
+],
+"agreement": 3,
+"score": 0.9409
+},
+{
+"box": "Screenshot_2026-11-02_at_9_14_13_AM|11|232,139,374,263|stripped_oak_log",
+"answer": "brown_mushroom_block",
+"top3": [
+"brown_mushroom_block",
+"stripped_jungle_log",
+"shelf_mushroom"
+],
+"agreement": 3,
+"score": 0.267
+},
+{
+"box": "Screenshot_2026-11-02_at_9_14_13_AM|12|677,152,782,216|stripped_spruce_log",
+"answer": "brown_candle",
+"top3": [
+"brown_candle",
+"brown_wool",
+"brown_shulker_box"
+],
+"agreement": 2,
+"score": 0.1834
+}
+]
+},
+"heldout": {
+"set": "heldout",
+"n": 41,
+"exact": 26,
+"builder": {
+"accept_all": 15,
+"check_flagged": 13,
+"check_all": 10,
+"flagged": 5
+},
+"by_family": {
+"cherry_planks": {
+"n": 10,
+"right": 8
+},
+"spruce_planks": {
+"n": 7,
+"right": 4
+},
+"stone_bricks": {
+"n": 7,
+"right": 4
+},
+"oak_planks": {
+"n": 3,
+"right": 1
+},
+"azalea": {
+"n": 2,
+"right": 2
+},
+"flowering_azalea": {
+"n": 2,
+"right": 2
+},
+"lantern": {
+"n": 2,
+"right": 2
+},
+"mossy_stone_bricks": {
+"n": 2,
+"right": 2
+},
+"stripped_spruce_wood": {
+"n": 2,
+"right": 0
+},
+"cherry_leaves": {
+"n": 1,
+"right": 1
+},
+"dark_oak_planks": {
+"n": 1,
+"right": 0
+},
+"stripped_cherry_log": {
+"n": 1,
+"right": 0
+},
+"stripped_cherry_wood": {
+"n": 1,
+"right": 0
+}
+},
+"by_version": {
+"26.1.2 or earlier (oldest version in the data)": {
+"n": 41,
+"right": 26
+}
+},
+"confusion_families": [
+[
+"andesite",
+"clay",
+"cobblestone",
+"diorite",
+"gray_concrete",
+"iron_block",
+"light_blue_terracotta",
+"pale_oak_planks",
+"pale_oak_shelf",
+"pink_concrete_powder",
+"polished_tuff",
+"purpur_block",
+"quartz_block",
+"quartz_bricks"
+],
+[
+"stripped_acacia_log",
+"stripped_acacia_wood"
+],
+[
+"pink_stained_glass",
+"white_stained_glass"
+],
+[
+"packed_ice_bricks",
+"stone_bricks"
+],
+[
+"brown_mushroom_block",
+"brown_wool",
+"stripped_oak_log"
+],
+[
+"barrel",
+"spruce_planks"
+],
+[
+"brown_candle",
+"stripped_spruce_log"
+]
+],
+"flags": {
+"run disagreement (the app's flag)": {
+"n": 41,
+"flagged": 5,
+"wrong": 15,
+"caught": 2
+},
+"look-alike: given families": {
+"n": 41,
+"flagged": 8,
+"wrong": 15,
+"caught": 2
+},
+"look-alike: given families OR run disagreement": {
+"n": 41,
+"flagged": 11,
+"wrong": 15,
+"caught": 4
+},
+"look-alike: given + same visible texture": {
+"n": 41,
+"flagged": 14,
+"wrong": 15,
+"caught": 4
+},
+"look-alike: given + same visible texture OR run disagreement": {
+"n": 41,
+"flagged": 16,
+"wrong": 15,
+"caught": 6
+},
+"look-alike: given + same visible texture + development confusions": {
+"n": 41,
+"flagged": 20,
+"wrong": 15,
+"caught": 6
+},
+"look-alike: given + same visible texture + development confusions OR run disagreement": {
+"n": 41,
+"flagged": 22,
+"wrong": 15,
+"caught": 8
+}
+},
+"score_bands": [
+{
+"band": "0.00-0.25",
+"n": 1,
+"right": 0
+},
+{
+"band": "0.25-0.50",
+"n": 21,
+"right": 9
+},
+{
+"band": "0.50-0.75",
+"n": 9,
+"right": 7
+},
+{
+"band": "0.75-1.00",
+"n": 10,
+"right": 10
+}
+],
+"per_box": [
+{
+"box": "Screenshot_2026-12-04_at_7_39_35_PM|1|859,747,912,808|spruce_trapdoor",
+"answer": "spruce_trapdoor",
+"top3": [
+"spruce_trapdoor",
+"barrel",
+"dark_oak_trapdoor"
+],
+"agreement": 3,
+"score": 0.6658
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_35_PM|2|453,529,482,568|lantern",
+"answer": "lantern",
+"top3": [
+"lantern",
+"copper_lantern",
+"waxed_copper_lantern"
+],
+"agreement": 3,
+"score": 0.873
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_35_PM|3|625,328,710,399|cherry_leaves",
+"answer": "cherry_leaves",
+"top3": [
+"cherry_leaves",
+"pink_petals",
+"flowering_azalea_leaves"
+],
+"agreement": 3,
+"score": 0.744
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_35_PM|4|387,992,431,1086|stripped_spruce_wood",
+"answer": "spruce_log",
+"top3": [
+"spruce_log",
+"dark_oak_log",
+"spruce_wood"
+],
+"agreement": 3,
+"score": 0.48
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_35_PM|5|849,505,940,563|stone_brick_slab",
+"answer": "polished_calcite_brick_slab",
+"top3": [
+"polished_calcite_brick_slab",
+"stone_brick_slab",
+"smooth_stone_slab"
+],
+"agreement": 2,
+"score": 0.4534
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_35_PM|6|291,509,334,555|cherry_trapdoor",
+"answer": "cherry_trapdoor",
+"top3": [
+"cherry_trapdoor",
+"cherry_log",
+"pink_concrete"
+],
+"agreement": 3,
+"score": 0.765
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_35_PM|7|360,323,418,390|stone_bricks",
+"answer": "polished_blackstone_brick_stairs",
+"top3": [
+"polished_blackstone_brick_stairs",
+"stone_brick_stairs",
+"cracked_polished_blackstone_bricks"
+],
+"agreement": 3,
+"score": 0.36
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_35_PM|8|547,575,599,642|azalea",
+"answer": "azalea",
+"top3": [
+"azalea",
+"moss_block",
+"azalea_leaves"
+],
+"agreement": 2,
+"score": 0.3911
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_44_PM|1|268,909,328,989|stripped_spruce_wood",
+"answer": "stripped_dark_oak_log",
+"top3": [
+"stripped_dark_oak_log",
+"stripped_dark_oak_wood",
+"spruce_log"
+],
+"agreement": 3,
+"score": 0.2267
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_44_PM|2|654,627,722,686|spruce_trapdoor",
+"answer": "spruce_trapdoor",
+"top3": [
+"spruce_trapdoor",
+"barrel",
+"dark_oak_trapdoor"
+],
+"agreement": 3,
+"score": 0.75
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_44_PM|3|359,556,410,662|cherry_door",
+"answer": "cherry_door",
+"top3": [
+"cherry_door",
+"crimson_door",
+"purpur_pillar"
+],
+"agreement": 3,
+"score": 0.8245
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_44_PM|4|304,498,355,572|stripped_cherry_wood",
+"answer": "magenta_terracotta",
+"top3": [
+"magenta_terracotta",
+"stripped_crimson_stem",
+"purple_terracotta"
+],
+"agreement": 3,
+"score": 0.34
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_44_PM|5|1031,382,1128,422|stone_brick_slab",
+"answer": "stone_brick_slab",
+"top3": [
+"stone_brick_slab",
+"polished_blackstone_brick_slab",
+"smooth_stone_slab"
+],
+"agreement": 2,
+"score": 0.32
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_44_PM|6|781,553,854,606|flowering_azalea",
+"answer": "flowering_azalea",
+"top3": [
+"flowering_azalea",
+"potted_flowering_azalea_bush",
+"flowering_azalea_leaves"
+],
+"agreement": 3,
+"score": 0.4533
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_44_PM|7|653,369,722,422|cherry_stairs",
+"answer": "cherry_stairs",
+"top3": [
+"cherry_stairs",
+"crimson_stairs",
+"stripped_cherry_log"
+],
+"agreement": 3,
+"score": 0.6805
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_44_PM|8|398,364,459,428|cherry_planks",
+"answer": "cherry_stairs",
+"top3": [
+"cherry_stairs",
+"crimson_stairs",
+"stripped_cherry_log"
+],
+"agreement": 3,
+"score": 0.3916
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_44_PM|9|314,201,371,255|oak_trapdoor",
+"answer": "jungle_trapdoor",
+"top3": [
+"jungle_trapdoor",
+"oak_trapdoor",
+"spruce_trapdoor"
+],
+"agreement": 2,
+"score": 0.36
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_53_PM|1|721,782,797,817|dark_oak_slab",
+"answer": "acacia_slab",
+"top3": [
+"acacia_slab",
+"spruce_slab",
+"jungle_slab"
+],
+"agreement": 3,
+"score": 0.4534
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_53_PM|2|595,745,655,805|spruce_trapdoor",
+"answer": "barrel",
+"top3": [
+"barrel",
+"spruce_planks",
+"composter"
+],
+"agreement": 3,
+"score": 0.72
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_53_PM|3|535,431,640,487|cherry_stairs",
+"answer": "cherry_stairs",
+"top3": [
+"cherry_stairs",
+"stripped_pale_oak_log",
+"pearlescent_froglight"
+],
+"agreement": 3,
+"score": 0.776
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_53_PM|4|418,797,473,853|stone_bricks",
+"answer": "stone_bricks",
+"top3": [
+"stone_bricks",
+"infested_stone_bricks",
+"cracked_stone_bricks"
+],
+"agreement": 3,
+"score": 0.44
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_53_PM|5|704,604,758,657|cherry_trapdoor",
+"answer": "cherry_trapdoor",
+"top3": [
+"cherry_trapdoor",
+"pink_glazed_terracotta",
+"crimson_trapdoor"
+],
+"agreement": 3,
+"score": 0.795
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_53_PM|6|548,856,606,918|mossy_stone_bricks",
+"answer": "mossy_stone_bricks",
+"top3": [
+"mossy_stone_bricks",
+"infested_mossy_stone_bricks",
+"mossy_cobblestone"
+],
+"agreement": 3,
+"score": 0.54
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_53_PM|7|499,590,552,669|stripped_cherry_log",
+"answer": "pink_banner",
+"top3": [
+"pink_banner",
+"pink_carpet",
+"magenta_banner"
+],
+"agreement": 3,
+"score": 0.3
+},
+{
+"box": "Screenshot_2026-12-04_at_7_39_53_PM|8|388,260,444,308|oak_trapdoor",
+"answer": "oak_trapdoor",
+"top3": [
+"oak_trapdoor",
+"jungle_trapdoor",
+"bamboo_trapdoor"
+],
+"agreement": 3,
+"score": 0.7067
+},
+{
+"box": "Screenshot_2026-12-04_at_7_40_02_PM|1|745,749,810,820|spruce_trapdoor",
+"answer": "barrel",
+"top3": [
+"barrel",
+"spruce_trapdoor",
+"dark_oak_trapdoor"
+],
+"agreement": 3,
+"score": 0.48
+},
+{
+"box": "Screenshot_2026-12-04_at_7_40_02_PM|2|484,928,571,965|oak_fence_gate",
+"answer": "jungle_fence_gate",
+"top3": [
+"jungle_fence_gate",
+"oak_fence_gate",
+"birch_fence_gate"
+],
+"agreement": 3,
+"score": 0.51
+},
+{
+"box": "Screenshot_2026-12-04_at_7_40_02_PM|3|914,670,1001,709|spruce_fence",
+"answer": "spruce_fence",
+"top3": [
+"spruce_fence",
+"dark_oak_fence",
+"oak_fence"
+],
+"agreement": 3,
+"score": 0.4083
+},
+{
+"box": "Screenshot_2026-12-04_at_7_40_02_PM|4|895,529,943,582|cherry_trapdoor",
+"answer": "cherry_trapdoor",
+"top3": [
+"cherry_trapdoor",
+"pink_concrete",
+"crimson_trapdoor"
+],
+"agreement": 3,
+"score": 0.765
+},
+{
+"box": "Screenshot_2026-12-04_at_7_40_02_PM|5|525,741,569,804|stone_bricks",
+"answer": "stone_bricks",
+"top3": [
+"stone_bricks",
+"packed_ice_bricks",
+"infested_stone_bricks"
+],
+"agreement": 2,
+"score": 0.32
+},
+{
+"box": "Screenshot_2026-12-04_at_7_40_02_PM|6|746,435,894,465|stone_brick_slab",
+"answer": "stone_brick_slab",
+"top3": [
+"stone_brick_slab",
+"light_blue_terracotta",
+"polished_andesite_slab"
+],
+"agreement": 3,
+"score": 0.2956
+},
+{
+"box": "Screenshot_2026-12-04_at_7_40_02_PM|7|821,368,940,433|cherry_stairs",
+"answer": "cherry_stairs",
+"top3": [
+"cherry_stairs",
+"purpur_stairs",
+"stripped_cherry_log"
+],
+"agreement": 3,
+"score": 0.68
+},
+{
+"box": "Screenshot_2026-12-04_at_7_40_12_PM|1|681,925,741,978|spruce_trapdoor",
+"answer": "spruce_trapdoor",
+"top3": [
+"spruce_trapdoor",
+"dark_oak_trapdoor",
+"barrel"
+],
+"agreement": 3,
+"score": 0.6666
+},
+{
+"box": "Screenshot_2026-12-04_at_7_40_12_PM|2|854,777,909,832|mossy_stone_bricks",
+"answer": "mossy_stone_bricks",
+"top3": [
+"mossy_stone_bricks",
+"infested_mossy_stone_bricks",
+"stone_bricks"
+],
+"agreement": 3,
+"score": 0.48
+},
+{
+"box": "Screenshot_2026-12-04_at_7_40_12_PM|3|489,599,575,670|azalea",
+"answer": "azalea",
+"top3": [
+"azalea",
+"flowering_azalea",
+"potted_azalea_bush"
+],
+"agreement": 3,
+"score": 0.75
+},
+{
+"box": "Screenshot_2026-12-04_at_7_40_12_PM|4|619,596,710,657|flowering_azalea",
+"answer": "flowering_azalea",
+"top3": [
+"flowering_azalea",
+"potted_flowering_azalea_bush",
+"flowering_azalea_leaves"
+],
+"agreement": 3,
+"score": 0.4675
+},
+{
+"box": "Screenshot_2026-12-04_at_7_40_12_PM|5|627,352,683,419|cherry_planks",
+"answer": "cherry_stairs",
+"top3": [
+"cherry_stairs",
+"crimson_stairs",
+"stripped_cherry_log"
+],
+"agreement": 3,
+"score": 0.44
+},
+{
+"box": "Screenshot_2026-12-04_at_7_40_12_PM|6|955,359,1012,422|stone_bricks",
+"answer": "polished_blackstone_brick_stairs",
+"top3": [
+"polished_blackstone_brick_stairs",
+"stone_brick_stairs",
+"cracked_polished_blackstone_bricks"
+],
+"agreement": 3,
+"score": 0.35
+},
+{
+"box": "Screenshot_2026-12-04_at_7_40_12_PM|7|770,533,809,590|lantern",
+"answer": "lantern",
+"top3": [
+"lantern",
+"copper_lantern",
+"waxed_copper_lantern"
+],
+"agreement": 3,
+"score": 0.873
+},
+{
+"box": "Screenshot_2026-12-04_at_7_40_12_PM|8|967,520,1022,581|cherry_trapdoor",
+"answer": "cherry_trapdoor",
+"top3": [
+"cherry_trapdoor",
+"pink_terracotta",
+"pale_oak_trapdoor"
+],
+"agreement": 3,
+"score": 0.765
+},
+{
+"box": "Screenshot_2026-12-04_at_7_40_12_PM|9|335,694,414,740|spruce_fence",
+"answer": "dark_oak_fence",
+"top3": [
+"dark_oak_fence",
+"spruce_fence",
+"oak_fence"
+],
+"agreement": 3,
+"score": 0.4666
+}
+]
+}
+}

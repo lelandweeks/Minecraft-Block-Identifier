@@ -18,14 +18,20 @@
   header { flex:none; height:36px; padding:0 8px; border-bottom:1px solid var(--line); background:var(--panel);
            display:flex; align-items:center; gap:8px; white-space:nowrap; }
   h1 { font-size:16px; margin:0; }
+  @media (max-width: 1099px) { h1 .long { display:none; } }
+  @media (max-width: 799px) { header { gap:6px; } header button, header .filebtn { padding:4px 8px; font-size:12px; }
+                              header label.toggle, #flags { font-size:12px; } }
   button, .filebtn { font:inherit; font-size:13px; padding:4px 10px; border-radius:4px; border:1px solid var(--box);
            background:var(--box); color:#fff; cursor:pointer; line-height:20px; }
   button.secondary { background:#fff; color:var(--box); }
   button:disabled { opacity:.5; cursor:default; }
   .filebtn input { display:none; }
   label.toggle { display:flex; gap:4px; align-items:center; color:var(--muted); font-size:13px; user-select:none; }
-  #flags { color:var(--muted); font-size:13px; }
+  #flags { color:var(--muted); font-size:13px; flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  header > * { flex-shrink:0; }
+  header > #flags { flex-shrink:1; }
   #flags.some { color:var(--unsure); font-weight:600; }
+  #demoTag { font-size:11px; line-height:16px; padding:0 6px; border-radius:8px; background:#7b3fb8; color:#fff; }
   #topinfo { margin-left:auto; flex:none; font-size:12px; color:var(--err); font-weight:600; overflow:hidden; text-overflow:ellipsis; }
   #scope { flex:none; padding:4px 8px 0; font-size:12px; line-height:16px; color:var(--muted);
            display:flex; flex-wrap:wrap; column-gap:8px; }
@@ -92,6 +98,18 @@
   .status.agree { color:#17653a; }
   .status.disagree { color:#9b3511; }
   .sec { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin:0 0 4px; }
+  .sec-row { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .sec-row button.link { text-transform:none; letter-spacing:0; }
+  .marker.off { display:none !important; }
+  #strip { flex:none; height:56px; margin-top:8px; display:flex; gap:8px; overflow-x:auto; overflow-y:hidden; }
+  #strip button.thumb { flex:none; position:relative; height:52px; padding:0; border:2px solid var(--line); border-radius:4px;
+    background:#eee; cursor:pointer; overflow:hidden; }
+  #strip button.thumb img { display:block; height:48px; width:auto; }
+  #strip button.thumb.cur { border-color:var(--box); }
+  #strip button.thumb .cnt { position:absolute; right:0; bottom:0; padding:0 4px; font-size:11px; line-height:14px;
+    background:rgba(0,0,0,.65); color:#fff; border-top-left-radius:3px; }
+  .invbtns { display:flex; gap:8px; }
+  .plist button.row { grid-template-columns:minmax(0,1fr); }
   .row { display:grid; grid-template-columns:36px minmax(0,1fr); gap:8px; align-items:center; padding:4px; border-radius:4px;
          width:100%; text-align:left; font:inherit; color:inherit; background:none; border:1px solid transparent; line-height:1.4; }
   button.row { cursor:pointer; }
@@ -134,17 +152,24 @@
   ul#inv li .un { color:var(--unsure); }
   .spin::before { content:""; display:inline-block; width:12px; height:12px; margin-right:4px; border:2px solid var(--line);
                   border-top-color:var(--box); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; }
+  #sharing label.toggle { color:var(--ink); }
+  #sharing .small { margin-top:2px; }
+  .carry { border:1px solid var(--unsure); background:#fdf1ec; border-radius:4px; padding:8px; margin-bottom:12px; font-size:13px; }
+  .carry code { font-size:12px; }
+  .carry-btns { display:flex; gap:8px; margin-top:8px; }
   .calform { display:flex; flex-direction:column; gap:8px; margin-top:8px; }
   .calform input { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:4px; }
 </style>
 </head>
 <body class="show-unsure">
 <header>
-  <h1>Minecraft Block Identifier</h1>
-  <label class="filebtn">Choose file<input type="file" id="file" accept="image/png,image/jpeg"></label>
-  <button id="clear" class="secondary" disabled>Clear markers</button>
-  <label class="toggle"><input type="checkbox" id="unsureToggle" checked> Show unsure blocks</label>
-  <span id="flags" title="Markers flagged unsure, of the markers identified">0 of 0 unsure</span>
+  <h1><span class="long">Minecraft </span>Block Identifier</h1>
+  <label class="filebtn" title="Add a screenshot of this build to the project">Add screenshot<input type="file" id="file" accept="image/png,image/jpeg"></label>
+  <button id="openProj" class="secondary" title="Open a project saved on this computer">Open project</button>
+  <button id="saveProj" class="secondary" disabled title="Write this project to samples/projects/ on this computer">Save project</button>
+  <label class="toggle"><input type="checkbox" id="unsureToggle" checked> Show unsure</label>
+  <span id="flags" title="Markers flagged unsure, of the markers identified, in the whole project">0 of 0 unsure</span>
+  <span id="demoTag" hidden title="APP_DEMO=1: a box near the next scripted box snaps to it and answers from the cache">demo mode</span>
 </header>
 <!-- scope line; the spend-cap message sits at its right end (the top bar has no room left for it at 700px) -->
 <div id="scope"><span>Works for Minecraft Java Edition with default textures. Answers are estimates.</span><span id="topinfo"></span></div>
@@ -162,19 +187,24 @@
 <main>
   <section id="left">
     <div id="fit">
-      <div id="placeholder">Choose a PNG or JPG Minecraft screenshot.</div>
+      <div id="placeholder">Add a PNG or JPG Minecraft screenshot. A project holds several screenshots of one build.</div>
       <div id="stage" hidden>
         <img id="shot" alt="Uploaded screenshot">
         <div id="below"></div>
         <div id="overlay"><div id="hover"></div><div id="band"></div></div>
       </div>
     </div>
+    <div id="strip" hidden></div>
   </section>
   <aside id="panel">
     <div id="error" role="alert"></div>
     <div id="detail"></div>
-    <div id="markers" hidden><div class="sec">Markers</div><ul id="mlist"></ul></div>
-    <div id="inventory" hidden><div class="sec">Inventory</div><ul id="inv"></ul></div>
+    <div id="markers" hidden><div class="sec sec-row"><span>Markers</span><button class="link" id="clear" title="Remove every marker on this screenshot">Clear this screenshot</button></div><ul id="mlist"></ul></div>
+    <div id="inventory" hidden><div class="sec sec-row"><span>Inventory</span><span class="invbtns"><button class="link" id="copyInv" title="Copy the estimate as text">Copy list</button><button class="link" id="csvInv" title="Download the estimate as a CSV file">Download CSV</button></span></div>
+      <div class="muted small" id="invHead"></div><ul id="inv"></ul></div>
+    <div id="projInfo" class="muted small"></div>
+    <div id="sharing"><label class="toggle"><input type="checkbox" id="shareToggle"> Share my corrections to improve the tool</label>
+      <div class="muted small">Shares the block ID you chose and the crop of that box, nothing else: no screenshot, no names. It stays on this computer, in samples/shared_corrections.jsonl.</div></div>
   </aside>
 </main>
 <script>
@@ -184,16 +214,25 @@ const MIN_BOX = 4;          // screenshot pixels; smaller drags count as a click
 const NARROW = matchMedia("(max-width: 699px)");
 let cfg = { method: "E", click_crop_px: 64, dark_luma: 21 };
 let blockIds = null;        // Set of every known block ID (/api/block_ids): autocomplete and checking typed picks
-let markers = [], selected = null, nextId = 1, press = null, lastSpend = null;
-// Lighting correction for the WHOLE screenshot: the auto-exposure gain comes from /api/screenshot (computed from the
-// full screenshot once per upload); calibration factors from /api/calibrate (off the page). Sent with every box.
-let correction = { gain: 1, factors: [1, 1, 1], calibrated_with: null }, exposureInfo = null;
+let lastSpend = null;
+// ---------- the project ----------
+// A project = one build: its screenshots, every marker on them (each marker belongs to one screenshot) and the blocks
+// the builder confirmed (a marker with a pick: block ID, crop, which screenshot). It lives in this page only.
+// "Save project" writes it to samples/projects/<name>/ on this computer and "Open project" loads one; nothing is
+// saved without that click. Each screenshot keeps its own lighting correction (auto-exposure gain from
+// /api/screenshot, computed from that whole screenshot; calibration factors from /api/calibrate, off the page).
+let project = { name: "", shots: [], current: null, dirty: false, savedAt: "" };
+let markers = [], selected = null, nextId = 1, press = null;
 let calibrating = false, calBox = null;
-let shot = null;            // {id, gain, palette, ...} from /api/screenshot (the whole screenshot, uploaded once)
-let shotFile = null;
+const cur = () => project.shots.find((s) => s.key === project.current) || null;
+const shotOf = (m) => project.shots.find((s) => s.key === m.shot) || null;
+const here = () => markers.filter((m) => m.shot === project.current);
+const noCorrection = () => ({ gain: 1, factors: [1, 1, 1], calibrated_with: null });
 
 fetch("/api/config").then((r) => r.json()).then((c) => {
-  cfg = c; $("size").value = c.click_crop_px; sizeLabel(); renderTop();
+  cfg = c; $("size").value = c.click_crop_px; sizeLabel(); renderTop(); renderAll();
+  $("demoTag").hidden = !c.demo;
+  if (c.demo && c.demo.some((x) => x.error)) showError("Demo script: " + c.demo.find((x) => x.error).error);
 }).catch(() => {});
 fetch("/api/spend").then((r) => r.json()).then(renderSpend).catch(() => {});
 fetch("/api/block_ids").then((r) => r.json()).then((ids) => {
@@ -209,22 +248,67 @@ const clickSize = () => Number($("size").value);                  // = CLICK_CRO
 function sizeLabel() { $("sizeVal").textContent = `${clickSize()} px`; }
 $("size").addEventListener("input", sizeLabel);
 $("unsureToggle").addEventListener("change", (e) => { document.body.classList.toggle("show-unsure", e.target.checked); });
-$("clear").addEventListener("click", () => { markers.forEach((m) => m.el.remove()); markers = []; selected = null; nextId = 1; showError(""); renderAll(); });
+$("clear").addEventListener("click", () => {
+  here().forEach((m) => m.el.remove()); markers = markers.filter((m) => m.shot !== project.current);
+  selected = null; project.dirty = true; showError(""); renderAll();
+});
 $("suggest").addEventListener("click", suggest);
 $("calibrate").addEventListener("click", () => setCalibrating(!calibrating));
+$("saveProj").addEventListener("click", saveProject);
+$("openProj").addEventListener("click", openList);
 
-$("file").addEventListener("change", () => {
+// ---------- screenshots ----------
+async function shotKey(blob) {   // content hash: the same screenshot added twice is one screenshot
+  const h = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+  return [...new Uint8Array(h)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function newShot(key, name, file, correction) {
+  return { key, name, file, url: URL.createObjectURL(file), sid: null, promise: null, exposure: null,
+           correction: correction || noCorrection(), palette: null, palette_error: null };
+}
+async function addShot(file) {
+  const key = await shotKey(file);
+  let s = project.shots.find((x) => x.key === key);
+  if (!s) { s = newShot(key, file.name || key, file); project.shots.push(s); project.dirty = true; uploadShot(s).catch(() => {}); }
+  return s;
+}
+$("file").addEventListener("change", async () => {
   const f = $("file").files[0];
-  markers.forEach((m) => m.el.remove()); markers = []; selected = null; nextId = 1; showError("");
+  $("file").value = "";
   if (!f) return;
-  correction = { gain: 1, factors: [1, 1, 1], calibrated_with: null }; exposureInfo = null; setCalibrating(false);
-  shot = null; shotFile = f; $("below").textContent = "";
-  img.onload = () => { $("stage").hidden = false; $("placeholder").hidden = true; $("suggest").disabled = false;
-    $("calibrate").disabled = false; fitShot(); renderAll(); };
-  uploadShot(f);
-  img.onerror = () => showError("That file could not be shown as an image.");
-  img.src = URL.createObjectURL(f);
+  showError("");
+  const s = await addShot(f);
+  showShot(s.key);
 });
+// Show one screenshot of the project: only its markers are drawn.
+function showShot(key) {
+  const s = project.shots.find((x) => x.key === key);
+  if (!s) return;
+  project.current = key; selected = null; setCalibrating(false);
+  const ready = () => { $("stage").hidden = false; $("placeholder").hidden = true; $("suggest").disabled = false;
+    $("calibrate").disabled = false; fitShot(); here().forEach((m) => place(m.el, m.box)); renderAll(); };
+  img.onerror = () => showError("That file could not be shown as an image.");
+  if (img.getAttribute("src") === s.url && img.complete) ready();
+  else { img.onload = ready; img.src = s.url; }
+  renderLight(); renderPalette(); renderAll();
+}
+// The whole screenshot goes to the server once: auto-exposure for the whole screenshot (and the palette pass when
+// APP_PALETTE=1; its result goes to the off-page panel). The server keeps it in memory, so an opened project's
+// screenshots are sent again.
+function uploadShot(s) {
+  const body = new FormData(); body.append("file", s.file, s.name);
+  s.promise = fetch("/api/screenshot", { method: "POST", body }).then(async (r) => {
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || `Upload failed (${r.status})`);
+    return d;
+  }).then((d) => {
+    s.sid = d.id; s.exposure = d; s.correction.gain = d.gain; s.palette = d.palette; s.palette_error = d.palette_error;
+    if (s.key === project.current) { renderLight(); renderPalette(); }
+    renderSpend(d.spend);
+    return s;
+  }).catch((e) => { showError("Upload failed: " + e.message); s.promise = null; throw e; });
+  return s.promise;
+}
 
 // ---------- fit the screenshot: whole image visible, never cropped, at any window size ----------
 // Markers are placed in % of the image and pointer positions are divided by the displayed scale, so boxes always
@@ -246,6 +330,7 @@ function toNat(ev) {
            y: Math.min(natH(), Math.max(0, (ev.clientY - r.top) / s)), cx: ev.clientX, cy: ev.clientY };
 }
 function place(el, b) {   // b in screenshot px
+  if (!natW()) return;
   Object.assign(el.style, { left: b[0] / natW() * 100 + "%", top: b[1] / natH() * 100 + "%",
     width: (b[2] - b[0]) / natW() * 100 + "%", height: (b[3] - b[1]) / natH() * 100 + "%", display: "block" });
 }
@@ -277,21 +362,36 @@ overlay.addEventListener("pointerup", (ev) => {
   let box = wasDrag ? boxFrom(start, p) : null, kind = "box";
   if (!box || box[2] - box[0] < MIN_BOX || box[3] - box[1] < MIN_BOX) { box = squareAt(start); kind = "click"; }
   if (calibrating) { calBox = box; place($("band"), box); renderCalibration(); return; }
-  identify(box, kind);
+  identify(demoSnap(box), kind);
 });
+// ---------- demo mode (APP_DEMO=1, app/demo.py) ----------
+// A box that overlaps the next scripted box on the same screenshot snaps to it, so its answer comes from the cache
+// that `python -m app.demo_warm` filled. Any other box runs live as normal.
+let demoNext = 0;
+function demoSnap(box) {
+  const steps = (cfg.demo || []).filter((x) => !x.error), st = steps[demoNext];
+  if (!st || st.screenshot_id !== project.current) return box;
+  const b = st.box, ix = Math.max(0, Math.min(box[2], b[2]) - Math.max(box[0], b[0])),
+        iy = Math.max(0, Math.min(box[3], b[3]) - Math.max(box[1], b[1]));
+  const small = Math.min((box[2] - box[0]) * (box[3] - box[1]), (b[2] - b[0]) * (b[3] - b[1]));
+  if (!small || ix * iy < 0.3 * small) return box;   // overlap: at least 30% of the smaller box
+  demoNext++;
+  return b.slice();
+}
 function boxFrom(a, b) {
   return [Math.round(Math.min(a.x, b.x)), Math.round(Math.min(a.y, b.y)), Math.round(Math.max(a.x, b.x)), Math.round(Math.max(a.y, b.y))];
 }
 
 // ---------- markers ----------
-function addMarker(box, source, state) {
-  // fix = the user's pick {block_id, wrong}: kept in this page only (nothing goes to the server)
-  const m = { id: nextId++, box, source, state, result: null, error: "", cropUrl: "", fix: null };
+function addMarker(box, source, state, shot, id) {
+  // fix = the builder's pick {block_id, wrong}; crop = the box as a PNG data URL (kept with a confirmation)
+  const m = { id: id || nextId++, box, source, state, shot, result: null, error: "", crop: "", fix: null };
+  nextId = Math.max(nextId, m.id + 1);
   const el = document.createElement("div");
   el.className = "marker"; el.title = `Marker ${m.id}`;
   el.innerHTML = `<span class="num">${m.id}</span>`;
   el.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); select(m.id); });
-  overlay.appendChild(el); m.el = el; place(el, box);
+  overlay.appendChild(el); m.el = el; if (shot === project.current) place(el, box);
   markers.push(m); updateMarker(m);
   return m;
 }
@@ -313,39 +413,29 @@ function unsureReasons(m) {
 const isUnsure = (m) => unsureReasons(m).length > 0;
 function updateMarker(m) {
   m.el.className = "marker " + m.state + (isUnsure(m) ? " disagree" : "") + (m.fix ? " confirmed" : "")
-    + (selected === m.id ? " selected" : "");
+    + (selected === m.id ? " selected" : "") + (m.shot !== project.current ? " off" : "");
   m.el.title = `Marker ${m.id}` + (m.state === "done" ? `: ${blockOf(m)}` : "");
 }
-function select(id) { selected = id; renderAll(); }
-function cropBlob(box) {
+// Selecting a marker on another screenshot shows that screenshot.
+function select(id) {
+  const m = markers.find((x) => x.id === id);
+  if (m && m.shot !== project.current) showShot(m.shot);
+  selected = id; renderAll();
+}
+function cropDataUrl(box) {   // the box from the shown screenshot, at full resolution, as a PNG data URL
   const [x0, y0, x1, y1] = box, c = document.createElement("canvas");
   c.width = x1 - x0; c.height = y1 - y0;
   c.getContext("2d").drawImage(img, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
-  return new Promise((res) => c.toBlob(res, "image/png"));
+  return c.toDataURL("image/png");
 }
+const dataUrlBlob = (u) => fetch(u).then((r) => r.blob());
 const isFG = () => ["F", "G", "H", "H2", "H3"].includes(cfg.method);
-// The whole screenshot goes to the server once: auto-exposure for the whole screenshot (and the palette pass when
-// APP_PALETTE=1; its result goes to the off-page panel).
-let shotPromise = null;
-function uploadShot(f) {
-  const body = new FormData(); body.append("file", f);
-  shotPromise = fetch("/api/screenshot", { method: "POST", body }).then(async (r) => {
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.detail || `Upload failed (${r.status})`);
-    return d;
-  }).then((d) => {
-    if (f !== shotFile) return shot;
-    shot = d; exposureInfo = d; correction.gain = d.gain; renderLight(); renderPalette(); renderSpend(d.spend);
-    return d;
-  }).catch((e) => { showError("Upload failed: " + e.message); throw e; });
-  return shotPromise;
-}
 function renderPalette() {
-  const b = $("paletteBody");
-  if (!shot) return;
-  if (shot.palette_error) { b.textContent = shot.palette_error; return; }
-  if (!shot.palette) { b.textContent = "The palette pass is off (APP_PALETTE=0)."; return; }
-  b.innerHTML = `<ul>${shot.palette.map((x) => `<li><code>${esc(x.block_id)}</code> ${esc(x.where || "")}</li>`).join("")}</ul>`;
+  const b = $("paletteBody"), s = cur();
+  if (!s) return;
+  if (s.palette_error) { b.textContent = s.palette_error; return; }
+  if (!s.palette) { b.textContent = "The palette pass is off (APP_PALETTE=0)."; return; }
+  b.innerHTML = `<ul>${s.palette.map((x) => `<li><code>${esc(x.block_id)}</code> ${esc(x.where || "")}</li>`).join("")}</ul>`;
 }
 // The spend check stays (every /api/spend and identify answer updates lastSpend); the scope line says something
 // only when the app's cap is reached.
@@ -358,32 +448,35 @@ function renderTop() {
     + "\nNo more model calls; raise APP_CEILING_USD in .env and restart to continue.";
 }
 async function identify(box, kind) {
-  const m = addMarker(box, kind, "pending");
-  m.started = Date.now();
+  const s = cur();
+  const m = addMarker(box, kind, "pending", s.key);
+  m.started = Date.now(); project.dirty = true;
+  m.crop = cropDataUrl(box);
   select(m.id);
   const tick = setInterval(() => { if (selected === m.id && m.state === "pending") renderDetail(); }, 1000);
   try {
-    const blob = await cropBlob(box);
-    m.cropUrl = URL.createObjectURL(blob);
-    renderDetail();
     let data;
     if (isFG()) {
       for (let attempt = 0; attempt < 2; attempt++) {
-        const s = shot || await shotPromise;
+        if (!s.sid) await (s.promise || uploadShot(s));
         const body = new FormData();
-        body.append("screenshot_id", s.id);
+        body.append("screenshot_id", s.sid);
         body.append("box", JSON.stringify(box));
-        body.append("correction", JSON.stringify(correction));
+        body.append("correction", JSON.stringify(s.correction));
+        const conf = cfg.memory ? confirmations() : [];   // learning from the builder's confirmed blocks (APP_MEMORY)
+        if (conf.length) body.append("memory", JSON.stringify(conf.map((c) =>
+          ({ block_id: c.block_id, crop: c.crop, correction: c.correction, screenshot: c.screenshot,
+             screenshot_id: c.shot, box: c.box }))));
         const resp = await fetch("/api/identify_box", { method: "POST", body });
         data = await resp.json().catch(() => ({}));
-        if (resp.status === 410 && attempt === 0) { shot = null; await uploadShot(shotFile); continue; }
+        if (resp.status === 410 && attempt === 0) { s.sid = null; await uploadShot(s); continue; }
         if (resp.status === 429) { fetch("/api/spend").then((r) => r.json()).then(renderSpend).catch(() => {}); }
         if (!resp.ok) throw new Error(data.detail || `Request failed (${resp.status})`);
         break;
       }
       renderSpend(data.app_spend);
     } else {
-      const body = new FormData(); body.append("file", blob, "crop.png");
+      const body = new FormData(); body.append("file", await dataUrlBlob(m.crop), "crop.png");
       const resp = await fetch("/api/identify", { method: "POST", body });
       data = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(data.detail || `Request failed (${resp.status})`);
@@ -397,20 +490,20 @@ async function identify(box, kind) {
 }
 // "Suggest regions" (off the page; the button is in #offpage).
 async function suggest() {
-  const f = $("file").files[0];
-  if (!f) return;
+  const s = cur();
+  if (!s) return;
   $("suggest").disabled = true;
   try {
-    const body = new FormData(); body.append("file", f);
+    const body = new FormData(); body.append("file", s.file, s.name);
     const resp = await fetch("/api/analyze", { method: "POST", body });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.detail || `Request failed (${resp.status})`);
-    markers.filter((m) => m.source === "suggested").forEach((m) => m.el.remove());
-    markers = markers.filter((m) => m.source !== "suggested");
+    markers.filter((m) => m.source === "suggested" && m.shot === s.key).forEach((m) => m.el.remove());
+    markers = markers.filter((m) => !(m.source === "suggested" && m.shot === s.key));
     const area = (b) => (b[2] - b[0]) * (b[3] - b[1]);
     data.regions.sort((a, b) => area(b.box) - area(a.box)).forEach((r) => {
       const b = r.box, box = [b[0] * natW(), b[1] * natH(), b[2] * natW(), b[3] * natH()].map(Math.round);
-      const m = addMarker(box, "suggested", "done"); m.result = r; updateMarker(m);
+      const m = addMarker(box, "suggested", "done", s.key); m.result = r; updateMarker(m);
     });
     showError(data.errors.length ? `${data.errors.length} suggested region(s) failed.` : "");
   } catch (e) {
@@ -420,8 +513,82 @@ async function suggest() {
   }
 }
 
+// ---------- confirmed blocks ----------
+// Every marker the builder picked a block for is a confirmation: the block ID, the crop and its screenshot.
+function confirmations() {
+  return markers.filter((m) => m.fix && m.crop).map((m) => {
+    const s = shotOf(m);
+    return { block_id: m.fix.block_id, crop: m.crop, screenshot: s ? s.name : "", shot: m.shot, marker: m.id,
+             box: m.box, correction: s ? s.correction : null, corrected: !!m.fix.wrong };
+  });
+}
+
+// ---------- save / open ----------
+function projectJSON() {
+  return { version: 1, current: project.current, nextId,
+    screenshots: project.shots.map((s) => ({ key: s.key, name: s.name, correction: s.correction })),
+    markers: markers.map((m) => ({ id: m.id, shot: m.shot, box: m.box, source: m.source,
+      state: m.state === "pending" ? "error" : m.state, error: m.state === "pending" ? "not finished when saved" : m.error,
+      result: m.result, fix: m.fix, crop: m.crop })),
+    confirmations: confirmations() };
+}
+async function saveProject() {
+  if (!project.shots.length) return;
+  const def = project.name || project.shots[0].name.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 60);
+  const name = prompt("Save this project on this computer, in samples/projects/<name>/, as:", def);
+  if (!name) return;
+  const body = new FormData();
+  body.append("name", name);
+  body.append("project", JSON.stringify(projectJSON()));
+  project.shots.forEach((s) => body.append("shots", s.file, s.key + (s.file.type === "image/jpeg" ? ".jpg" : ".png")));
+  try {
+    const resp = await fetch("/api/project/save", { method: "POST", body });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(d.detail || `Save failed (${resp.status})`);
+    project.name = d.name; project.dirty = false; project.savedAt = new Date().toLocaleTimeString();
+    showError(""); renderAll();
+  } catch (e) { showError("Save failed: " + e.message); }
+}
+async function openList() {
+  let list = [];
+  try { list = await fetch("/api/projects").then((r) => r.json()); } catch (e) { showError("Could not list projects."); return; }
+  selected = null; renderAll();
+  const d = $("detail");
+  d.innerHTML = '<div class="sec">Open a saved project</div>' + (list.length
+    ? '<div class="plist">' + list.map((p) => `<button type="button" class="row" data-name="${esc(p.name)}"><span><code>${esc(p.name)}</code>`
+      + `<span class="also">${p.screenshots} screenshot${p.screenshots === 1 ? "" : "s"}, ${p.confirmed} confirmed · saved ${esc(p.saved_at)}</span></span></button>`).join("") + "</div>"
+    : '<p class="muted">No saved projects yet (samples/projects/ is empty).</p>')
+    + '<button class="link" id="openCancel" style="margin-top:8px">Cancel</button>';
+  d.querySelectorAll(".plist button.row").forEach((b) => b.addEventListener("click", () => openProject(b.dataset.name)));
+  $("openCancel").addEventListener("click", () => renderDetail());
+}
+async function openProject(name) {
+  if (project.dirty && markers.length && !confirm("Open another project? This one has changes that are not saved.")) return;
+  try {
+    const resp = await fetch(`/api/project/${encodeURIComponent(name)}`);
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(d.detail || `Open failed (${resp.status})`);
+    const shots = [];
+    for (const sd of d.screenshots || []) {
+      const blob = await fetch(`/api/project/${encodeURIComponent(name)}/shot/${encodeURIComponent(sd.key)}`).then((r) => {
+        if (!r.ok) throw new Error(`screenshot ${sd.name} is missing`); return r.blob(); });
+      shots.push(newShot(sd.key, sd.name, new File([blob], sd.name, { type: blob.type }), sd.correction));
+    }
+    markers.forEach((m) => m.el.remove()); markers = []; selected = null; nextId = 1;
+    project = { name: d.name || name, shots, current: null, dirty: false, savedAt: d.saved_at || "" };
+    shots.forEach((s) => uploadShot(s).catch(() => {}));
+    (d.markers || []).forEach((md) => {
+      const m = addMarker(md.box, md.source, md.state, md.shot, md.id);
+      Object.assign(m, { result: md.result, error: md.error || "", fix: md.fix || null, crop: md.crop || "" });
+    });
+    nextId = Math.max(nextId, d.nextId || 1);
+    showError("");
+    if (shots.length) showShot(shots.some((s) => s.key === d.current) ? d.current : shots[0].key); else renderAll();
+  } catch (e) { showError("Open failed: " + e.message); }
+}
+
 // ---------- lighting ----------
-// Calibration (off the page; the button is in #offpage).
+// Calibration (off the page; the button is in #offpage). It sets the shown screenshot's correction.
 function setCalibrating(on) {
   calibrating = on; calBox = null;
   document.body.classList.toggle("calibrating", on);
@@ -433,9 +600,6 @@ function setCalibrating(on) {
   } else renderDetail();
 }
 function renderCalibration() {
-  if (!$("blockIds").options.length) fetch("/api/block_ids").then((r) => r.json()).then((ids) => {
-    $("blockIds").innerHTML = ids.map((id) => `<option value="${id}">`).join("");
-  }).catch(() => {});
   $("detail").innerHTML = `<p><strong>Calibrate</strong> with this block (${calBox[2] - calBox[0]}×${calBox[3] - calBox[1]} px):</p>
     <div class="calform"><input id="calId" list="blockIds" placeholder="Type to search block IDs" autocomplete="off">
     <button id="calGo">Use as calibration</button></div>`;
@@ -444,28 +608,29 @@ function renderCalibration() {
   $("calId").addEventListener("keydown", (e) => { if (e.key === "Enter") submitCalibration(); });
 }
 async function submitCalibration() {
-  const id = $("calId").value.trim();
-  if (!id) return;
+  const id = $("calId").value.trim(), s = cur();
+  if (!id || !s) return;
   try {
     const body = new FormData();
-    body.append("file", await cropBlob(calBox), "calibration.png");
+    body.append("file", await dataUrlBlob(cropDataUrl(calBox)), "calibration.png");
     body.append("box", JSON.stringify([0, 0, calBox[2] - calBox[0], calBox[3] - calBox[1]]));
     body.append("block_id", id);
-    body.append("gain", String(correction.gain));
+    body.append("gain", String(s.correction.gain));
     const resp = await fetch("/api/calibrate", { method: "POST", body });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.detail || `Request failed (${resp.status})`);
-    correction = data.correction; showError(""); setCalibrating(false); renderLight();
+    s.correction = data.correction; project.dirty = true; showError(""); setCalibrating(false); renderLight();
   } catch (e) {
     showError("Calibration failed: " + e.message);
   }
 }
 // Auto-exposure: one line of small grey text overlaid in the screenshot's bottom-left corner.
 function renderLight() {
-  const g = correction.gain, f = correction.factors;
-  if (!exposureInfo && !correction.calibrated_with) { $("below").textContent = ""; return; }
-  $("below").textContent = correction.calibrated_with
-    ? `Calibrated from ${correction.calibrated_with}: ×${g.toFixed(2)}, then R ×${f[0].toFixed(2)}, G ×${f[1].toFixed(2)}, B ×${f[2].toFixed(2)}.`
+  const s = cur();
+  if (!s || (!s.exposure && !s.correction.calibrated_with)) { $("below").textContent = ""; return; }
+  const g = s.correction.gain, f = s.correction.factors;
+  $("below").textContent = s.correction.calibrated_with
+    ? `Calibrated from ${s.correction.calibrated_with}: ×${g.toFixed(2)}, then R ×${f[0].toFixed(2)}, G ×${f[1].toFixed(2)}, B ×${f[2].toFixed(2)}.`
     : g > 1.0001 ? `Auto-exposure: screenshot brightened ×${g.toFixed(2)} before identifying.`
                  : "Auto-exposure: screenshot is bright enough, no change.";
 }
@@ -473,29 +638,39 @@ function renderLight() {
 // ---------- result panel ----------
 function showError(msg) { $("error").textContent = msg; $("error").style.display = msg ? "block" : "none"; }
 function renderAll() {
-  $("clear").disabled = !markers.length; markers.forEach(updateMarker); renderDetail(); renderList(); renderInventory();
-  renderFlags();
+  markers.forEach(updateMarker); renderDetail(); renderList(); renderInventory(); renderFlags(); renderProject(); renderStrip();
+  $("saveProj").disabled = !project.shots.length;
 }
-// Top bar, at all times: how many identified markers are flagged unsure.
+// Top bar, at all times: how many identified markers in the whole project are flagged unsure.
 function renderFlags() {
   const done = markers.filter((m) => m.state === "done"), n = done.filter(isUnsure).length;
   $("flags").textContent = `${n} of ${done.length} unsure`;
   $("flags").classList.toggle("some", n > 0);
 }
+// Bottom of the panel: what the project holds and whether it is saved.
+function renderProject() {
+  const n = project.shots.length, k = confirmations().length;
+  if (!n) { $("projInfo").textContent = ""; return; }
+  $("projInfo").textContent = `Project${project.name ? ` “${project.name}”` : ""}: ${n} screenshot${n === 1 ? "" : "s"}, `
+    + `${k} confirmed block${k === 1 ? "" : "s"}. `
+    + (project.name && !project.dirty ? `Saved in samples/projects/${project.name}/.`
+       : project.name ? "Changes since the last save are kept in this page only." : "Kept in this page only until you click Save project.");
+}
 const pic = (id) => `/api/blocks/${encodeURIComponent(id)}.png`;
 const num = (c) => c == null ? "–" : c.toFixed(2);   // the model's own score, raw (Details only)
-const ACCURACY = "In testing on a real build, the first guess was right about half the time. Check the other two.";
+const ACCURACY = "In testing on two real builds, the first guess was right a little over half the time. Check the other two.";
 
 function renderDetail() {
   if (calibrating) return;
   const m = markers.find((x) => x.id === selected), d = $("detail");
   if (!m) {
-    d.innerHTML = (markers.length ? '<p class="muted" id="hint">Select a marker to see its result.</p>'
+    d.innerHTML = carryBox() + (here().length ? '<p class="muted" id="hint">Select a marker to see its result.</p>'
       : '<p class="muted" id="hint">Drag a box around one block. Clicks use a fixed square and are less accurate.</p>')
       + `<p class="muted" id="accuracy" style="margin:8px 0 0">${ACCURACY}</p>`;
+    wireCarry();
     return;
   }
-  const thumb = m.cropUrl ? `<img src="${m.cropUrl}" alt="Selected spot">` : '<div class="ph"></div>';
+  const thumb = m.crop ? `<img src="${m.crop}" alt="Selected spot">` : '<div class="ph"></div>';
   const w = m.box[2] - m.box[0], h = m.box[3] - m.box[1];
   let status, body = "";
   if (m.state === "pending") {
@@ -514,10 +689,11 @@ function renderDetail() {
     else status = `<div class="status agree">${runs}</div>`;
     body = rows(m) + pickForm(m) + details(r);
   }
-  d.innerHTML = `<div class="sel-head">${thumb}<div><div class="muted small">Marker ${m.id} · ${w}×${h} px</div>${status}</div></div>`
+  d.innerHTML = carryBox() + `<div class="sel-head">${thumb}<div><div class="muted small">Marker ${m.id} · ${w}×${h} px</div>${status}</div></div>`
     + body + '<div style="margin-top:8px"><button class="link" id="remove">Remove marker</button></div>';
+  wireCarry();
   $("remove").addEventListener("click", () => {
-    m.el.remove(); markers = markers.filter((x) => x !== m); selected = null; renderAll();
+    m.el.remove(); markers = markers.filter((x) => x !== m); selected = null; project.dirty = true; renderAll();
   });
   if (m.state !== "done") return;
   d.querySelectorAll("button.row").forEach((b) => b.addEventListener("click", () => setFix(m, b.dataset.id)));
@@ -529,10 +705,61 @@ function renderDetail() {
   };
   $("pickGo").addEventListener("click", go);
   $("pickId").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
-  if ($("undoPick")) $("undoPick").addEventListener("click", () => { m.fix = null; renderAll(); });
+  if ($("undoPick")) $("undoPick").addEventListener("click", () => { m.fix = null; project.dirty = true; renderAll(); });
 }
-// The user's pick, kept in the page only. Picking the top guess confirms it; any other block is a correction.
-function setFix(m, id) { m.fix = { block_id: id, wrong: id !== finalId(m.result) }; renderAll(); }
+// The builder's pick. Picking the top guess confirms it; any other block is a correction. Either way the marker
+// becomes a confirmed block of the project.
+// Opt-in sharing: off by default and on for this page only; a correction (not a confirmation) is appended to a local
+// file when it is on.
+function shareCorrection(m) {
+  if (!$("shareToggle").checked || !m.fix || !m.fix.wrong || !m.crop) return;
+  fetch("/api/share_correction", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ block_id: m.fix.block_id, crop: m.crop }) })
+    .then((r) => { if (!r.ok) showError("Sharing the correction failed."); }).catch(() => showError("Sharing the correction failed."));
+}
+function setFix(m, id) {
+  m.fix = { block_id: id, wrong: id !== finalId(m.result) }; project.dirty = true;
+  shareCorrection(m);
+  if (!(carry && carry.at >= 0 && carry.ids.includes(m.id))) offerCarry(m);   // while reviewing, keep the list
+  renderAll();
+}
+// ---------- correction carry-over ----------
+// After a correction X -> Y, the other markers in the project whose original top guess was also X and that the
+// builder has not picked yet. The page only offers to step through them; it never changes them.
+let carry = null;   // {from, to, ids: [marker ids], at: index of the one shown, or -1 before "Review them"}
+const sameGuess = (from, except) => markers.filter((x) => x !== except && x.state === "done" && !x.fix
+  && finalId(x.result) === from).map((x) => x.id);
+function offerCarry(m) {
+  const from = finalId(m.result);
+  const ids = m.fix && m.fix.wrong ? sameGuess(from, m) : [];
+  carry = ids.length ? { from, to: m.fix.block_id, ids, at: -1 } : null;
+}
+function carryStep(d) {
+  if (!carry) return;
+  const left = carry.ids.filter((id) => { const x = markers.find((y) => y.id === id); return x && !x.fix; });
+  if (!left.length) { carry = null; renderAll(); return; }
+  const i = carry.at < 0 ? 0 : (left.indexOf(selected) + d + left.length) % left.length;
+  carry.ids = left; carry.at = i; select(left[i]);
+}
+function carryBox() {
+  if (!carry) return "";
+  const n = carry.ids.length;
+  if (carry.at < 0) return `<div class="carry" id="carry">You changed <code>${esc(carry.from)}</code> to <code>${esc(carry.to)}</code>.
+    ${n} other marker${n === 1 ? "" : "s"} say${n === 1 ? "s" : ""} <code>${esc(carry.from)}</code>. Review ${n === 1 ? "it" : "them"}?
+    <div class="carry-btns"><button id="carryGo">Review ${n === 1 ? "it" : "them"}</button><button class="secondary" id="carryNo">No</button></div></div>`;
+  const pos = carry.ids.indexOf(selected);
+  return `<div class="carry" id="carry">Reviewing markers that said <code>${esc(carry.from)}</code>`
+    + (pos >= 0 ? `: ${pos + 1} of ${n}.` : ".") + ` You changed one to <code>${esc(carry.to)}</code>; nothing changes unless you pick.
+    <div class="carry-btns">${n > 1 ? '<button class="secondary" id="carryPrev">Previous</button><button class="secondary" id="carryNext">Next</button>' : ""}`
+    + `<button class="secondary" id="carryNo">Done</button></div></div>`;
+}
+function wireCarry() {
+  if (!$("carry")) return;
+  if ($("carryGo")) $("carryGo").addEventListener("click", () => carryStep(0));
+  if ($("carryNext")) $("carryNext").addEventListener("click", () => carryStep(1));
+  if ($("carryPrev")) $("carryPrev").addEventListener("click", () => carryStep(-1));
+  $("carryNo").addEventListener("click", () => { carry = null; renderAll(); });
+}
 function candidates(r) {
   const c = (r.top3_blocks && r.top3_blocks.length) ? r.top3_blocks
     : (r.top3 && r.top3.length) ? r.top3 : [{ block_id: finalId(r), confidence: null }];
@@ -569,13 +796,17 @@ function details(r) {
   } else {
     h += `<p>${esc(r.reason || "")}</p>`;
   }
+  if (r.memory) h += `<p>Shown ${r.memory.examples.length} block${r.memory.examples.length === 1 ? "" : "s"} you confirmed in this build `
+    + `as examples (evidence, not a restriction): ${r.memory.examples.map((x) => `<code>${esc(x)}</code>`).join(", ")}. `
+    + `Nearest confirmed block by colour: <code>${esc(r.memory.nearest_confirmed || "–")}</code>.</p>`;
   return `<details style="margin-top:8px"><summary>Details</summary>${h}</details>`;
 }
+// The markers on the shown screenshot.
 function renderList() {
-  const ul = $("mlist");
-  $("markers").hidden = !markers.length;
+  const ul = $("mlist"), mine = here();
+  $("markers").hidden = !mine.length;
   ul.innerHTML = "";
-  markers.forEach((m) => {
+  mine.forEach((m) => {
     const li = document.createElement("li");
     const id = m.state === "done" ? blockOf(m) || "?" : m.state === "pending" ? "Identifying…" : "failed";
     const st = m.state !== "done" ? "" : m.fix ? "✓ confirmed" : isUnsure(m) ? "unsure" : "";
@@ -585,21 +816,66 @@ function renderList() {
     ul.appendChild(li);
   });
 }
-// One row per block type (the block each identified marker stands for, picks included): its count of markers,
-// how many of them the user confirmed, and how many are flagged unsure.
-function renderInventory() {
+// One row per block type over the whole project (the block each identified marker stands for, picks included): its
+// count of markers, how many of them the user confirmed, and how many are flagged unsure.
+function inventoryRows() {
   const by = new Map();
   markers.filter((m) => m.state === "done").forEach((m) => {
     const k = blockOf(m) || "?", e = by.get(k) || { n: 0, ok: 0, un: 0 };
     e.n++; if (m.fix) e.ok++; if (isUnsure(m)) e.un++; by.set(k, e);
   });
-  $("inventory").hidden = !by.size;
-  $("inv").innerHTML = [...by].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([id, e]) =>
+  return [...by].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]));
+}
+// ---------- thumbnail strip: one per screenshot of the project; click to switch ----------
+function renderStrip() {
+  const st = $("strip");
+  st.hidden = !project.shots.length;
+  const sig = project.shots.map((s) => s.key + ":" + markers.filter((m) => m.shot === s.key).length).join(",") + "|" + project.current;
+  if (st.dataset.sig === sig) return;
+  st.dataset.sig = sig;
+  st.innerHTML = project.shots.map((s, i) => {
+    const n = markers.filter((m) => m.shot === s.key).length;
+    return `<button type="button" class="thumb${s.key === project.current ? " cur" : ""}" data-key="${esc(s.key)}" title="${esc(s.name)}: ${n} marker${n === 1 ? "" : "s"}">`
+      + `<img src="${s.url}" alt="Screenshot ${i + 1}"><span class="cnt">${i + 1}${n ? ` · ${n}` : ""}</span></button>`;
+  }).join("");
+  st.querySelectorAll("button.thumb").forEach((b) => b.addEventListener("click", () => showShot(b.dataset.key)));
+}
+// ---------- the estimate: Copy list / Download CSV ----------
+function estimateCounts() {
+  const done = markers.filter((m) => m.state === "done");
+  return { n: done.length, ok: done.filter((m) => m.fix).length, un: done.filter(isUnsure).length };
+}
+function estimateText() {
+  const c = estimateCounts();
+  return [`Estimate: ${c.n} marked blocks, ${c.ok} confirmed, ${c.un} unsure`]
+    .concat(inventoryRows().map(([id, e]) => `${id} x${e.n}` + (e.ok ? `, ${e.ok} confirmed` : "") + (e.un ? `, ${e.un} unsure` : ""))).join("\n");
+}
+function estimateCSV() {
+  const c = estimateCounts(), q = (x) => `"${String(x).replace(/"/g, '""')}"`;
+  return [q(`Estimate: ${c.n} marked blocks, ${c.ok} confirmed, ${c.un} unsure`), "block_id,count,confirmed,unsure"]
+    .concat(inventoryRows().map(([id, e]) => [q(id), e.n, e.ok, e.un].join(","))).join("\r\n") + "\r\n";
+}
+$("copyInv").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(estimateText()); $("copyInv").textContent = "Copied"; }
+  catch (e) { showError("Copy failed: " + e.message); }
+  setTimeout(() => { $("copyInv").textContent = "Copy list"; }, 1500);
+});
+$("csvInv").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([estimateCSV()], { type: "text/csv" }));
+  a.download = (project.name || "estimate") + ".csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+function renderInventory() {
+  const rows = inventoryRows(), c = estimateCounts();
+  $("invHead").textContent = `Estimate for the whole project: ${c.n} marked block${c.n === 1 ? "" : "s"}, ${c.ok} confirmed, ${c.un} unsure.`;
+  $("inventory").hidden = !rows.length;
+  $("inv").innerHTML = rows.map(([id, e]) =>
     `<li><img src="${pic(id)}" alt=""><code title="${esc(id)}">${esc(id)}</code><span class="c">×${e.n}`
     + (e.ok ? ` <span class="ok">✓${e.ok}</span>` : "") + (e.un ? ` <span class="un">${e.un} unsure</span>` : "")
     + "</span></li>").join("");
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+window.addEventListener("beforeunload", (e) => { if (project.dirty && markers.length) { e.preventDefault(); e.returnValue = ""; } });
 renderAll();
 </script>
 </body>
