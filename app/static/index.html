@@ -139,6 +139,8 @@
   ul#inv li .un { color:var(--unsure); }
   .spin::before { content:""; display:inline-block; width:12px; height:12px; margin-right:4px; border:2px solid var(--line);
                   border-top-color:var(--box); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; }
+  #sharing label.toggle { color:var(--ink); }
+  #sharing .small { margin-top:2px; }
   .carry { border:1px solid var(--unsure); background:#fdf1ec; border-radius:4px; padding:8px; margin-bottom:12px; font-size:13px; }
   .carry code { font-size:12px; }
   .carry-btns { display:flex; gap:8px; margin-top:8px; }
@@ -185,6 +187,8 @@
     <div id="markers" hidden><div class="sec sec-row"><span>Markers</span><button class="link" id="clear" title="Remove every marker on this screenshot">Clear this screenshot</button></div><ul id="mlist"></ul></div>
     <div id="inventory" hidden><div class="sec">Inventory</div><ul id="inv"></ul></div>
     <div id="projInfo" class="muted small"></div>
+    <div id="sharing"><label class="toggle"><input type="checkbox" id="shareToggle"> Share my corrections to improve the tool</label>
+      <div class="muted small">Shares the block ID you chose and the crop of that box, nothing else: no screenshot, no names. It stays on this computer, in samples/shared_corrections.jsonl.</div></div>
   </aside>
 </main>
 <script>
@@ -672,8 +676,17 @@ function renderDetail() {
 }
 // The builder's pick. Picking the top guess confirms it; any other block is a correction. Either way the marker
 // becomes a confirmed block of the project.
+// Opt-in sharing: off by default and on for this page only; a correction (not a confirmation) is appended to a local
+// file when it is on.
+function shareCorrection(m) {
+  if (!$("shareToggle").checked || !m.fix || !m.fix.wrong || !m.crop) return;
+  fetch("/api/share_correction", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ block_id: m.fix.block_id, crop: m.crop }) })
+    .then((r) => { if (!r.ok) showError("Sharing the correction failed."); }).catch(() => showError("Sharing the correction failed."));
+}
 function setFix(m, id) {
   m.fix = { block_id: id, wrong: id !== finalId(m.result) }; project.dirty = true;
+  shareCorrection(m);
   if (!(carry && carry.at >= 0 && carry.ids.includes(m.id))) offerCarry(m);   // while reviewing, keep the list
   renderAll();
 }

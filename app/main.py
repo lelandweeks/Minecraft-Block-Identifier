@@ -370,6 +370,29 @@ def project_shot(name: str, key: str) -> FileResponse:
         raise HTTPException(404, str(e))
 
 
+# ---------- opt-in sharing: appended to a local file only (samples/ is git-ignored); nothing leaves the machine ----------
+
+SHARED = projects.PROJECTS_DIR.parent / "shared_corrections.jsonl"
+
+
+@app.post("/api/share_correction")
+def share_correction(payload: dict = Body(...)) -> dict:
+    """Called by the page only when the builder has turned on "Share my corrections" and made a correction.
+    Writes exactly: the block ID the builder chose and the crop (PNG data URL of the box). No screenshot, no file or
+    project names."""
+    right, crop = (str(payload.get(k, "")) for k in ("block_id", "crop"))
+    if not assets.is_valid(right) or not crop.startswith("data:image/png;base64,") or len(crop) > 2_000_000:
+        raise HTTPException(400, "Need block_id (a known block) and crop (a PNG data URL).")
+    try:
+        memory.decode_crop(crop)
+    except (ValueError, OSError, UnidentifiedImageError):
+        raise HTTPException(400, "The crop could not be read.")
+    SHARED.parent.mkdir(exist_ok=True)
+    with SHARED.open("a") as f:
+        f.write(json.dumps({"block_id": right, "crop": crop}) + "\n")
+    return {"path": "samples/shared_corrections.jsonl" if SHARED.is_relative_to(projects.REPO_ROOT) else str(SHARED)}
+
+
 # ---------- shape-wall fixture page ----------
 
 @app.get("/fixture")
