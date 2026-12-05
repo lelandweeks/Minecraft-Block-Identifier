@@ -658,7 +658,7 @@ function renderProject() {
 }
 const pic = (id) => `/api/blocks/${encodeURIComponent(id)}.png`;
 const num = (c) => c == null ? "–" : c.toFixed(2);   // the model's own score, raw (Details only)
-const ACCURACY = "In testing on a real build, the first guess was right about half the time. Check the other two.";
+const ACCURACY = "In testing on two real builds, the first guess was right a little over half the time. Check the other two.";
 
 function renderDetail() {
   if (calibrating) return;
