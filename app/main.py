@@ -393,6 +393,19 @@ def share_correction(payload: dict = Body(...)) -> dict:
     return {"path": "samples/shared_corrections.jsonl" if SHARED.is_relative_to(projects.REPO_ROOT) else str(SHARED)}
 
 
+# ---------- /evals: every result in the project, read from the committed result files (no model calls) ----------
+
+@app.get("/evals")
+def evals_page() -> FileResponse:
+    return FileResponse(STATIC / "evals.html")
+
+
+@app.get("/api/evals")
+def evals_data() -> dict:
+    from eval import summary
+    return {"charts": summary.charts(), "reports": summary.reports()}
+
+
 # ---------- shape-wall fixture page ----------
 
 @app.get("/fixture")

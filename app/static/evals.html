@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evaluation results · Minecraft Block Identifier</title>
+<link rel="icon" href="data:,">
+<style>
+  /* Read-only results page: charts first (inline SVG, no chart library), then every report, newest first. */
+  :root { --bg:#f6f6f4; --panel:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#dcdcd6; --a:#2f6fdf; --b:#e0592a;
+          --c:#7a7a74; --held:#17653a; --dev:#8a5a00; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:12px 16px; border-bottom:1px solid var(--line); background:var(--panel); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+  h1 { font-size:18px; margin:0; }
+  header a { color:var(--a); font-size:13px; }
+  main { max-width:1200px; margin:0 auto; padding:16px; }
+  #lead { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 16px; margin-bottom:16px; }
+  #lead:empty { display:none; }
+  #lead h2 { font-size:16px; margin:0 0 4px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(520px, 1fr)); gap:16px; }
+  .chart { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 16px; min-width:0; }
+  .chart h3 { font-size:15px; margin:0 0 4px; }
+  .badge { display:inline-block; font-size:12px; padding:0 6px; border-radius:4px; margin-right:6px; border:1px solid; }
+  .badge.held { color:var(--held); border-color:var(--held); }
+  .badge.dev { color:var(--dev); border-color:var(--dev); }
+  .badge.mixed { color:var(--muted); border-color:var(--muted); }
+  .note { color:var(--muted); font-size:12px; margin:4px 0 8px; }
+  svg { display:block; width:100%; height:auto; overflow:visible; }
+  svg text { font:12px system-ui, -apple-system, sans-serif; fill:var(--ink); }
+  svg .muted { fill:var(--muted); }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12px; color:var(--muted); margin-top:4px; }
+  .legend i { display:inline-block; width:18px; height:0; border-top:3px solid; vertical-align:middle; margin-right:4px; }
+  h2.sec { font-size:16px; margin:24px 0 8px; }
+  details.report { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 16px; margin-bottom:8px; }
+  details.report summary { cursor:pointer; font-weight:600; }
+  details.report summary .d { color:var(--muted); font-weight:400; font-size:12px; margin-left:8px; }
+  .md table { border-collapse:collapse; font-size:13px; margin:8px 0; display:block; overflow-x:auto; }
+  .md th, .md td { border:1px solid var(--line); padding:2px 8px; text-align:left; }
+  .md th { background:#f1f1ec; }
+  .md h1 { font-size:17px; } .md h2 { font-size:15px; } .md h3, .md h4 { font-size:14px; }
+  .md code { font-size:12px; background:#f1f1ec; padding:0 3px; border-radius:3px; }
+  .md pre { background:#f1f1ec; padding:8px; overflow-x:auto; }
+</style>
+</head>
+<body>
+<header><h1>Evaluation results</h1><span class="note" style="margin:0">Read from the committed result files in eval/. No model calls.</span><a href="/">Back to the identifier</a></header>
+<main>
+  <div id="lead"></div>
+  <div class="grid" id="charts"><p class="note">Loading…</p></div>
+  <h2 class="sec">Every result, newest first</h2>
+  <div id="reports"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const pct = (a, n) => n ? Math.round(100 * a / n) : 0;
+const W = 560;
+
+function badge(c) {
+  const n = c.n_boxes != null ? `${c.n_boxes} boxes` : "";
+  if (c.held_out === "mixed") return `<span class="badge mixed">${n} · mixed: each bar says</span>`;
+  return c.held_out ? `<span class="badge held">${n} · held-out</span>` : `<span class="badge dev">${n} · development (not held-out)</span>`;
+}
+// Horizontal bars: value = right / n; the label says "right of n (pct)". lower_is_better: the count is of wrong blocks.
+function bars(c) {
+  const lw = 230, bw = W - lw - 120, rh = 26, h = c.bars.length * rh + 8;
+  let s = `<svg viewBox="0 0 ${W} ${h}" role="img" aria-label="${esc(c.title)}">`;
+  c.bars.forEach((b, i) => {
+    const y = i * rh + 4, v = b.n ? b.right / b.n : 0;
+    const col = b.held_out === true ? "var(--held)" : b.held_out === false ? "var(--dev)" : c.lower_is_better ? "var(--b)" : "var(--a)";
+    s += `<text x="${lw - 8}" y="${y + 15}" text-anchor="end">${esc(b.label)}${b.held_out === true ? " (held-out)" : ""}</text>`
+      + `<rect x="${lw}" y="${y + 3}" width="${bw}" height="16" fill="#eeeee9"/>`
+      + `<rect x="${lw}" y="${y + 3}" width="${Math.max(1, v * bw)}" height="16" fill="${col}"/>`
+      + `<text x="${lw + bw + 6}" y="${y + 15}">${b.right} of ${b.n} (${pct(b.right, b.n)}%)</text>`;
+  });
+  return s + "</svg>";
+}
+// Two bars per row (flagged share, caught share).
+function pairs(c) {
+  const lw = 300, bw = W - lw - 90, rh = 40, h = c.rows.length * rh + 8, cols = ["var(--c)", "var(--a)"];
+  let s = `<svg viewBox="0 0 ${W} ${h}" role="img" aria-label="${esc(c.title)}">`;
+  c.rows.forEach((r, i) => {
+    const y = i * rh + 4;
+    const words = r.label.length > 46 ? [r.label.slice(0, r.label.lastIndexOf(" ", 46)), r.label.slice(r.label.lastIndexOf(" ", 46) + 1)] : [r.label];
+    words.forEach((w, j) => { s += `<text x="${lw - 8}" y="${y + 13 + j * 14}" text-anchor="end">${esc(w)}</text>`; });
+    r.values.forEach(([a, n], j) => {
+      const yy = y + 2 + j * 16;
+      s += `<rect x="${lw}" y="${yy}" width="${bw}" height="13" fill="#eeeee9"/><rect x="${lw}" y="${yy}" width="${Math.max(1, (n ? a / n : 0) * bw)}" height="13" fill="${cols[j]}"/>`
+        + `<text x="${lw + bw + 6}" y="${yy + 11}">${a} of ${n} (${pct(a, n)}%)</text>`;
+    });
+  });
+  return s + "</svg>" + `<div class="legend">${c.series.map((x, j) => `<span><i style="border-color:${cols[j]}"></i>${esc(x)}</span>`).join("")}</div>`;
+}
+// Lines: x = k (labels revealed), y = % exact on the remaining boxes.
+function lines(c) {
+  const H = 240, L = 44, R = 16, T = 12, B = 32, cols = ["var(--a)", "var(--c)", "var(--b)", "var(--held)", "#7b3fb8", "#9b6b00"];
+  const ks = [...new Set(c.lines.flatMap((l) => l.points.map((p) => p.k)))].sort((a, b) => a - b);
+  const kmax = Math.max(...ks, 1), x = (k) => L + (W - L - R) * k / kmax, y = (v) => T + (H - T - B) * (1 - v / 100);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(c.title)}">`;
+  [0, 25, 50, 75, 100].forEach((v) => { s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#e4e4de"/><text class="muted" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}%</text>`; });
+  ks.forEach((k) => { s += `<text class="muted" x="${x(k)}" y="${H - 12}" text-anchor="middle">k = ${k}</text>`; });
+  c.lines.forEach((l, i) => {
+    const col = cols[i % cols.length], dash = l.dashed ? ' stroke-dasharray="6 4"' : l.dotted ? ' stroke-dasharray="2 3"' : "";
+    const pts = l.points.map((p) => [x(p.k), y(pct(p.right, p.n)), p]);
+    if (pts.length > 1) s += `<polyline fill="none" stroke="${col}" stroke-width="2"${dash} points="${pts.map((q) => q[0] + "," + q[1]).join(" ")}"/>`;
+    pts.forEach(([px, py, p]) => { s += `<circle cx="${px}" cy="${py}" r="3.5" fill="${col}"><title>${esc(l.label)}, k = ${p.k}: ${p.right} of ${p.n}</title></circle>`; });
+  });
+  s += "</svg>";
+  return s + `<div class="legend">${c.lines.map((l, i) => `<span><i style="border-color:${cols[i % cols.length]};border-top-style:${l.dashed ? "dashed" : l.dotted ? "dotted" : "solid"}"></i>${esc(l.label)}</span>`).join("")}</div>`
+    + `<div class="note">${c.lines.filter((l) => !l.dashed && !l.dotted).map((l) => esc(l.label) + ": " + l.points.map((p) => `k = ${p.k}: ${p.right} of ${p.n}`).join("; ")).join("<br>")}</div>`;
+}
+function chart(c) {
+  const body = c.kind === "bars" ? bars(c) : c.kind === "pairs" ? pairs(c) : c.kind === "lines" ? lines(c) : "";
+  return `<section class="chart" id="${esc(c.id)}"><h3>${esc(c.title)}</h3>${c.kind === "missing" ? "" : badge(c)}<p class="note">${esc(c.note || "")}</p>${body}</section>`;
+}
+
+// A small Markdown reader for the reports: headings, tables, lists, code blocks, paragraphs, **bold**, `code`, links.
+function inline(t) {
+  return esc(t).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, a, h) => /^https?:/.test(h) ? `<a href="${h}">${a}</a>` : `${a} (<code>${h}</code>)`);
+}
+function md(src) {
+  const out = [], ls = src.split("\n");
+  for (let i = 0; i < ls.length; i++) {
+    const l = ls[i];
+    if (l.startsWith("```")) { const buf = []; for (i++; i < ls.length && !ls[i].startsWith("```"); i++) buf.push(ls[i]); out.push(`<pre>${esc(buf.join("\n"))}</pre>`); continue; }
+    const h = l.match(/^(#{1,4})\s+(.*)/);
+    if (h) { out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`); continue; }
+    if (l.startsWith("|")) {
+      const rows = []; for (; i < ls.length && ls[i].startsWith("|"); i++) rows.push(ls[i]); i--;
+      const cells = (r) => r.replace(/^\||\|$/g, "").split("|").map((x) => x.trim());
+      out.push("<table><thead><tr>" + cells(rows[0]).map((c) => `<th>${inline(c)}</th>`).join("") + "</tr></thead><tbody>"
+        + rows.slice(2).map((r) => "<tr>" + cells(r).map((c) => `<td>${inline(c)}</td>`).join("") + "</tr>").join("") + "</tbody></table>");
+      continue;
+    }
+    if (/^\s*[-*] /.test(l)) { const items = []; for (; i < ls.length && /^\s*[-*] /.test(ls[i]); i++) items.push(ls[i].replace(/^\s*[-*] /, "")); i--;
+      out.push("<ul>" + items.map((x) => `<li>${inline(x)}</li>`).join("") + "</ul>"); continue; }
+    if (l.trim()) { const buf = [l]; for (i++; i < ls.length && ls[i].trim() && !/^(#|\||```|\s*[-*] )/.test(ls[i]); i++) buf.push(ls[i]); i--;
+      out.push(`<p>${inline(buf.join(" "))}</p>`); }
+  }
+  return out.join("");
+}
+
+fetch("/api/evals").then((r) => r.json()).then((d) => {
+  $("charts").innerHTML = d.charts.map(chart).join("");
+  if (d.lead) $("lead").innerHTML = d.lead;
+  $("reports").innerHTML = d.reports.map((r, i) => `<details class="report"${i < 2 ? " open" : ""}><summary>${esc(r.name)}<span class="d">${esc(r.date)}</span></summary><div class="md">${md(r.markdown)}</div></details>`).join("");
+}).catch((e) => { $("charts").textContent = "Could not load the results: " + e.message; });
+</script>
+</body>
+</html>
