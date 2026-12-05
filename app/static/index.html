@@ -103,6 +103,8 @@
   .status.disagree { color:#9b3511; }
   .status.likely { color:var(--box); }
   .status.check { color:#7a4d00; }
+  .tag { display:inline-block; margin-top:2px; padding:0 6px; border-radius:8px; font-size:11px; line-height:16px;
+         background:#e6f4ec; color:#17653a; }
   /* the key under the marker list: a small box drawn in each state's line style */
   .key { display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:4px; font-size:12px; color:var(--muted); }
   .key span { display:inline-flex; align-items:center; gap:4px; }
@@ -444,6 +446,9 @@ function stateOf(m) {
 }
 const STATE_LABEL = { likely: "Likely right", check: "Check this", unsure: "Unsure", confirmed: "Confirmed" };
 const toCheck = (m) => ["check", "unsure"].includes(stateOf(m));
+// The top guess is a block type the builder already confirmed on another marker of this project.
+const matchesConfirmed = (m) => !m.fix && m.state === "done"
+  && markers.some((x) => x !== m && x.fix && x.fix.block_id === finalId(m.result));
 function updateMarker(m) {
   const st = stateOf(m);
   m.el.className = "marker " + m.state + (st ? " " + st : "")
@@ -724,6 +729,7 @@ function renderDetail() {
     else if (stateOf(m) === "likely") status = `<div class="status likely">Likely right</div><div class="muted small">${runs}, strong guess</div>`;
     else status = `<div class="status check">Check this</div><div class="muted small">${runs}, `
       + (r.votes > 1 ? "but the guess is not strong" : "no runs to compare") + "</div>";
+    if (matchesConfirmed(m)) status += '<div><span class="tag">matches a block you confirmed</span></div>';
     body = rows(m) + pickForm(m) + details(r);
   }
   d.innerHTML = carryBox() + `<div class="sel-head">${thumb}<div><div class="muted small">Marker ${m.id} · ${w}×${h} px</div>${status}</div></div>`
