@@ -11,7 +11,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, UnidentifiedImageError
 
-from app import assets, demo, fixture, light, lookup, markers, matlookup, memory, pipeline, projects, realfix, shapes
+from app import assets, demo, fixture, light, lookup, markers, matlookup, memory, pipeline, projects, realfix, shapes, states
 from app.client import PRICES, BudgetExceeded, ModelClient, ModelError
 from app.config import ConfigError, settings
 from app.verify import analyze, identify_crop
@@ -89,6 +89,7 @@ def config() -> dict:
                                           else settings.lookup_distance_threshold),
             "click_crop_px": settings.click_crop_px, "memory": settings.app_memory,
             "demo": demo.public_steps() if settings.app_demo else None,
+            "likely_score": states.LIKELY_SCORE,   # "Likely right" from this top score up (app/states.py)
             "dark_luma": light.DARK_LUMA}   # the page flags a box whose block_luma is below this as too dark
 
 

@@ -12,6 +12,7 @@
    caught and boxes flagged, alone and combined with the run-disagreement flag.
 6d The model's own score against accuracy: the top block's score (material x shape, means over the 3 runs) in 4
    bands.
+States (pull request #10): the app's three states (app/states.py) per box, and how many of each were right.
 
 Stored: eval/results_evals6.json (numbers and block IDs only) and eval/EVALS6.md.
 """
@@ -25,6 +26,7 @@ from pathlib import Path
 from app import light, pipeline, shapes
 from app.config import REPO_ROOT
 from app.main import top3_blocks
+from app.states import LABEL, LIKELY_SCORE, STATES, state_of
 from eval.real_sets import build2_boxes, crimson_boxes
 from eval.run_real import key
 
@@ -175,8 +177,12 @@ def evaluate(set_name: str) -> dict:
         sel = [t for t in boxes if lo <= (ans[key(t)]["top3_blocks"][0]["confidence"] or 0.0) < hi]
         bands.append({"band": f"{lo:.2f}-{min(hi, 1.0):.2f}", "n": len(sel), "right": sum(right(t) for t in sel)})
     out["score_bands"] = bands
+    st = {t_key: state_of(a["top3_blocks"][0]["confidence"], a["agreement"], a["votes"], a["block_luma"] < light.DARK_LUMA)
+          for t_key, a in ((key(t), ans[key(t)]) for t in boxes)}
+    out["states"] = {s: {"n": sum(st[key(t)] == s for t in boxes), "right": sum(st[key(t)] == s and right(t) for t in boxes)}
+                     for s in STATES}
     out["per_box"] = [{"box": key(t), "answer": ans[key(t)]["block_id"], "top3": [c["block_id"] for c in ans[key(t)]["top3_blocks"]],
-                       "agreement": ans[key(t)]["agreement"],
+                       "agreement": ans[key(t)]["agreement"], "state": st[key(t)],
                        "score": ans[key(t)]["top3_blocks"][0]["confidence"]} for t in boxes]
     return out
 
@@ -218,7 +224,17 @@ def report(res: dict) -> list[str]:
           "Top block's score = material score x shape score, each the mean over the 3 runs.", "",
           "| Score band | Boxes | Right |", "|---|---|---|"]
     L += [f"| {x['band']} | {x['n']} | {pct(x['right'], x['n'])} |" for x in res["score_bands"]]
+    if "states" in res:
+        L += ["", "### States shown in the app", "", STATES_NOTE, "", "| State | Boxes | Right |", "|---|---|---|"]
+        L += [f"| {LABEL[k]} | {v['n']} | {pct(v['right'], v['n'])} |" for k, v in res["states"].items()]
     return L + [""]
+
+
+STATES_NOTE = (f"Likely right = top score {LIKELY_SCORE} or higher and the 3 runs agree; Unsure = the runs disagree "
+               "or the box is too dark; Check this = everything else (app/states.py). The 0.75 band was fixed in pull "
+               "request #9 before its runs were looked at; the states were built afterwards, on these same boxes, "
+               "after seeing that band right on 26 of 26. So this table describes the stored runs; it is not a fresh "
+               "test of the rule.")
 
 
 def main(set_name: str) -> None:

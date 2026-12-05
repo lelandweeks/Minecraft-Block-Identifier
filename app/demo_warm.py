@@ -14,7 +14,7 @@ import sys
 
 from PIL import Image
 
-from app import demo, light, memory, shapes
+from app import demo, light, memory, shapes, states
 from app.client import BudgetExceeded, ModelClient, ModelError
 from app.config import REPO_ROOT, ConfigError, settings
 from app.main import app_identify, confirmed_crop, top3_blocks
@@ -65,8 +65,9 @@ async def main(a) -> int:
             return 2
         done_cost.append(client.spend.read()["total_usd"] - before)
         t3 = [x["block_id"] for x in top3_blocks(res)]
-        flag = res["unsure"] or res.get("block_luma", 99) < light.DARK_LUMA
-        print(f"step {i + 1} ({s.get('note', '')}): {res['block_id']}{' [flagged]' if flag else ''}, top 3 {t3}, "
+        st = states.state_of(top3_blocks(res)[0]["confidence"], res.get("agreement", 1), res.get("votes", 1),
+                             res.get("block_luma", 99) < light.DARK_LUMA)
+        print(f"step {i + 1} ({s.get('note', '')}): {res['block_id']} [{states.LABEL[st]}], top 3 {t3}, "
               f"memory {len(mem)}, {'cached' if cost['cached'] else f'new ${done_cost[-1]:.4f}'}"
               + (f"; presenter picks {s['correction']}" if s.get("correction") else ""))
         if s.get("correction") and not shapes.material_of(s["correction"]):

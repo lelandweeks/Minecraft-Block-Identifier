@@ -10,7 +10,7 @@
      panel (scrolls inside). Under 700px the panel goes below the screenshot, which is capped at 60% of the
      window height. Body 13px; nothing above 16px (the title). Spacing in steps of 4px and 8px. */
   :root { --bg:#f6f6f4; --panel:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#dcdcd6;
-          --box:#2f6fdf; --unsure:#e0592a; --sel:#1d9a55; --err:#8a1c1c; --ok:#17653a; }
+          --box:#2f6fdf; --unsure:#e0592a; --check:#a86a00; --sel:#1d9a55; --err:#8a1c1c; --ok:#17653a; }
   * { box-sizing: border-box; }
   html, body { height:100%; }
   body { margin:0; font:13px/1.4 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink);
@@ -68,15 +68,19 @@
                  border:2px solid rgba(255,255,255,.8); border-top-color:var(--box); border-radius:50%; animation:spin .8s linear infinite; }
   .marker.error { border-color:#b3261e; border-style:dotted; }
   .marker.error .num { background:#b3261e; }
-  body.show-unsure .marker.disagree { border-color:var(--unsure); border-style:dashed; background:rgba(224,89,42,.22); }
-  body.show-unsure .marker.disagree .num { background:var(--unsure); }
-  .marker.selected, body.show-unsure .marker.disagree.selected { border-color:var(--sel); border-width:3px; border-style:solid; background:rgba(29,154,85,.18); z-index:2; }
-  .marker.selected .num { background:var(--sel); }
-  /* confirmed = the user picked the block: solid dark-green outline and a check mark (selected still wins) */
+  /* Three states, told apart by line style as well as colour (app/states.py): likely right = solid,
+     check this = dashed, unsure = double line and "?" on the number. "Show states" off = all plain. */
+  body.show-unsure .marker.likely { border-style:solid; }
+  body.show-unsure .marker.check { border-color:var(--check); border-style:dashed; background:rgba(168,106,0,.14); }
+  body.show-unsure .marker.check .num { background:var(--check); }
+  body.show-unsure .marker.unsure { border-color:var(--unsure); border-style:double; border-width:4px; background:rgba(224,89,42,.22); }
+  body.show-unsure .marker.unsure .num { background:var(--unsure); left:-4px; top:-4px; }
+  body.show-unsure .marker.unsure .num::after { content:" ?"; }
+  /* selected: a green ring outside the box, so its state's line stays visible */
+  .marker.selected { outline:3px solid var(--sel); outline-offset:1px; z-index:2; }
+  /* confirmed = the user picked the block: solid dark-green outline and a check mark */
   .marker.confirmed { border-style:solid; border-color:var(--ok); background:rgba(23,101,58,.12); }
   .marker.confirmed .num { background:var(--ok); }
-  .marker.confirmed.selected { border-color:var(--sel); border-width:3px; background:rgba(29,154,85,.18); }
-  .marker.confirmed.selected .num { background:var(--sel); }
   .marker.confirmed .num::after { content:" ✓"; }
   #hover, #band { position:absolute; pointer-events:none; display:none; }
   #hover { border:1px dashed rgba(255,255,255,.95); outline:1px dashed rgba(0,0,0,.6); }
@@ -97,6 +101,17 @@
   .status { font-weight:600; font-size:13px; }
   .status.agree { color:#17653a; }
   .status.disagree { color:#9b3511; }
+  .status.likely { color:var(--box); }
+  .status.check { color:#7a4d00; }
+  .tag { display:inline-block; margin-top:2px; padding:0 6px; border-radius:8px; font-size:11px; line-height:16px;
+         background:#e6f4ec; color:#17653a; }
+  /* the key under the marker list: a small box drawn in each state's line style */
+  .key { display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:4px; font-size:12px; color:var(--muted); }
+  .key span { display:inline-flex; align-items:center; gap:4px; }
+  .key i { display:inline-block; width:14px; height:10px; border:2px solid var(--box); }
+  .key i.check { border-color:var(--check); border-style:dashed; }
+  .key i.unsure { border-color:var(--unsure); border-style:double; border-width:4px; }
+  .key i.confirmed { border-color:var(--ok); }
   .sec { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin:0 0 4px; }
   .sec-row { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
   .sec-row button.link { text-transform:none; letter-spacing:0; }
@@ -141,7 +156,9 @@
   ul#mlist li .n { color:var(--muted); font-variant-numeric:tabular-nums; }
   ul#mlist li code { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   ul#mlist li .st { color:var(--muted); font-size:12px; }
-  body.show-unsure ul#mlist li.disagree .st { color:var(--unsure); font-weight:600; }
+  body.show-unsure ul#mlist li.unsure .st { color:var(--unsure); font-weight:600; }
+  body.show-unsure ul#mlist li.check .st { color:#7a4d00; }
+  body.show-unsure ul#mlist li.likely .st { color:var(--box); }
   ul#mlist li.confirmed .st { color:#17653a; }
   ul#inv { list-style:none; margin:0; padding:0; }
   ul#inv li { display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:8px; align-items:center; padding:2px 4px; font-size:13px; }
@@ -150,6 +167,9 @@
   ul#inv li .c { font-variant-numeric:tabular-nums; white-space:nowrap; }
   ul#inv li .ok { color:#17653a; }
   ul#inv li .un { color:var(--unsure); }
+  ul#inv li .sts { grid-column:2 / 4; margin-top:-2px; font-size:12px; color:var(--muted); }
+  ul#inv li .sts .un { font-weight:600; }
+  ul#inv li .sts .ck { color:#7a4d00; }
   .spin::before { content:""; display:inline-block; width:12px; height:12px; margin-right:4px; border:2px solid var(--line);
                   border-top-color:var(--box); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; }
   #sharing label.toggle { color:var(--ink); }
@@ -167,8 +187,8 @@
   <label class="filebtn" title="Add a screenshot of this build to the project">Add screenshot<input type="file" id="file" accept="image/png,image/jpeg"></label>
   <button id="openProj" class="secondary" title="Open a project saved on this computer">Open project</button>
   <button id="saveProj" class="secondary" disabled title="Write this project to samples/projects/ on this computer">Save project</button>
-  <label class="toggle"><input type="checkbox" id="unsureToggle" checked> Show unsure</label>
-  <span id="flags" title="Markers flagged unsure, of the markers identified, in the whole project">0 of 0 unsure</span>
+  <label class="toggle" title="Outline each marker by its state: likely right, check this, unsure"><input type="checkbox" id="unsureToggle" checked> Show states</label>
+  <span id="flags" title="Markers to check in the whole project: “Check this” and “Unsure”, not counting ones you confirmed">0 to check</span>
   <span id="demoTag" hidden title="APP_DEMO=1: a box near the next scripted box snaps to it and answers from the cache">demo mode</span>
 </header>
 <!-- scope line; the spend-cap message sits at its right end (the top bar has no room left for it at 700px) -->
@@ -199,7 +219,8 @@
   <aside id="panel">
     <div id="error" role="alert"></div>
     <div id="detail"></div>
-    <div id="markers" hidden><div class="sec sec-row"><span>Markers</span><button class="link" id="clear" title="Remove every marker on this screenshot">Clear this screenshot</button></div><ul id="mlist"></ul></div>
+    <div id="markers" hidden><div class="sec sec-row"><span>Markers</span><button class="link" id="clear" title="Remove every marker on this screenshot">Clear this screenshot</button></div><ul id="mlist"></ul>
+      <div class="key" aria-label="Marker outlines"><span><i></i>likely right</span><span><i class="check"></i>check this</span><span><i class="unsure"></i>unsure ?</span><span><i class="confirmed"></i>confirmed ✓</span></div></div>
     <div id="inventory" hidden><div class="sec sec-row"><span>Inventory</span><span class="invbtns"><button class="link" id="copyInv" title="Copy the estimate as text">Copy list</button><button class="link" id="csvInv" title="Download the estimate as a CSV file">Download CSV</button></span></div>
       <div class="muted small" id="invHead"></div><ul id="inv"></ul></div>
     <div id="projInfo" class="muted small"></div>
@@ -212,7 +233,7 @@ const $ = (id) => document.getElementById(id);
 const DRAG_PX = 5;          // display pixels of movement before a press becomes a drag
 const MIN_BOX = 4;          // screenshot pixels; smaller drags count as a click
 const NARROW = matchMedia("(max-width: 699px)");
-let cfg = { method: "E", click_crop_px: 64, dark_luma: 21 };
+let cfg = { method: "E", click_crop_px: 64, dark_luma: 21, likely_score: 0.75 };
 let blockIds = null;        // Set of every known block ID (/api/block_ids): autocomplete and checking typed picks
 let lastSpend = null;
 // ---------- the project ----------
@@ -411,10 +432,28 @@ function unsureReasons(m) {
   return out;
 }
 const isUnsure = (m) => unsureReasons(m).length > 0;
+// The top guess's score: material score x shape score (means over the runs), as /api/identify_box gives it.
+const topScore = (r) => (r && r.top3_blocks && r.top3_blocks[0] && r.top3_blocks[0].confidence) || 0;
+// A marker's state (app/states.py has the same rule): "confirmed" once the user picked a block; "unsure" when the runs
+// disagree or the box is too dark; "likely" when every run agrees and the top score is at least LIKELY_SCORE (0.75);
+// "check" otherwise. null while identifying or after a failure.
+function stateOf(m) {
+  if (m.state !== "done" || !m.result) return null;
+  if (m.fix) return "confirmed";
+  if (isUnsure(m)) return "unsure";
+  const r = m.result;
+  return r.votes > 1 && r.agreement === r.votes && topScore(r) >= cfg.likely_score ? "likely" : "check";
+}
+const STATE_LABEL = { likely: "Likely right", check: "Check this", unsure: "Unsure", confirmed: "Confirmed" };
+const toCheck = (m) => ["check", "unsure"].includes(stateOf(m));
+// The top guess is a block type the builder already confirmed on another marker of this project.
+const matchesConfirmed = (m) => !m.fix && m.state === "done"
+  && markers.some((x) => x !== m && x.fix && x.fix.block_id === finalId(m.result));
 function updateMarker(m) {
-  m.el.className = "marker " + m.state + (isUnsure(m) ? " disagree" : "") + (m.fix ? " confirmed" : "")
+  const st = stateOf(m);
+  m.el.className = "marker " + m.state + (st ? " " + st : "")
     + (selected === m.id ? " selected" : "") + (m.shot !== project.current ? " off" : "");
-  m.el.title = `Marker ${m.id}` + (m.state === "done" ? `: ${blockOf(m)}` : "");
+  m.el.title = `Marker ${m.id}` + (m.state === "done" ? `: ${blockOf(m)} (${STATE_LABEL[st].toLowerCase()})` : "");
 }
 // Selecting a marker on another screenshot shows that screenshot.
 function select(id) {
@@ -641,10 +680,11 @@ function renderAll() {
   markers.forEach(updateMarker); renderDetail(); renderList(); renderInventory(); renderFlags(); renderProject(); renderStrip();
   $("saveProj").disabled = !project.shots.length;
 }
-// Top bar, at all times: how many identified markers in the whole project are flagged unsure.
+// Top bar, at all times: how many markers in the whole project still need a look ("Check this" + "Unsure"; a
+// confirmed marker is neither).
 function renderFlags() {
-  const done = markers.filter((m) => m.state === "done"), n = done.filter(isUnsure).length;
-  $("flags").textContent = `${n} of ${done.length} unsure`;
+  const n = markers.filter(toCheck).length;
+  $("flags").textContent = `${n} to check`;
   $("flags").classList.toggle("some", n > 0);
 }
 // Bottom of the panel: what the project holds and whether it is saved.
@@ -686,7 +726,10 @@ function renderDetail() {
       : `<div class="status agree">Confirmed ✓</div>`;
     else if (why.length) status = '<div class="status disagree">Unsure</div>'
       + why.map((x) => `<div class="reason">${esc(x)}</div>`).join("") + `<div class="muted small">${runs}</div>`;
-    else status = `<div class="status agree">${runs}</div>`;
+    else if (stateOf(m) === "likely") status = `<div class="status likely">Likely right</div><div class="muted small">${runs}, strong guess</div>`;
+    else status = `<div class="status check">Check this</div><div class="muted small">${runs}, `
+      + (r.votes > 1 ? "but the guess is not strong" : "no runs to compare") + "</div>";
+    if (matchesConfirmed(m)) status += '<div><span class="tag">matches a block you confirmed</span></div>';
     body = rows(m) + pickForm(m) + details(r);
   }
   d.innerHTML = carryBox() + `<div class="sel-head">${thumb}<div><div class="muted small">Marker ${m.id} · ${w}×${h} px</div>${status}</div></div>`
@@ -809,20 +852,20 @@ function renderList() {
   mine.forEach((m) => {
     const li = document.createElement("li");
     const id = m.state === "done" ? blockOf(m) || "?" : m.state === "pending" ? "Identifying…" : "failed";
-    const st = m.state !== "done" ? "" : m.fix ? "✓ confirmed" : isUnsure(m) ? "unsure" : "";
-    li.className = (selected === m.id ? "sel" : "") + (isUnsure(m) ? " disagree" : "") + (m.fix ? " confirmed" : "");
+    const s = stateOf(m), st = !s ? "" : s === "confirmed" ? "✓ confirmed" : s === "unsure" ? "unsure ?" : STATE_LABEL[s].toLowerCase();
+    li.className = (selected === m.id ? "sel" : "") + (s ? " " + s : "");
     li.innerHTML = `<span class="n">${m.id}</span><code>${esc(id)}</code><span class="st">${st}</span>`;
     li.addEventListener("click", () => select(m.id));
     ul.appendChild(li);
   });
 }
 // One row per block type over the whole project (the block each identified marker stands for, picks included): its
-// count of markers, how many of them the user confirmed, and how many are flagged unsure.
+// count of markers and how many are in each state (confirmed = the user picked it).
 function inventoryRows() {
   const by = new Map();
   markers.filter((m) => m.state === "done").forEach((m) => {
-    const k = blockOf(m) || "?", e = by.get(k) || { n: 0, ok: 0, un: 0 };
-    e.n++; if (m.fix) e.ok++; if (isUnsure(m)) e.un++; by.set(k, e);
+    const k = blockOf(m) || "?", e = by.get(k) || { n: 0, ok: 0, likely: 0, check: 0, un: 0 }, s = stateOf(m);
+    e.n++; e[{ confirmed: "ok", likely: "likely", check: "check", unsure: "un" }[s]]++; by.set(k, e);
   });
   return [...by].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]));
 }
@@ -842,18 +885,20 @@ function renderStrip() {
 }
 // ---------- the estimate: Copy list / Download CSV ----------
 function estimateCounts() {
-  const done = markers.filter((m) => m.state === "done");
-  return { n: done.length, ok: done.filter((m) => m.fix).length, un: done.filter(isUnsure).length };
+  const done = markers.filter((m) => m.state === "done"), k = (s) => done.filter((m) => stateOf(m) === s).length;
+  return { n: done.length, ok: k("confirmed"), likely: k("likely"), check: k("check"), un: k("unsure") };
 }
+const countsText = (e) => [[e.ok, "confirmed"], [e.likely, "likely right"], [e.check, "check this"], [e.un, "unsure"]]
+  .filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(", ");
 function estimateText() {
   const c = estimateCounts();
-  return [`Estimate: ${c.n} marked blocks, ${c.ok} confirmed, ${c.un} unsure`]
-    .concat(inventoryRows().map(([id, e]) => `${id} x${e.n}` + (e.ok ? `, ${e.ok} confirmed` : "") + (e.un ? `, ${e.un} unsure` : ""))).join("\n");
+  return [`Estimate: ${c.n} marked blocks: ${countsText(c)}`]
+    .concat(inventoryRows().map(([id, e]) => `${id} x${e.n} (${countsText(e)})`)).join("\n");
 }
 function estimateCSV() {
   const c = estimateCounts(), q = (x) => `"${String(x).replace(/"/g, '""')}"`;
-  return [q(`Estimate: ${c.n} marked blocks, ${c.ok} confirmed, ${c.un} unsure`), "block_id,count,confirmed,unsure"]
-    .concat(inventoryRows().map(([id, e]) => [q(id), e.n, e.ok, e.un].join(","))).join("\r\n") + "\r\n";
+  return [q(`Estimate: ${c.n} marked blocks: ${countsText(c)}`), "block_id,count,confirmed,likely_right,check_this,unsure"]
+    .concat(inventoryRows().map(([id, e]) => [q(id), e.n, e.ok, e.likely, e.check, e.un].join(","))).join("\r\n") + "\r\n";
 }
 $("copyInv").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText(estimateText()); $("copyInv").textContent = "Copied"; }
@@ -867,12 +912,15 @@ $("csvInv").addEventListener("click", () => {
 });
 function renderInventory() {
   const rows = inventoryRows(), c = estimateCounts();
-  $("invHead").textContent = `Estimate for the whole project: ${c.n} marked block${c.n === 1 ? "" : "s"}, ${c.ok} confirmed, ${c.un} unsure.`;
+  $("invHead").textContent = `Estimate for the whole project: ${c.n} marked block${c.n === 1 ? "" : "s"}`
+    + (c.n ? `: ${countsText(c)}.` : ".");
   $("inventory").hidden = !rows.length;
+  const sts = (e) => [[e.likely, "likely right", ""], [e.check, "check this", "ck"], [e.un, "unsure ?", "un"]]
+    .filter(([n]) => n).map(([n, w, c]) => `<span class="${c}">${n} ${w}</span>`).join(" · ");
   $("inv").innerHTML = rows.map(([id, e]) =>
     `<li><img src="${pic(id)}" alt=""><code title="${esc(id)}">${esc(id)}</code><span class="c">×${e.n}`
-    + (e.ok ? ` <span class="ok">✓${e.ok}</span>` : "") + (e.un ? ` <span class="un">${e.un} unsure</span>` : "")
-    + "</span></li>").join("");
+    + (e.ok ? ` <span class="ok">✓${e.ok}</span>` : "") + "</span>"
+    + (e.likely + e.check + e.un ? `<span class="sts">${sts(e)}</span>` : "") + "</li>").join("");
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 window.addEventListener("beforeunload", (e) => { if (project.dirty && markers.length) { e.preventDefault(); e.returnValue = ""; } });
