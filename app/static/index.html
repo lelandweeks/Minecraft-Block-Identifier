@@ -96,6 +96,14 @@
   .sec-row { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
   .sec-row button.link { text-transform:none; letter-spacing:0; }
   .marker.off { display:none !important; }
+  #strip { flex:none; height:56px; margin-top:8px; display:flex; gap:8px; overflow-x:auto; overflow-y:hidden; }
+  #strip button.thumb { flex:none; position:relative; height:52px; padding:0; border:2px solid var(--line); border-radius:4px;
+    background:#eee; cursor:pointer; overflow:hidden; }
+  #strip button.thumb img { display:block; height:48px; width:auto; }
+  #strip button.thumb.cur { border-color:var(--box); }
+  #strip button.thumb .cnt { position:absolute; right:0; bottom:0; padding:0 4px; font-size:11px; line-height:14px;
+    background:rgba(0,0,0,.65); color:#fff; border-top-left-radius:3px; }
+  .invbtns { display:flex; gap:8px; }
   .plist button.row { grid-template-columns:minmax(0,1fr); }
   .row { display:grid; grid-template-columns:36px minmax(0,1fr); gap:8px; align-items:center; padding:4px; border-radius:4px;
          width:100%; text-align:left; font:inherit; color:inherit; background:none; border:1px solid transparent; line-height:1.4; }
@@ -180,12 +188,14 @@
         <div id="overlay"><div id="hover"></div><div id="band"></div></div>
       </div>
     </div>
+    <div id="strip" hidden></div>
   </section>
   <aside id="panel">
     <div id="error" role="alert"></div>
     <div id="detail"></div>
     <div id="markers" hidden><div class="sec sec-row"><span>Markers</span><button class="link" id="clear" title="Remove every marker on this screenshot">Clear this screenshot</button></div><ul id="mlist"></ul></div>
-    <div id="inventory" hidden><div class="sec">Inventory</div><ul id="inv"></ul></div>
+    <div id="inventory" hidden><div class="sec sec-row"><span>Inventory</span><span class="invbtns"><button class="link" id="copyInv" title="Copy the estimate as text">Copy list</button><button class="link" id="csvInv" title="Download the estimate as a CSV file">Download CSV</button></span></div>
+      <div class="muted small" id="invHead"></div><ul id="inv"></ul></div>
     <div id="projInfo" class="muted small"></div>
     <div id="sharing"><label class="toggle"><input type="checkbox" id="shareToggle"> Share my corrections to improve the tool</label>
       <div class="muted small">Shares the block ID you chose and the crop of that box, nothing else: no screenshot, no names. It stays on this computer, in samples/shared_corrections.jsonl.</div></div>
@@ -605,7 +615,7 @@ function renderLight() {
 // ---------- result panel ----------
 function showError(msg) { $("error").textContent = msg; $("error").style.display = msg ? "block" : "none"; }
 function renderAll() {
-  markers.forEach(updateMarker); renderDetail(); renderList(); renderInventory(); renderFlags(); renderProject();
+  markers.forEach(updateMarker); renderDetail(); renderList(); renderInventory(); renderFlags(); renderProject(); renderStrip();
   $("saveProj").disabled = !project.shots.length;
 }
 // Top bar, at all times: how many identified markers in the whole project are flagged unsure.
@@ -793,8 +803,48 @@ function inventoryRows() {
   });
   return [...by].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]));
 }
+// ---------- thumbnail strip: one per screenshot of the project; click to switch ----------
+function renderStrip() {
+  const st = $("strip");
+  st.hidden = !project.shots.length;
+  const sig = project.shots.map((s) => s.key + ":" + markers.filter((m) => m.shot === s.key).length).join(",") + "|" + project.current;
+  if (st.dataset.sig === sig) return;
+  st.dataset.sig = sig;
+  st.innerHTML = project.shots.map((s, i) => {
+    const n = markers.filter((m) => m.shot === s.key).length;
+    return `<button type="button" class="thumb${s.key === project.current ? " cur" : ""}" data-key="${esc(s.key)}" title="${esc(s.name)}: ${n} marker${n === 1 ? "" : "s"}">`
+      + `<img src="${s.url}" alt="Screenshot ${i + 1}"><span class="cnt">${i + 1}${n ? ` · ${n}` : ""}</span></button>`;
+  }).join("");
+  st.querySelectorAll("button.thumb").forEach((b) => b.addEventListener("click", () => showShot(b.dataset.key)));
+}
+// ---------- the estimate: Copy list / Download CSV ----------
+function estimateCounts() {
+  const done = markers.filter((m) => m.state === "done");
+  return { n: done.length, ok: done.filter((m) => m.fix).length, un: done.filter(isUnsure).length };
+}
+function estimateText() {
+  const c = estimateCounts();
+  return [`Estimate: ${c.n} marked blocks, ${c.ok} confirmed, ${c.un} unsure`]
+    .concat(inventoryRows().map(([id, e]) => `${id} x${e.n}` + (e.ok ? `, ${e.ok} confirmed` : "") + (e.un ? `, ${e.un} unsure` : ""))).join("\n");
+}
+function estimateCSV() {
+  const c = estimateCounts(), q = (x) => `"${String(x).replace(/"/g, '""')}"`;
+  return [q(`Estimate: ${c.n} marked blocks, ${c.ok} confirmed, ${c.un} unsure`), "block_id,count,confirmed,unsure"]
+    .concat(inventoryRows().map(([id, e]) => [q(id), e.n, e.ok, e.un].join(","))).join("\r\n") + "\r\n";
+}
+$("copyInv").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(estimateText()); $("copyInv").textContent = "Copied"; }
+  catch (e) { showError("Copy failed: " + e.message); }
+  setTimeout(() => { $("copyInv").textContent = "Copy list"; }, 1500);
+});
+$("csvInv").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([estimateCSV()], { type: "text/csv" }));
+  a.download = (project.name || "estimate") + ".csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
 function renderInventory() {
-  const rows = inventoryRows();
+  const rows = inventoryRows(), c = estimateCounts();
+  $("invHead").textContent = `Estimate for the whole project: ${c.n} marked block${c.n === 1 ? "" : "s"}, ${c.ok} confirmed, ${c.un} unsure.`;
   $("inventory").hidden = !rows.length;
   $("inv").innerHTML = rows.map(([id, e]) =>
     `<li><img src="${pic(id)}" alt=""><code title="${esc(id)}">${esc(id)}</code><span class="c">×${e.n}`
