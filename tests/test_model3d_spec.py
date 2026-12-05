@@ -90,3 +90,11 @@ def test_cell_boxes_forms():
     assert len(S.cell_boxes(S.Voxel(0, "stairs", "back", "bottom"))) == 2
     assert S.cell_boxes(S.Voxel(0, "slab", None, "top"))[0][0][1] == 0.5
     assert len(S.cell_boxes(S.Voxel(0, "post"), lambda dx, dz: dx == 1)) == 2
+
+
+def test_lenient_drops_bad_part_and_clears_bad_id():
+    bad = part("stairs", [0, 0, 0], [3, 0, 0])            # no facing
+    odd = part("box", [0, 0, 0])
+    odd["shape"]["kind"] = "sphere"                       # schema error
+    sp, w = S.validate(build(part("box", [0, 0, 0]), bad, odd), valid_block=lambda b: None, lenient=True)
+    assert len(sp.parts) == 1 and sp.parts[0].block_id is None and sp.parts[0].evidence and len(w) == 3

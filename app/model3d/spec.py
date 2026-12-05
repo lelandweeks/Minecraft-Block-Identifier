@@ -120,7 +120,8 @@ class BuildSpec(_Strict):
     parts: list[Part] = Field(max_length=MAX_PARTS)
 
 
-def validate(data: dict, n_screenshots: int | None = None, valid_block=None) -> tuple[BuildSpec, list[str]]:
+def validate(data: dict, n_screenshots: int | None = None, valid_block=None, lenient: bool = False
+             ) -> tuple[BuildSpec, list[str]]:
     """Strict validation, then normalisation. Returns (spec, warnings). Raises SpecError.
 
     Normalisation (each change is a warning): `to` defaults to `from` for a single block; fields a kind does not use
@@ -128,73 +129,100 @@ def validate(data: dict, n_screenshots: int | None = None, valid_block=None) -> 
     type, and ridge for gable / facing for shed); a climbing stair box must be as deep along `facing` as it is tall;
     a roof's to.y is recomputed; evidence pointing at a screenshot that does not exist is dropped; a part with no
     evidence becomes unknown (block_id cleared, state "unknown"); `valid_block(block_id)` (optional) returns the
-    repaired ID or None, and an invalid ID on a part with evidence is an error."""
+    repaired ID or None, and an invalid ID on a part with evidence is an error.
+    lenient=True (model output): a part with an error is dropped with a warning, an invalid block ID is cleared with
+    a warning (the part keeps its evidence, so it still gets a block guess), and the spec is kept."""
     try:
         spec = BuildSpec.model_validate(data)
     except ValidationError as e:
-        raise SpecError(_short(e)) from e
+        if not lenient or "parts" not in data:
+            raise SpecError(_short(e)) from e
+        keep, warnings = [], []
+        for i, p in enumerate(data["parts"]):
+            try:
+                Part.model_validate(p)
+                keep.append(p)
+            except ValidationError as pe:
+                warnings.append(f"part {i + 1} dropped: {_short(pe)}")
+        spec, more = validate({**data, "parts": keep[:MAX_PARTS]}, n_screenshots, valid_block, lenient)
+        return spec, warnings + more
     warnings: list[str] = []
+    dropped: list[int] = []
     for i, p in enumerate(spec.parts):
-        tag = f"part {i + 1} ({p.name})"
-        s = p.shape
-        if s.to is None or s.kind == "block":
-            s.to = list(s.from_)
-        if s.kind in ("stairs",) and s.facing not in FACINGS:
-            raise SpecError(f"{tag}: stairs need facing front/back/left/right")
-        if s.kind == "stairs" and s.half is None:
-            s.half = "bottom"
-        if s.kind == "slab" and s.half is None:
-            raise SpecError(f"{tag}: a slab layer needs half top or bottom")
-        if s.kind == "panel" and s.facing is None:
-            raise SpecError(f"{tag}: a panel needs facing")
-        if s.kind == "roof":
-            if s.roof is None:
-                raise SpecError(f"{tag}: a roof needs roof gable or shed")
-            if s.roof == "gable" and s.ridge is None:
-                raise SpecError(f"{tag}: a gable roof needs ridge x or z")
-            if s.roof == "shed" and s.facing not in FACINGS:
-                raise SpecError(f"{tag}: a shed roof needs facing front/back/left/right")
-        for f, used in (("facing", s.kind in ("stairs", "panel") or (s.kind == "roof" and s.roof == "shed")),
-                        ("half", s.kind in ("stairs", "slab")), ("climb", s.kind == "stairs"),
-                        ("roof", s.kind == "roof"), ("ridge", s.kind == "roof" and s.roof == "gable"),
-                        ("open_faces", s.kind == "hollow_box")):
-            if not used and getattr(s, f) not in (None, False, []):
-                setattr(s, f, None)
-        if s.kind == "stairs" and s.climb:
-            lo, hi = _bounds(s)
-            along = (hi[0] - lo[0] + 1) if s.facing in ("left", "right") else (hi[2] - lo[2] + 1)
-            if along != hi[1] - lo[1] + 1:
-                warnings.append(f"{tag}: a climbing stair run must be as deep as it is tall; made a flat run")
-                s.climb = False
-        if s.kind == "roof":
-            base = s.from_[1]   # the roof starts at from.y; to.y follows from the footprint
-            s.to = [s.to[0], base, s.to[2]]
-            lo, hi = _bounds(s)
-            top = base + _roof_rows(s, lo, hi) - 1
-            if top >= GRID_MAX:
-                raise SpecError(f"{tag}: the roof is taller than the grid")
-            s.to = [s.to[0], top, s.to[2]]
-        if n_screenshots is not None:
-            keep = [e for e in p.evidence if e.screenshot <= n_screenshots]
-            if len(keep) < len(p.evidence):
-                warnings.append(f"{tag}: evidence for a screenshot that does not exist dropped")
-            p.evidence = keep
-        if not p.evidence:
-            p.block_id, p.state = None, "unknown"
-            p.guess = None
-        elif valid_block is not None:
-            fixed = valid_block(p.block_id) if p.block_id else None
-            if fixed is None:
-                raise SpecError(f"{tag}: {p.block_id!r} is not a known block ID")
-            if fixed != p.block_id:
-                warnings.append(f"{tag}: block ID {p.block_id} read as {fixed}")
-            p.block_id = fixed
-        if p.state == "unknown" and p.evidence:
-            p.state = None
+        try:
+            _normalise(i, p, n_screenshots, valid_block, lenient, warnings)
+        except SpecError as e:
+            if not lenient:
+                raise
+            warnings.append(f"dropped: {e}")
+            dropped.append(i)
+    if dropped:
+        spec.parts = [p for i, p in enumerate(spec.parts) if i not in dropped]
     n = len(voxels(spec))
     if n > MAX_VOXELS:
         raise SpecError(f"the build expands to {n} blocks (limit {MAX_VOXELS})")
     return spec, warnings
+
+
+def _normalise(i: int, p: Part, n_screenshots, valid_block, lenient: bool, warnings: list[str]) -> None:
+    tag = f"part {i + 1} ({p.name})"
+    s = p.shape
+    if s.to is None or s.kind == "block":
+        s.to = list(s.from_)
+    if s.kind in ("stairs",) and s.facing not in FACINGS:
+        raise SpecError(f"{tag}: stairs need facing front/back/left/right")
+    if s.kind == "stairs" and s.half is None:
+        s.half = "bottom"
+    if s.kind == "slab" and s.half is None:
+        raise SpecError(f"{tag}: a slab layer needs half top or bottom")
+    if s.kind == "panel" and s.facing is None:
+        raise SpecError(f"{tag}: a panel needs facing")
+    if s.kind == "roof":
+        if s.roof is None:
+            raise SpecError(f"{tag}: a roof needs roof gable or shed")
+        if s.roof == "gable" and s.ridge is None:
+            raise SpecError(f"{tag}: a gable roof needs ridge x or z")
+        if s.roof == "shed" and s.facing not in FACINGS:
+            raise SpecError(f"{tag}: a shed roof needs facing front/back/left/right")
+    for f, used in (("facing", s.kind in ("stairs", "panel") or (s.kind == "roof" and s.roof == "shed")),
+                    ("half", s.kind in ("stairs", "slab")), ("climb", s.kind == "stairs"),
+                    ("roof", s.kind == "roof"), ("ridge", s.kind == "roof" and s.roof == "gable"),
+                    ("open_faces", s.kind == "hollow_box")):
+        if not used and getattr(s, f) not in (None, False, []):
+            setattr(s, f, None)
+    if s.kind == "stairs" and s.climb:
+        lo, hi = _bounds(s)
+        along = (hi[0] - lo[0] + 1) if s.facing in ("left", "right") else (hi[2] - lo[2] + 1)
+        if along != hi[1] - lo[1] + 1:
+            warnings.append(f"{tag}: a climbing stair run must be as deep as it is tall; made a flat run")
+            s.climb = False
+    if s.kind == "roof":
+        base = s.from_[1]   # the roof starts at from.y; to.y follows from the footprint
+        s.to = [s.to[0], base, s.to[2]]
+        lo, hi = _bounds(s)
+        top = base + _roof_rows(s, lo, hi) - 1
+        if top >= GRID_MAX:
+            raise SpecError(f"{tag}: the roof is taller than the grid")
+        s.to = [s.to[0], top, s.to[2]]
+    if n_screenshots is not None:
+        keep = [e for e in p.evidence if e.screenshot <= n_screenshots]
+        if len(keep) < len(p.evidence):
+            warnings.append(f"{tag}: evidence for a screenshot that does not exist dropped")
+        p.evidence = keep
+    if not p.evidence:
+        p.block_id, p.state = None, "unknown"
+        p.guess = None
+    elif valid_block is not None:
+        fixed = valid_block(p.block_id) if p.block_id else None
+        if fixed is None and lenient:
+            warnings.append(f"{tag}: {p.block_id!r} is not a known block ID; cleared")
+        elif fixed is None:
+            raise SpecError(f"{tag}: {p.block_id!r} is not a known block ID")
+        if fixed is not None and fixed != p.block_id:
+            warnings.append(f"{tag}: block ID {p.block_id} read as {fixed}")
+        p.block_id = fixed
+    if p.state == "unknown" and p.evidence:
+        p.state = None
 
 
 def _short(e: ValidationError) -> str:
