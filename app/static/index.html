@@ -202,7 +202,11 @@
   ul.steps li.todo { color:var(--muted); }
   ul.steps li .n { font-variant-numeric:tabular-nums; color:var(--muted); }
   .key i.dotted { border-color:var(--unsure); border-style:dotted; }
-  .key i.unknown { border-color:#777; background:repeating-linear-gradient(45deg,#9a9a9a 0 3px,#5c5c5c 3px 5px); }
+  .key i.unknown, ul#inv li .hatch { border-color:#777;
+    background:repeating-linear-gradient(45deg,#9a9a9a 0 3px,#5c5c5c 3px 5px); }
+  ul#inv li .hatch { display:inline-block; width:20px; height:20px; border-radius:2px; border:1px solid #777; }
+  ul#inv li.unk code { font-weight:600; }
+  #invSrc button.link.cur { color:var(--ink); font-weight:600; text-decoration:none; cursor:default; }
   .many { font-size:12px; color:#7a4d00; margin-top:4px; }
   @media (max-width: 699px) { #view3d { flex:none; } #v3wrap { flex:none; height:60vh; } }
 </style>
@@ -258,6 +262,7 @@
     <div id="markers" hidden><div class="sec sec-row"><span>Markers</span><button class="link" id="clear" title="Remove every marker on this screenshot">Clear this screenshot</button></div><ul id="mlist"></ul>
       <div class="key" aria-label="Marker outlines"><span><i></i>likely right</span><span><i class="check"></i>check this</span><span><i class="unsure"></i>unsure ?</span><span><i class="confirmed"></i>confirmed ✓</span></div></div>
     <div id="inventory" hidden><div class="sec sec-row"><span>Inventory</span><span class="invbtns"><button class="link" id="copyInv" title="Copy the estimate as text">Copy list</button><button class="link" id="csvInv" title="Download the estimate as a CSV file">Download CSV</button></span></div>
+      <div class="muted small" id="invSrc" hidden>From: <button class="link" data-src="markers">markers</button> · <button class="link" data-src="model">3D model</button></div>
       <div class="muted small" id="invHead"></div><ul id="inv"></ul></div>
     <div id="projInfo" class="muted small"></div>
     <div id="sharing"><label class="toggle"><input type="checkbox" id="shareToggle"> Share my corrections to improve the tool</label>
@@ -284,6 +289,7 @@ let project = { name: "", shots: [], current: null, dirty: false, savedAt: "", m
 let view = "shots";        // "shots" | "model": which tab the left side shows
 let selPart = null;        // selected part of the 3D model (index), or null
 let job = null;            // the running or last "Build model" job (/api/model/job)
+let invSrc = "markers";    // the inventory counts "markers" or the "model"
 let markers = [], selected = null, nextId = 1, press = null;
 let calibrating = false, calBox = null;
 const cur = () => project.shots.find((s) => s.key === project.current) || null;
@@ -949,21 +955,23 @@ function renderStrip() {
 }
 // ---------- the estimate: Copy list / Download CSV ----------
 function estimateCounts() {
+  if (invSrc === "model" && project.model) return modelInventory().counts;
   const done = markers.filter((m) => m.state === "done"), k = (s) => done.filter((m) => stateOf(m) === s).length;
   return { n: done.length, ok: k("confirmed"), likely: k("likely"), check: k("check"), un: k("unsure") };
 }
-
-const countsText = (e) => [[e.ok, "confirmed"], [e.likely, "likely right"], [e.check, "check this"], [e.un, "unsure"]]
+const invRows = () => invSrc === "model" && project.model ? modelInventory().rows : inventoryRows();
+const invUnit = () => invSrc === "model" && project.model ? "blocks in the 3D model" : "marked blocks";
+const countsText = (e) => [[e.unk, "unknown"], [e.ok, "confirmed"], [e.likely, "likely right"], [e.check, "check this"], [e.un, "unsure"]]
   .filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(", ");
 function estimateText() {
   const c = estimateCounts();
-  return [`Estimate: ${c.n} marked blocks: ${countsText(c)}`]
-    .concat(inventoryRows().map(([id, e]) => `${id} x${e.n} (${countsText(e)})`)).join("\n");
+  return [`Estimate: ${c.n} ${invUnit()}: ${countsText(c)}`]
+    .concat(invRows().map(([id, e]) => `${id === UNKNOWN ? "unknown" : id} x${e.n} (${countsText(e)})`)).join("\n");
 }
 function estimateCSV() {
   const c = estimateCounts(), q = (x) => `"${String(x).replace(/"/g, '""')}"`;
-  return [q(`Estimate: ${c.n} marked blocks: ${countsText(c)}`), "block_id,count,confirmed,likely_right,check_this,unsure"]
-    .concat(inventoryRows().map(([id, e]) => [q(id), e.n, e.ok, e.likely, e.check, e.un].join(","))).join("\r\n") + "\r\n";
+  return [q(`Estimate: ${c.n} ${invUnit()}: ${countsText(c)}`), "block_id,count,confirmed,likely_right,check_this,unsure,unknown"]
+    .concat(invRows().map(([id, e]) => [q(id === UNKNOWN ? "unknown" : id), e.n, e.ok, e.likely, e.check, e.un, e.unk || 0].join(","))).join("\r\n") + "\r\n";
 }
 $("copyInv").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText(estimateText()); $("copyInv").textContent = "Copied"; }
@@ -976,21 +984,27 @@ $("csvInv").addEventListener("click", () => {
   a.download = (project.name || "estimate") + ".csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
 function renderInventory() {
-  const rows = inventoryRows(), c = estimateCounts();
-  $("invHead").textContent = `Estimate for the whole project: ${c.n} marked block${c.n === 1 ? "" : "s"}`
-    + (c.n ? `: ${countsText(c)}.` : ".");
-  $("inventory").hidden = !rows.length;
+  if (!project.model) invSrc = "markers";
+  $("invSrc").hidden = !project.model;
+  $("invSrc").querySelectorAll("button").forEach((b) => b.classList.toggle("cur", b.dataset.src === invSrc));
+  const rows = invRows(), c = estimateCounts(), fromModel = invSrc === "model";
+  $("invHead").textContent = (fromModel ? `Estimate from the 3D model: ${c.n} block${c.n === 1 ? "" : "s"}`
+    : `Estimate for the whole project: ${c.n} marked block${c.n === 1 ? "" : "s"}`) + (c.n ? `: ${countsText(c)}.` : ".");
+  $("inventory").hidden = !rows.length && !project.model;
   const sts = (e) => [[e.likely, "likely right", ""], [e.check, "check this", "ck"], [e.un, "unsure ?", "un"]]
     .filter(([n]) => n).map(([n, w, c]) => `<span class="${c}">${n} ${w}</span>`).join(" · ");
-  $("inv").innerHTML = rows.map(([id, e]) =>
-    `<li><img src="${pic(id)}" alt=""><code title="${esc(id)}">${esc(id)}</code><span class="c">×${e.n}`
+  $("inv").innerHTML = rows.map(([id, e]) => id === UNKNOWN
+    ? `<li class="unk"><span class="hatch"></span><code>unknown</code><span class="c">×${e.n}</span><span class="sts">no screenshot shows these; not guessed</span></li>`
+    : `<li><img src="${pic(id)}" alt=""><code title="${esc(id)}">${esc(id)}</code><span class="c">×${e.n}`
     + (e.ok ? ` <span class="ok">✓${e.ok}</span>` : "") + "</span>"
     + (e.likely + e.check + e.un ? `<span class="sts">${sts(e)}</span>` : "") + "</li>").join("");
 }
+$("invSrc").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { invSrc = b.dataset.src; renderInventory(); }));
 // ---------- 3D model tab ----------
 // "Build model" runs stage A on the server for this project's screenshots (app/model3d/jobs.py): live with the app's
 // model calls (projected cost asked first), or, in demo mode, a replay of a saved build. The model shows each part's
 // first guess, labels hidden; clicking a block selects its part.
+const UNKNOWN = "#unknown";
 const PART_STATE_TEXT = { likely: "Likely right", check: "Check this", unsure: "Unsure", unknown: "Unknown", confirmed: "Confirmed" };
 $("tabs").querySelectorAll("button.tab").forEach((b) => b.addEventListener("click", () => setView(b.dataset.tab)));
 function setView(v) {
@@ -1092,7 +1106,7 @@ function pollJob() {
       job = d; renderSpend(d.app_spend);
       if (d.status === "done") {
         project.model = { data: d.model, fixes: {}, crops: {} }; project.dirty = true; carry = null;
-        loadModelIntoView();
+        invSrc = "model"; loadModelIntoView();
       } else if (d.status === "error") showError(d.error || "Building the model failed.");
     } catch (e) { showError("Lost the build job: " + e.message); job.status = "error"; }
     renderAll(); pollJob();
@@ -1189,6 +1203,18 @@ async function setPartFix(i, id) {
   }
   if (window.view3d) window.view3d.refresh();
   renderAll();
+}
+// Inventory from the model: blocks per shown block (picks included); unknown blocks in their own row at the top.
+function modelInventory() {
+  const M = project.model, by = new Map(), counts = { n: 0, ok: 0, likely: 0, check: 0, un: 0, unk: 0 };
+  const key = { confirmed: "ok", likely: "likely", check: "check", unsure: "un", unknown: "unk" };
+  M.data.voxels.forEach((v) => {
+    const i = v[3], st = partState(i), id = st === "unknown" ? UNKNOWN : partShown(i) || UNKNOWN;
+    const e = by.get(id) || { n: 0, ok: 0, likely: 0, check: 0, un: 0, unk: 0 };
+    e.n++; e[key[st]]++; counts.n++; counts[key[st]]++; by.set(id, e);
+  });
+  const rows = [...by].sort((a, b) => (b[0] === UNKNOWN) - (a[0] === UNKNOWN) || b[1].n - a[1].n || a[0].localeCompare(b[0]));
+  return { rows, counts };
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 window.addEventListener("beforeunload", (e) => { if (project.dirty && markers.length) { e.preventDefault(); e.returnValue = ""; } });
