@@ -10,13 +10,14 @@ samples/ is git-ignored, so nothing here can be committed. No model calls.
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from pathlib import Path
 
 from app.config import REPO_ROOT
 
-PROJECTS_DIR = REPO_ROOT / "samples" / "projects"
+PROJECTS_DIR = Path(os.environ.get("PROJECTS_DIR") or REPO_ROOT / "samples" / "projects")   # tests point it elsewhere
 NAME_RE = re.compile(r"[A-Za-z0-9_\-]{1,60}")
 KEY_RE = re.compile(r"[A-Za-z0-9]{1,32}")
 EXTS = {"image/png": ".png", "image/jpeg": ".jpg", "image/jpg": ".jpg"}

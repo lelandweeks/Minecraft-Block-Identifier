@@ -454,9 +454,10 @@ function boxFrom(a, b) {
 }
 
 // ---------- markers ----------
-function addMarker(box, source, state, shot, id) {
-  // fix = the builder's pick {block_id, wrong}; crop = the box as a PNG data URL (kept with a confirmation)
-  const m = { id: id || nextId++, box, source, state, shot, result: null, error: "", crop: "", fix: null };
+function addMarker(box, source, state, shot, id, saved) {
+  // fix = the builder's pick {block_id, wrong}; crop = the box as a PNG data URL (kept with a confirmation);
+  // saved = the fields of a marker read back from a saved project
+  const m = { id: id || nextId++, box, source, state, shot, result: null, error: "", crop: "", fix: null, ...(saved || {}) };
   nextId = Math.max(nextId, m.id + 1);
   const el = document.createElement("div");
   el.className = "marker"; el.title = `Marker ${m.id}`;
@@ -503,7 +504,7 @@ function updateMarker(m) {
   const st = stateOf(m);
   m.el.className = "marker " + m.state + (st ? " " + st : "")
     + (selected === m.id ? " selected" : "") + (m.shot !== project.current ? " off" : "");
-  m.el.title = `Marker ${m.id}` + (m.state === "done" ? `: ${blockOf(m)} (${STATE_LABEL[st].toLowerCase()})` : "");
+  m.el.title = `Marker ${m.id}` + (st ? `: ${blockOf(m)} (${STATE_LABEL[st].toLowerCase()})` : "");
 }
 // Selecting a marker on another screenshot shows that screenshot.
 function select(id) {
@@ -631,7 +632,7 @@ function projectJSON() {
     markers: markers.map((m) => ({ id: m.id, shot: m.shot, box: m.box, source: m.source,
       state: m.state === "pending" ? "error" : m.state, error: m.state === "pending" ? "not finished when saved" : m.error,
       result: m.result, fix: m.fix, crop: m.crop })),
-    confirmations: confirmations(), model3d: project.model };
+    confirmations: confirmations(), model3d: project.model, inventory_source: invSrc };
 }
 async function saveProject() {
   if (!project.shots.length) return;
@@ -680,10 +681,12 @@ async function openProject(name) {
     selPart = null; loadModelIntoView();
     shots.forEach((s) => uploadShot(s).catch(() => {}));
     (d.markers || []).forEach((md) => {
-      const m = addMarker(md.box, md.source, md.state, md.shot, md.id);
-      Object.assign(m, { result: md.result, error: md.error || "", fix: md.fix || null, crop: md.crop || "" });
+      const m = addMarker(md.box, md.source, md.state, md.shot, md.id,
+        { result: md.result || null, error: md.error || "", fix: md.fix || null, crop: md.crop || "", history: md.history || [] });
+      if (m.state === "done" && !m.result) { m.state = "error"; m.error = "saved without a result"; updateMarker(m); }
     });
     nextId = Math.max(nextId, d.nextId || 1);
+    invSrc = d.inventory_source === "model" && project.model ? "model" : "markers";
     showError("");
     if (shots.length) showShot(shots.some((s) => s.key === d.current) ? d.current : shots[0].key); else renderAll();
   } catch (e) { showError("Open failed: " + e.message); }
