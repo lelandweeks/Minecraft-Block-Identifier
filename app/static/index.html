@@ -83,8 +83,8 @@
   .marker.confirmed { border-style:solid; border-color:var(--ok); background:rgba(23,101,58,.12); }
   .marker.confirmed .num { background:var(--ok); }
   .marker.confirmed .num::after { content:" ✓"; }
-  #hover, #band { position:absolute; pointer-events:none; display:none; }
-  #hover { border:1px dashed rgba(255,255,255,.95); outline:1px dashed rgba(0,0,0,.6); }
+  #band { position:absolute; pointer-events:none; display:none; }
+  #hint.nudge { color:var(--ink); font-weight:600; }
   #band { border:2px dashed var(--sel); background:rgba(29,154,85,.12); }
   body.calibrating #overlay { cursor:cell; }
   body.calibrating #band { border-color:#c47f00; background:rgba(196,127,0,.15); }
@@ -175,9 +175,24 @@
                   border-top-color:var(--box); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; }
   #sharing label.toggle { color:var(--ink); }
   #sharing .small { margin-top:2px; }
+  #libPanel { margin-top:4px; }
+  #libBody .lbt { display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:8px; align-items:center; margin-top:8px; font-size:13px; }
+  #libBody .lbt img { width:20px; height:20px; image-rendering:pixelated; background:#eee; border-radius:2px; }
+  #libBody .lbt code { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #libBody .lbe { display:grid; grid-template-columns:24px minmax(0,1fr) auto; gap:8px; align-items:center; padding:2px 0 2px 28px; font-size:12px; color:var(--muted); }
+  #libBody .lbe img { width:24px; height:24px; image-rendering:pixelated; object-fit:cover; border-radius:2px; }
+  #libBody .lbe span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .carry { border:1px solid var(--unsure); background:#fdf1ec; border-radius:4px; padding:8px; margin-bottom:12px; font-size:13px; }
   .carry code { font-size:12px; }
   .carry-btns { display:flex; gap:8px; margin-top:8px; }
+  button.wrap { white-space:normal; text-align:left; width:100%; }
+  ul#chlist { list-style:none; margin:4px 0 0; padding:0; }
+  ul#chlist li { display:grid; grid-template-columns:64px minmax(0,1fr); gap:8px; padding:4px; border-radius:4px; cursor:pointer; font-size:13px; }
+  ul#chlist li:hover { background:#f1f1ec; }
+  ul#chlist li .n { color:var(--muted); }
+  ul#chlist li code { font-size:12px; word-break:break-all; }
+  ul#chlist li .also { display:block; font-size:12px; color:var(--muted); }
+  details.before summary code { font-size:12px; }
   .calform { display:flex; flex-direction:column; gap:8px; margin-top:8px; }
   .calform input { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:4px; }
 
@@ -225,11 +240,9 @@
 </header>
 <!-- scope line; the spend-cap message sits at its right end (the top bar has no room left for it at 700px) -->
 <div id="scope"><span>Works for Minecraft Java Edition with default textures. Answers are estimates.</span><span id="topinfo"></span></div>
-<!-- Not on the page (kept working, settings unchanged): click-size slider (a single click uses CLICK_CROP_PX),
-     "Suggest regions", calibration, the auto-exposure banner and the "Blocks in this build" palette panel
+<!-- Not on the page (kept working, settings unchanged): "Suggest regions", calibration, the auto-exposure banner and the "Blocks in this build" palette panel
      (APP_PALETTE is now off by default). Remove `hidden` to bring a control back. -->
 <div id="offpage" hidden>
-  <input type="range" id="size" min="16" max="256" step="8" value="64"> <span id="sizeVal">64 px</span>
   <button id="suggest" class="secondary" disabled>Suggest regions (experimental)</button>
   <button id="calibrate" class="secondary" disabled>Calibrate</button>
   <div id="light"></div>
@@ -251,7 +264,7 @@
       <div id="stage" hidden>
         <img id="shot" alt="Uploaded screenshot">
         <div id="below"></div>
-        <div id="overlay"><div id="hover"></div><div id="band"></div></div>
+        <div id="overlay"><div id="band"></div></div>
       </div>
     </div>
     <div id="strip" hidden></div>
@@ -259,22 +272,25 @@
   <aside id="panel">
     <div id="error" role="alert"></div>
     <div id="detail"></div>
+    <div id="recheck" hidden></div>
     <div id="markers" hidden><div class="sec sec-row"><span>Markers</span><button class="link" id="clear" title="Remove every marker on this screenshot">Clear this screenshot</button></div><ul id="mlist"></ul>
       <div class="key" aria-label="Marker outlines"><span><i></i>likely right</span><span><i class="check"></i>check this</span><span><i class="unsure"></i>unsure ?</span><span><i class="confirmed"></i>confirmed ✓</span></div></div>
     <div id="inventory" hidden><div class="sec sec-row"><span>Inventory</span><span class="invbtns"><button class="link" id="copyInv" title="Copy the estimate as text">Copy list</button><button class="link" id="csvInv" title="Download the estimate as a CSV file">Download CSV</button></span></div>
       <div class="muted small" id="invSrc" hidden>From: <button class="link" data-src="markers">markers</button> · <button class="link" data-src="model">3D model</button></div>
       <div class="muted small" id="invHead"></div><ul id="inv"></ul></div>
     <div id="projInfo" class="muted small"></div>
-    <div id="sharing"><label class="toggle"><input type="checkbox" id="shareToggle"> Share my corrections to improve the tool</label>
-      <div class="muted small">Shares the block ID you chose and the crop of that box, nothing else: no screenshot, no names. It stays on this computer, in samples/shared_corrections.jsonl.</div></div>
+    <div id="sharing"><label class="toggle"><input type="checkbox" id="shareToggle"> Share my corrections across my builds</label>
+      <div class="muted small">When on, “Save project” puts this project's confirmed blocks (block ID, the crop, the project's name) in a library on this computer (samples/library/), and your other projects use them as examples, marked “confirmed in another build”. Nothing leaves this computer. In testing on two builds it helped blocks already in the library and, on one build, hurt the others (/evals).</div>
+      <details id="libPanel" hidden><summary id="libSum">Library</summary><div id="libBody"></div></details></div>
   </aside>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
 const DRAG_PX = 5;          // display pixels of movement before a press becomes a drag
-const MIN_BOX = 4;          // screenshot pixels; smaller drags count as a click
+const MIN_BOX = 4;          // screenshot pixels; smaller drags count as a click (which identifies nothing)
+let nudge = false;          // true while rendering right after a click: the hint is shown as a reminder
 const NARROW = matchMedia("(max-width: 699px)");
-let cfg = { method: "E", click_crop_px: 64, dark_luma: 21, likely_score: 0.75 };
+let cfg = { method: "E", dark_luma: 21, likely_score: 0.75 };
 let blockIds = null;        // Set of every known block ID (/api/block_ids): autocomplete and checking typed picks
 let lastSpend = null;
 // ---------- the project ----------
@@ -298,7 +314,7 @@ const here = () => markers.filter((m) => m.shot === project.current);
 const noCorrection = () => ({ gain: 1, factors: [1, 1, 1], calibrated_with: null });
 
 fetch("/api/config").then((r) => r.json()).then((c) => {
-  cfg = c; $("size").value = c.click_crop_px; sizeLabel(); renderTop(); renderAll();
+  cfg = c; renderTop(); renderAll();
   $("demoTag").hidden = !c.demo;
   if (c.demo && c.demo.some((x) => x.error)) showError("Demo script: " + c.demo.find((x) => x.error).error);
 }).catch(() => {});
@@ -311,10 +327,7 @@ fetch("/api/block_ids").then((r) => r.json()).then((ids) => {
 const img = $("shot"), overlay = $("overlay");
 const natW = () => img.naturalWidth, natH = () => img.naturalHeight;
 const scale = () => img.getBoundingClientRect().width / natW();   // display px per screenshot px
-const clickSize = () => Number($("size").value);                  // = CLICK_CROP_PX (the slider is off the page)
 
-function sizeLabel() { $("sizeVal").textContent = `${clickSize()} px`; }
-$("size").addEventListener("input", sizeLabel);
 $("unsureToggle").addEventListener("change", (e) => {
   document.body.classList.toggle("show-unsure", e.target.checked);
   if (window.view3d) window.view3d.setShowStates(e.target.checked);
@@ -394,7 +407,7 @@ function fitShot() {
 new ResizeObserver(fitShot).observe($("fit"));
 window.addEventListener("resize", fitShot);
 
-// ---------- pointer: click = square crop, drag = box ----------
+// ---------- pointer: drag = box; a click alone identifies nothing and asks for a box ----------
 function toNat(ev) {
   const r = overlay.getBoundingClientRect(), s = scale();
   return { x: Math.min(natW(), Math.max(0, (ev.clientX - r.left) / s)),
@@ -405,12 +418,6 @@ function place(el, b) {   // b in screenshot px
   Object.assign(el.style, { left: b[0] / natW() * 100 + "%", top: b[1] / natH() * 100 + "%",
     width: (b[2] - b[0]) / natW() * 100 + "%", height: (b[3] - b[1]) / natH() * 100 + "%", display: "block" });
 }
-function squareAt(p) {
-  const s = Math.min(clickSize(), natW(), natH());
-  const x0 = Math.min(Math.max(0, Math.round(p.x - s / 2)), natW() - s);
-  const y0 = Math.min(Math.max(0, Math.round(p.y - s / 2)), natH() - s);
-  return [x0, y0, x0 + s, y0 + s];
-}
 overlay.addEventListener("pointerdown", (ev) => {
   if (ev.target !== overlay || ev.button !== 0) return;
   press = { start: toNat(ev), drag: false };
@@ -420,20 +427,20 @@ overlay.addEventListener("pointermove", (ev) => {
   const p = toNat(ev);
   if (press) {
     if (!press.drag && Math.hypot(p.cx - press.start.cx, p.cy - press.start.cy) > DRAG_PX) press.drag = true;
-    if (press.drag) { $("hover").style.display = "none"; place($("band"), boxFrom(press.start, p)); }
-  } else if (ev.target === overlay) {
-    place($("hover"), squareAt(p));
-  } else $("hover").style.display = "none";
+    if (press.drag) place($("band"), boxFrom(press.start, p));
+  }
 });
-overlay.addEventListener("pointerleave", () => { if (!press) $("hover").style.display = "none"; });
 overlay.addEventListener("pointerup", (ev) => {
   if (!press) return;
   const p = toNat(ev), wasDrag = press.drag, start = press.start;
   press = null; $("band").style.display = "none";
-  let box = wasDrag ? boxFrom(start, p) : null, kind = "box";
-  if (!box || box[2] - box[0] < MIN_BOX || box[3] - box[1] < MIN_BOX) { box = squareAt(start); kind = "click"; }
+  const box = wasDrag ? boxFrom(start, p) : null;
+  if (!box || box[2] - box[0] < MIN_BOX || box[3] - box[1] < MIN_BOX) {   // a click (or a tiny drag): no identify
+    if (!calibrating) { selected = null; nudge = true; renderAll(); nudge = false; }
+    return;
+  }
   if (calibrating) { calBox = box; place($("band"), box); renderCalibration(); return; }
-  identify(demoSnap(box), kind);
+  identify(demoSnap(box), "box");
 });
 // ---------- demo mode (APP_DEMO=1, app/demo.py) ----------
 // A box that overlaps the next scripted box on the same screenshot snaps to it, so its answer comes from the cache
@@ -454,9 +461,10 @@ function boxFrom(a, b) {
 }
 
 // ---------- markers ----------
-function addMarker(box, source, state, shot, id) {
-  // fix = the builder's pick {block_id, wrong}; crop = the box as a PNG data URL (kept with a confirmation)
-  const m = { id: id || nextId++, box, source, state, shot, result: null, error: "", crop: "", fix: null };
+function addMarker(box, source, state, shot, id, saved) {
+  // fix = the builder's pick {block_id, wrong}; crop = the box as a PNG data URL (kept with a confirmation);
+  // saved = the fields of a marker read back from a saved project
+  const m = { id: id || nextId++, box, source, state, shot, result: null, error: "", crop: "", fix: null, ...(saved || {}) };
   nextId = Math.max(nextId, m.id + 1);
   const el = document.createElement("div");
   el.className = "marker"; el.title = `Marker ${m.id}`;
@@ -503,7 +511,7 @@ function updateMarker(m) {
   const st = stateOf(m);
   m.el.className = "marker " + m.state + (st ? " " + st : "")
     + (selected === m.id ? " selected" : "") + (m.shot !== project.current ? " off" : "");
-  m.el.title = `Marker ${m.id}` + (m.state === "done" ? `: ${blockOf(m)} (${STATE_LABEL[st].toLowerCase()})` : "");
+  m.el.title = `Marker ${m.id}` + (st ? `: ${blockOf(m)} (${STATE_LABEL[st].toLowerCase()})` : "");
 }
 // Selecting a marker on another screenshot shows that screenshot.
 function select(id) {
@@ -547,24 +555,7 @@ async function identify(box, kind) {
   try {
     let data;
     if (isFG()) {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        if (!s.sid) await (s.promise || uploadShot(s));
-        const body = new FormData();
-        body.append("screenshot_id", s.sid);
-        body.append("box", JSON.stringify(box));
-        body.append("correction", JSON.stringify(s.correction));
-        const conf = cfg.memory ? confirmations() : [];   // learning from the builder's confirmed blocks (APP_MEMORY)
-        if (conf.length) body.append("memory", JSON.stringify(conf.map((c) =>
-          ({ block_id: c.block_id, crop: c.crop, correction: c.correction, screenshot: c.screenshot,
-             screenshot_id: c.shot, box: c.box }))));
-        const resp = await fetch("/api/identify_box", { method: "POST", body });
-        data = await resp.json().catch(() => ({}));
-        if (resp.status === 410 && attempt === 0) { s.sid = null; await uploadShot(s); continue; }
-        if (resp.status === 429) { fetch("/api/spend").then((r) => r.json()).then(renderSpend).catch(() => {}); }
-        if (!resp.ok) throw new Error(data.detail || `Request failed (${resp.status})`);
-        break;
-      }
-      renderSpend(data.app_spend);
+      data = await identifyBox(s, box, { memory: memoryPayload() });
     } else {
       const body = new FormData(); body.append("file", await dataUrlBlob(m.crop), "crop.png");
       const resp = await fetch("/api/identify", { method: "POST", body });
@@ -578,6 +569,161 @@ async function identify(box, kind) {
     clearInterval(tick); renderAll();
   }
 }
+// The project's confirmed blocks as /api/identify_box's memory (APP_MEMORY): marker and 3D part picks alike.
+function memoryPayload() {
+  const conf = cfg.memory ? confirmations() : [];
+  return conf.map((c) => ({ block_id: c.block_id, crop: c.crop, correction: c.correction, screenshot: c.screenshot,
+                            screenshot_id: c.shot, box: c.box }));
+}
+// One /api/identify_box request for a box on screenshot s (uploaded again if the server lost it). opt: memory (list),
+// votes (fewer runs than the app's), whole_build (a 3D part's reconstruction block: the answer then has .part).
+async function identifyBox(s, box, opt) {
+  let data;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!s.sid) await (s.promise || uploadShot(s));
+    const body = new FormData();
+    body.append("screenshot_id", s.sid);
+    body.append("box", JSON.stringify(box));
+    body.append("correction", JSON.stringify(s.correction));
+    if (opt.memory && opt.memory.length) body.append("memory", JSON.stringify(opt.memory));
+    if (opt.votes) body.append("votes", String(opt.votes));
+    if (opt.whole_build != null) body.append("whole_build", opt.whole_build);
+    if (sharing()) { body.append("library", "1"); body.append("project", project.name || ""); }   // corrections library
+    const resp = await fetch("/api/identify_box", { method: "POST", body });
+    data = await resp.json().catch(() => ({}));
+    if (resp.status === 410 && attempt === 0) { s.sid = null; await uploadShot(s); continue; }
+    if (resp.status === 429) { fetch("/api/spend").then((r) => r.json()).then(renderSpend).catch(() => {}); }
+    if (!resp.ok) { const e = new Error(data.detail || `Request failed (${resp.status})`); e.status = resp.status; throw e; }
+    break;
+  }
+  renderSpend(data.app_spend);
+  return data;
+}
+
+// ---------- re-check with my corrections (app/recheck.py) ----------
+// Every unconfirmed marker and every unconfirmed 3D part runs again with the project's confirmed blocks as examples.
+// The cost is shown and asked first. A confirmed block is never changed (also one confirmed while the re-check runs).
+// The old answer stays with the marker or part (history) and can be viewed; the changed ones are listed afterwards.
+let recheck = null;   // {running, done, total, k, at, changed: [{kind, id, from, to}], failed, error}
+function recheckTargets() {
+  const ms = markers.filter((m) => m.state === "done" && m.result && m.result.top3_blocks && !m.fix);
+  const M = project.model;
+  const ps = M ? M.data.parts.map((p, i) => i).filter((i) => !M.fixes[i] && partState(i) !== "unknown"
+    && partBox(M.data.parts[i]) && project.shots.some((s) => s.key === partBox(M.data.parts[i]).shot)) : [];
+  return { ms, ps };
+}
+const recheckRuns = (t) => t.ms.length * (cfg.votes || 1) + t.ps.length * (cfg.recheck_part_votes || 1);
+const recheckUsd = (t) => recheckRuns(t) * (cfg.recheck_run_usd || 0);
+const plural = (n, w, ws) => `${n} ${n === 1 ? w : ws || w + "s"}`;
+function renderRecheck() {
+  const el = $("recheck"), t = recheckTargets(), n = t.ms.length + t.ps.length, k = confirmations().length;
+  const can = isFG() && cfg.memory && k > 0 && n > 0;
+  el.hidden = !(can || recheck || demoRecheckHint());
+  if (el.hidden) return;
+  let h = demoRecheckHint();
+  if (recheck && recheck.running) h += `<div class="spin">Re-checking ${recheck.done} of ${recheck.total}…</div>`;
+  else if (can) h += `<button id="recheckGo" class="secondary wrap" title="Run every marker and 3D part you have not confirmed again, with your confirmed blocks as examples">`
+    + `Re-check with my corrections (${plural(n, "box", "boxes")}, about $${recheckUsd(t).toFixed(2)})</button>`;
+  if (recheck && !recheck.running) {
+    const c = recheck.changed;
+    h += `<div class="sec sec-row" style="margin-top:8px"><span>Changed after your corrections</span><button class="link" id="recheckClose">Close</button></div>`
+      + `<div class="muted small">Re-checked ${plural(recheck.total, "box", "boxes")} with your ${plural(recheck.k, "confirmed block")}`
+      + ` (${esc(recheck.at)}): ${c.length ? `${c.length} changed` : "no answer changed"}${recheck.failed ? `, ${recheck.failed} failed` : ""}.`
+      + ` Confirmed blocks were not touched. Each changed one keeps its old answer under “Before the re-check”.</div>`
+      + (recheck.error ? `<div class="reason">${esc(recheck.error)}</div>` : "")
+      + (c.length ? '<ul id="chlist">' + c.map((x, j) => `<li data-j="${j}"><span class="n">${x.kind === "part" ? "Part" : "Marker " + x.id}</span>`
+        + `<span><code>${esc(x.from || "?")}</code> → <code>${esc(x.to || "?")}</code>`
+        + (x.kind === "part" ? `<span class="also">${esc(x.name || "")}</span>` : "") + "</span></li>").join("") + "</ul>" : "");
+  }
+  el.innerHTML = h;
+  if ($("recheckGo")) $("recheckGo").addEventListener("click", runRecheck);
+  if ($("recheckClose")) $("recheckClose").addEventListener("click", () => { recheck = null; project.dirty = true; renderAll(); });
+  el.querySelectorAll("#chlist li").forEach((li) => li.addEventListener("click", () => {
+    const x = recheck.changed[Number(li.dataset.j)];
+    if (x.kind === "part") { if (view !== "model") setView("model"); selectPart(x.id); } else select(x.id);
+  }));
+}
+// Demo mode (APP_DEMO=1): the script's re-check step (app/demo.py), shown while its project is open and until it ran.
+const demoStep = () => cfg.demo_recheck && !cfg.demo_recheck.error && project.name === cfg.demo_recheck.project
+  ? cfg.demo_recheck : null;
+function demoRecheckHint() {
+  const st = demoStep();
+  if (!st || (recheck && !recheck.running)) return "";
+  const picks = st.part_corrections.map((c) => `part “${esc(((project.model && project.model.data.parts[c.part]) || {}).name || c.part)}”: `
+    + `<code>${esc(c.block_id)}</code>`).concat(st.marker_corrections.map((c) => `marker ${c.marker}: <code>${esc(c.block_id)}</code>`));
+  return `<div class="carry" style="border-color:#7b3fb8;background:#f4eefa">Demo step: pick ${picks.join(", ")}, then `
+    + `“Re-check with my corrections”. Its answers are in the cache, so it costs nothing.</div>`;
+}
+async function runRecheck() {
+  const t = recheckTargets(), n = t.ms.length + t.ps.length, k = confirmations().length, M = project.model;
+  if (!n) return;
+  const runs = recheckRuns(t), usd = recheckUsd(t);
+  const room = lastSpend ? lastSpend.cap_usd - lastSpend.usd : Infinity;
+  if (usd > room && !demoStep()) { showError(`The re-check would cost about $${usd.toFixed(2)}; the app's cap leaves $${room.toFixed(2)}. `
+    + "Raise APP_CEILING_USD in .env to continue."); return; }
+  const what = [t.ms.length ? plural(t.ms.length, "marker") : "", t.ps.length ? plural(t.ps.length, "3D model part") : ""].filter(Boolean).join(" and ");
+  if (!confirm(`Re-check ${what} with your ${plural(k, "confirmed block")} as examples?
+
+This makes ${runs} model runs `
+    + `(${cfg.votes || 1} per marker, ${cfg.recheck_part_votes || 1} per part) and costs about $${usd.toFixed(2)} `
+    + `(answers already in the cache cost nothing). Confirmed blocks are not changed.`
+    + (demoStep() ? "\n\nDemo mode: if you made the scripted picks, every answer is in the cache." : "") + " Continue?")) return;
+  showError("");
+  if (t.ps.length && M.data.parts.some((p) => !("whole_build" in p))) {   // a model saved before parts carried it
+    const wb = await fetch(`/api/model/whole_build?keys=${project.shots.map((s) => s.key).join(",")}&parts=${M.data.parts.length}`)
+      .then((r) => r.json()).catch(() => ({ blocks: null }));
+    M.data.parts.forEach((p, i) => { if (!("whole_build" in p)) p.whole_build = wb.blocks ? wb.blocks[i]
+      : ((p.options.find((o) => o.source === "whole-build") || {}).block_id || null); });
+  }
+  const mem = memoryPayload(), at = new Date().toLocaleString();
+  recheck = { running: true, done: 0, total: n, k, at, changed: [], failed: 0, error: "" };
+  renderRecheck();
+  const jobs = t.ms.map((m) => () => recheckMarker(m, mem, at)).concat(t.ps.map((i) => () => recheckPart(M, i, mem, at)));
+  let next = 0, stop = false;
+  const worker = async () => {
+    while (next < jobs.length && !stop) {
+      const j = jobs[next++];
+      try { await j(); } catch (e) { recheck.failed++; recheck.error = e.message; if (e.status === 429) stop = true; }
+      recheck.done++; renderRecheck(); renderFlags(); renderInventory(); renderList();
+    }
+  };
+  await Promise.all([0, 1, 2, 3].map(worker));
+  recheck.running = false; project.dirty = true;
+  if (window.view3d && project.model === M) window.view3d.refresh();
+  renderAll();
+}
+async function recheckMarker(m, mem, at) {
+  const data = await identifyBox(shotOf(m), m.box, { memory: mem });
+  if (m.fix || !markers.includes(m)) return;            // confirmed (or removed) while the re-check ran: untouched
+  const from = finalId(m.result);
+  m.history = (m.history || []).concat([{ result: m.result, state: stateOf(m), at }]);
+  m.result = data;
+  if (finalId(data) !== from) recheck.changed.push({ kind: "marker", id: m.id, from, to: finalId(data) });
+  updateMarker(m);
+}
+async function recheckPart(M, i, mem, at) {
+  const p = M.data.parts[i], b = partBox(p), s = project.shots.find((x) => x.key === b.shot);
+  const data = await identifyBox(s, b.box, { memory: mem, votes: cfg.recheck_part_votes || 1, whole_build: p.whole_build || "" });
+  if (M.fixes[i] || project.model !== M) return;        // confirmed while the re-check ran: untouched
+  const from = (p.options[0] || {}).block_id || null;
+  p.history = (p.history || []).concat([{ options: p.options, state: p.state, score: p.score, at }]);
+  Object.assign(p, { options: data.part.options, state: data.part.state, score: data.part.score, source: "identify",
+                     best: { shot: b.shot, box: b.box } });
+  const to = (p.options[0] || {}).block_id || null;
+  if (to !== from) recheck.changed.push({ kind: "part", id: i, name: p.name, from, to });
+}
+// The answer before the last re-check, for a marker or a part (read only).
+function beforeHtml(hist, kind) {
+  if (!hist || !hist.length) return "";
+  const h = hist[hist.length - 1];
+  const ids = kind === "part" ? h.options.map((o) => o.block_id) : candidates(h.result).map((c) => c.block_id);
+  return `<details class="before" style="margin-top:8px"><summary>Before the re-check: <code>${esc(ids[0] || "?")}</code> `
+    + `(${esc((STATE_LABEL[h.state] || PART_STATE_TEXT[h.state] || h.state || "").toLowerCase())})</summary>`
+    + `<p class="note">The answer before you re-checked with your corrections (${esc(h.at)}).</p>`
+    + ids.map((id, j) => `<div class="row" style="cursor:default"><img src="${pic(id)}" alt=""><span><code>${esc(id)}</code>`
+      + `<span class="also">${j ? "also possible" : "first guess"}</span></span></div>`).join("") + "</details>";
+}
+
 // "Suggest regions" (off the page; the button is in #offpage).
 async function suggest() {
   const s = cur();
@@ -630,8 +776,9 @@ function projectJSON() {
     screenshots: project.shots.map((s) => ({ key: s.key, name: s.name, correction: s.correction })),
     markers: markers.map((m) => ({ id: m.id, shot: m.shot, box: m.box, source: m.source,
       state: m.state === "pending" ? "error" : m.state, error: m.state === "pending" ? "not finished when saved" : m.error,
-      result: m.result, fix: m.fix, crop: m.crop })),
-    confirmations: confirmations(), model3d: project.model };
+      result: m.result, fix: m.fix, crop: m.crop, history: m.history || [] })),
+    confirmations: confirmations(), model3d: project.model, inventory_source: invSrc,
+    recheck: recheck && !recheck.running ? recheck : null };
 }
 async function saveProject() {
   if (!project.shots.length) return;
@@ -642,12 +789,14 @@ async function saveProject() {
   body.append("name", name);
   body.append("project", JSON.stringify(projectJSON()));
   project.shots.forEach((s) => body.append("shots", s.file, s.key + (s.file.type === "image/jpeg" ? ".jpg" : ".png")));
+  if (sharing()) body.append("share", "1");
   try {
     const resp = await fetch("/api/project/save", { method: "POST", body });
     const d = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(d.detail || `Save failed (${resp.status})`);
     project.name = d.name; project.dirty = false; project.savedAt = new Date().toLocaleTimeString();
-    showError(""); renderAll();
+    project.libraryAdded = d.library ? d.library.added : null;
+    showError(""); renderAll(); if (d.library) loadLibrary();
   } catch (e) { showError("Save failed: " + e.message); }
 }
 async function openList() {
@@ -680,10 +829,13 @@ async function openProject(name) {
     selPart = null; loadModelIntoView();
     shots.forEach((s) => uploadShot(s).catch(() => {}));
     (d.markers || []).forEach((md) => {
-      const m = addMarker(md.box, md.source, md.state, md.shot, md.id);
-      Object.assign(m, { result: md.result, error: md.error || "", fix: md.fix || null, crop: md.crop || "" });
+      const m = addMarker(md.box, md.source, md.state, md.shot, md.id,
+        { result: md.result || null, error: md.error || "", fix: md.fix || null, crop: md.crop || "", history: md.history || [] });
+      if (m.state === "done" && !m.result) { m.state = "error"; m.error = "saved without a result"; updateMarker(m); }
     });
     nextId = Math.max(nextId, d.nextId || 1);
+    invSrc = d.inventory_source === "model" && project.model ? "model" : "markers";
+    recheck = d.recheck || null;
     showError("");
     if (shots.length) showShot(shots.some((s) => s.key === d.current) ? d.current : shots[0].key); else renderAll();
   } catch (e) { showError("Open failed: " + e.message); }
@@ -740,7 +892,7 @@ function renderLight() {
 // ---------- result panel ----------
 function showError(msg) { $("error").textContent = msg; $("error").style.display = msg ? "block" : "none"; }
 function renderAll() {
-  markers.forEach(updateMarker); renderDetail(); renderList(); renderInventory(); renderFlags(); renderProject(); renderStrip();
+  markers.forEach(updateMarker); renderDetail(); renderRecheck(); renderList(); renderInventory(); renderFlags(); renderProject(); renderStrip();
   $("saveProj").disabled = !project.shots.length;
   $("tabs").hidden = !project.shots.length;
   renderV3Bar();
@@ -760,6 +912,7 @@ function renderProject() {
   $("projInfo").textContent = `Project${project.name ? ` “${project.name}”` : ""}: ${n} screenshot${n === 1 ? "" : "s"}, `
     + `${k} confirmed block${k === 1 ? "" : "s"}. `
     + (project.name && !project.dirty ? `Saved in samples/projects/${project.name}/.`
+       + (project.libraryAdded != null ? ` ${plural(project.libraryAdded, "confirmed block")} put in the library.` : "")
        : project.name ? "Changes since the last save are kept in this page only." : "Kept in this page only until you click Save project.");
 }
 const pic = (id) => `/api/blocks/${encodeURIComponent(id)}.png`;
@@ -771,8 +924,9 @@ function renderDetail() {
   if (view === "model") { renderPartDetail(); return; }
   const m = markers.find((x) => x.id === selected), d = $("detail");
   if (!m) {
-    d.innerHTML = carryBox() + (here().length ? '<p class="muted" id="hint">Select a marker to see its result.</p>'
-      : '<p class="muted" id="hint">Drag a box around one block. Clicks use a fixed square and are less accurate.</p>')
+    d.innerHTML = carryBox() + (nudge ? '<p class="nudge" id="hint">Drag a box around one block.</p>'
+      : here().length ? '<p class="muted" id="hint">Select a marker to see its result, or drag a box around another block.</p>'
+      : '<p class="muted" id="hint">Drag a box around one block.</p>')
       + `<p class="muted" id="accuracy" style="margin:8px 0 0">${ACCURACY}</p>`;
     wireCarry();
     return;
@@ -797,7 +951,7 @@ function renderDetail() {
     else status = `<div class="status check">Check this</div><div class="muted small">${runs}, `
       + (r.votes > 1 ? "but the guess is not strong" : "no runs to compare") + "</div>";
     if (matchesConfirmed(m)) status += '<div><span class="tag">matches a block you confirmed</span></div>';
-    body = rows(m) + pickForm(m) + details(r);
+    body = rows(m) + beforeHtml(m.history, "marker") + pickForm(m) + details(r);
   }
   d.innerHTML = carryBox() + `<div class="sel-head">${thumb}<div><div class="muted small">Marker ${m.id} · ${w}×${h} px</div>${status}</div></div>`
     + body + '<div style="margin-top:8px"><button class="link" id="remove">Remove marker</button></div>';
@@ -819,17 +973,46 @@ function renderDetail() {
 }
 // The builder's pick. Picking the top guess confirms it; any other block is a correction. Either way the marker
 // becomes a confirmed block of the project.
-// Opt-in sharing: off by default and on for this page only; a correction (not a confirmation) is appended to a local
-// file when it is on.
-function shareCorrection(m) {
-  if (!$("shareToggle").checked || !m.fix || !m.fix.wrong || !m.crop) return;
-  fetch("/api/share_correction", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ block_id: m.fix.block_id, crop: m.crop }) })
-    .then((r) => { if (!r.ok) showError("Sharing the correction failed."); }).catch(() => showError("Sharing the correction failed."));
+// ---------- corrections library (app/library.py) ----------
+// The sharing switch: off by default; once turned on it stays on in this browser until turned off. On: Save project
+// puts the project's confirmed blocks in samples/library/, and every identify and re-check also sends the library
+// flag, so the server adds other projects' entries after this project's own confirmed blocks (same gate).
+const sharing = () => $("shareToggle").checked;
+try { $("shareToggle").checked = localStorage.getItem("mbi.shareLibrary") === "1"; } catch (e) {}
+$("shareToggle").addEventListener("change", () => {
+  try { localStorage.setItem("mbi.shareLibrary", sharing() ? "1" : "0"); } catch (e) {}
+  loadLibrary();
+});
+let lib = { entries: [], projects: [] };
+function loadLibrary() {
+  fetch("/api/library").then((r) => r.json()).then((d) => { lib = d; renderLibrary(); }).catch(() => {});
 }
+function renderLibrary() {
+  const n = lib.entries.length;
+  $("libPanel").hidden = !n && !sharing();
+  $("libSum").textContent = `Library: ${plural(n, "confirmed block")} from ${plural(lib.projects.length, "project")}`
+    + (sharing() ? "" : " (not used: the switch is off)");
+  const by = new Map();
+  lib.entries.forEach((e) => by.set(e.block_id, (by.get(e.block_id) || []).concat([e])));
+  const rowsH = [...by].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).map(([id, es]) =>
+    `<div class="lbt"><img src="${pic(id)}" alt=""><code title="${esc(id)}">${esc(id)}</code><span class="muted">×${es.length}</span></div>`
+    + es.map((e) => `<div class="lbe"><img src="/api/library/${esc(e.id)}.png" alt=""><span title="${esc(e.added_at)}">from ${esc(e.source)}</span>`
+      + `<button class="link" data-del="${esc(e.id)}" title="Delete this entry from the library">Delete</button></div>`).join("")).join("");
+  $("libBody").innerHTML = (n ? rowsH + '<div style="margin-top:8px"><button class="link" id="libDelAll">Delete all</button></div>'
+    : '<p class="muted small">Empty. Save a project with the switch on to add its confirmed blocks.</p>');
+  $("libBody").querySelectorAll("button[data-del]").forEach((b) => b.addEventListener("click", async () => {
+    await fetch(`/api/library/${encodeURIComponent(b.dataset.del)}`, { method: "DELETE" }).catch(() => {});
+    loadLibrary();
+  }));
+  if ($("libDelAll")) $("libDelAll").addEventListener("click", async () => {
+    if (!confirm(`Delete all ${plural(n, "entry", "entries")} from the library? Your saved projects are not changed.`)) return;
+    await fetch("/api/library", { method: "DELETE" }).catch(() => {});
+    loadLibrary();
+  });
+}
+loadLibrary();
 function setFix(m, id) {
   m.fix = { block_id: id, wrong: id !== finalId(m.result) }; project.dirty = true;
-  shareCorrection(m);
   if (!(carry && carry.at >= 0 && carry.ids.includes(m.id))) offerCarry(m);   // while reviewing, keep the list
   renderAll();
 }
@@ -909,9 +1092,14 @@ function details(r) {
   } else {
     h += `<p>${esc(r.reason || "")}</p>`;
   }
-  if (r.memory) h += `<p>Shown ${r.memory.examples.length} block${r.memory.examples.length === 1 ? "" : "s"} you confirmed in this build `
-    + `as examples (evidence, not a restriction): ${r.memory.examples.map((x) => `<code>${esc(x)}</code>`).join(", ")}. `
-    + `Nearest confirmed block by colour: <code>${esc(r.memory.nearest_confirmed || "–")}</code>.</p>`;
+  if (r.memory) {
+    const ob = r.memory.examples_other_build || [], own = r.memory.examples.length - ob.length;
+    h += `<p>Shown ${plural(r.memory.examples.length, "block")} you confirmed as examples (evidence, not a restriction)`
+      + (ob.length ? `, ${own} in this build and ${ob.length} confirmed in another build` : "") + ": "
+      + (r.memory.examples.map((x) => `<code>${esc(x)}</code>`).join(", ") || "none close enough in colour") + ". "
+      + (r.memory.gated_out ? `${plural(r.memory.gated_out, "confirmed block")} not shown: not close in colour. ` : "")
+      + `Nearest confirmed block by colour: <code>${esc(r.memory.nearest_confirmed || "–")}</code>.</p>`;
+  }
   return `<details style="margin-top:8px"><summary>Details</summary>${h}</details>`;
 }
 // The markers on the shown screenshot.
@@ -1153,7 +1341,7 @@ function renderPartDetail() {
   d.innerHTML = carryBox() + `<div class="sel-head">${thumb}<div><div class="muted small">Part: ${esc(p.name)} · ${p.blocks} block${p.blocks === 1 ? "" : "s"}`
     + (shotNo ? ` · seen in screenshot ${shotNo}` : "") + `</div>${status}</div></div>`
     + (p.many ? `<div class="many">${esc(M.data.messages.many)}</div>` : "")
-    + partRows(i) + `<div style="margin-top:8px"><div class="sec">Pick the right block</div>
+    + partRows(i) + beforeHtml(p.history, "part") + `<div style="margin-top:8px"><div class="sec">Pick the right block</div>
     <div class="muted small">${p.options.length ? "Click one of the blocks above, or type any block ID." : "Type any block ID."} It applies to the whole part.</div>
     <div class="pick"><input id="pickId" list="blockIds" placeholder="Type a block ID" autocomplete="off" spellcheck="false">
     <button id="pickGo" class="secondary">Use</button></div><div id="pickMsg"></div>`
@@ -1196,7 +1384,6 @@ async function setPartFix(i, id) {
   const M = project.model, first = (M.data.parts[i].options[0] || {}).block_id || null;
   M.fixes[i] = { block_id: id, wrong: id !== first }; project.dirty = true;
   await ensureCrop(i);
-  shareCorrection({ fix: M.fixes[i], crop: M.crops[i] });
   if (!(carry && carry.kind === "part" && carry.at >= 0 && carry.ids.includes(i))) {
     const ids = M.fixes[i].wrong && first ? M.data.parts.map((p, k) => k).filter((k) => k !== i && !M.fixes[k] && partShown(k) === first) : [];
     carry = ids.length ? { kind: "part", from: first, to: id, ids, at: -1 } : null;

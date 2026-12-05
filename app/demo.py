@@ -26,6 +26,10 @@ from functools import lru_cache
 from app.config import REPO_ROOT
 
 SCRIPT = REPO_ROOT / "samples" / "demo_script.json"
+# Re-check (PR #12): the script's optional "recheck" step, {"project": "<saved project>", "part_corrections":
+# [{"part": <index>, "block_id": "<block>"}], "marker_corrections": [{"marker": <id>, "block_id": "<block>"}],
+# "note": "..."}. The presenter opens the project, makes those picks, and clicks "Re-check with my corrections";
+# `python -m app.demo_warm --recheck` has put every re-check request in the cache (sharing switch off).
 
 
 def load() -> list[dict]:
@@ -51,3 +55,23 @@ def public_steps() -> list[dict]:
                  "correction": s.get("correction")} for s in load()]
     except (ValueError, OSError, KeyError) as e:
         return [{"error": str(e)}]
+
+
+def recheck_step() -> dict | None:
+    if not SCRIPT.is_file():
+        return None
+    r = json.loads(SCRIPT.read_text()).get("recheck")
+    if not r:
+        return None
+    from app import projects
+    if not (projects.project_dir(r["project"]) / "project.json").is_file():
+        raise ValueError(f"demo_script.json recheck: no saved project {r['project']!r}.")
+    return {"project": r["project"], "part_corrections": r.get("part_corrections", []),
+            "marker_corrections": r.get("marker_corrections", []), "note": r.get("note", "")}
+
+
+def public_recheck() -> dict | None:
+    try:
+        return recheck_step()
+    except (ValueError, OSError, KeyError) as e:
+        return {"error": str(e)}

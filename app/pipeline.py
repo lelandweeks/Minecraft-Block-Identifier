@@ -480,7 +480,8 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
                        n_options: int = N_OPTIONS, shape_filter: bool = False,
                        sample: int = 0, palette_signal: list[str] | None = None,
                        memory: list[pmemory.Confirmed] | None = None, memory_n: int = pmemory.N_EXAMPLES,
-                       memory_wording: str = pmemory.DEFAULT_WORDING) -> tuple[dict, dict]:
+                       memory_wording: str = pmemory.DEFAULT_WORDING, memory_gate: float | None | str = "default"
+                       ) -> tuple[dict, dict]:
     """Run method F, G, H or H2 on one box. Returns (result, {"cost": new spend, "usage": [...], ...}).
     `close` overrides H2's closeness threshold (the eval uses infinity on fixture 01 to tune it).
     `correction` (app/light.py) is applied to the image before the lookup and before any image goes to the model;
@@ -493,7 +494,9 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
     model's 3); `shape_filter` (matlookup); `sample` > 0 = another independent answer (votes); `palette_signal` =
     the screenshot's palette block IDs, used only by an unsure rule with "palette": true (never sent to the model).
     `memory` = the project's confirmed blocks (app/memory.py): up to memory_n nearest by colour are shown to both
-    calls and their materials join call 2's options. Empty or None = the request is unchanged (cache still hits)."""
+    calls and their materials join call 2's options. Empty or None = the request is unchanged (cache still hits).
+    `memory_gate` = the similarity gate's cut-off ("default" = app/memory.py GATE_DISTANCE, None = no gate): only
+    confirmations at most this far in colour are used; none left = the request is unchanged."""
     model = model or MODELS[method]
     rule = unsure_rule(method, model)
     corr = correction or light.Correction()
@@ -505,10 +508,13 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
     hint = palette_hint(palette) if palette else None
     overview = make_overview(img, box) if context else None
     mem, mem_ex, mem_opts, mem_nearest = None, [], [], None
+    gate = pmemory.GATE_DISTANCE if memory_gate == "default" else memory_gate
+    usable = []
     if memory:
         target = pmemory.colour_feature(tight)
-        mem_ex = pmemory.choose_examples(memory, target, n=memory_n)
-        mem_opts = pmemory.option_materials(memory, target, n=memory_n)
+        usable = pmemory.gated(memory, target, gate)
+        mem_ex = pmemory.choose_examples(usable, target, n=memory_n)
+        mem_opts = pmemory.option_materials(usable, target, n=memory_n)
         mem_nearest = pmemory.nearest_block(memory, target)
         mem = pmemory.content(mem_ex, memory_wording) if mem_ex else None
     c1, r1 = await call1(client, view, crop_up, model, effort, examples, overview=overview, hint=hint, sample=sample,
@@ -576,7 +582,9 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
         "in_palette": (mat in {shapes.material_of(b) for b in palette_signal}) if palette_signal else None,
         "correction": corr.to_json(), "block_luma": round(light.block_luma(fg), 2), "mask_fill": round(fg.fill, 3),
         "memory": {"examples": [c.block_id for c in mem_ex], "confirmed_materials": mem_opts,
-                   "nearest_confirmed": mem_nearest} if memory else None,
+                   "nearest_confirmed": mem_nearest, "gate": gate, "gated_out": len(memory) - len(usable),
+                   "example_sources": [c.source for c in mem_ex],
+                   "examples_other_build": [c.block_id for c in mem_ex if c.other_build]} if memory else None,
     }
     return result, {"cost": sum(_fresh(r) for r in calls), "usage": [r.usage for r in calls],
                     "cost_at_call": sum(r.cost_usd for r in calls), "cached": all(r.cached for r in calls)}

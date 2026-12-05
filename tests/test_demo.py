@@ -27,3 +27,17 @@ def test_steps_and_ids(tmp_path, monkeypatch):
         demo.load()
     assert "error" in demo.public_steps()[0]
     demo.screenshot_id.cache_clear()
+
+
+def test_recheck_step(tmp_path, monkeypatch):
+    from app import projects
+    monkeypatch.setattr(demo, "SCRIPT", tmp_path / "demo_script.json")
+    monkeypatch.setattr(projects, "PROJECTS_DIR", tmp_path / "projects")
+    assert demo.recheck_step() is None
+    demo.SCRIPT.write_text(json.dumps({"steps": [], "recheck": {"project": "house", "part_corrections": [
+        {"part": 2, "block_id": "cherry_planks"}]}}))
+    assert "error" in demo.public_recheck()                      # no saved project by that name
+    (tmp_path / "projects" / "house").mkdir(parents=True)
+    (tmp_path / "projects" / "house" / "project.json").write_text("{}")
+    assert demo.recheck_step() == {"project": "house", "part_corrections": [{"part": 2, "block_id": "cherry_planks"}],
+                                   "marker_corrections": [], "note": ""}

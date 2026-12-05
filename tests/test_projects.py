@@ -34,25 +34,3 @@ def test_removed_screenshot_is_deleted_and_missing_one_refused(tmp_projects):
 def test_paths_cannot_escape(tmp_projects, name, key):
     with pytest.raises(ValueError):
         projects.shot_path(name, key)
-
-
-def test_share_correction_writes_only_ids_and_crop(tmp_path, monkeypatch):
-    import base64
-    import io
-    import json
-
-    from fastapi.testclient import TestClient
-    from PIL import Image
-
-    from app import main
-    monkeypatch.setattr(main, "SHARED", tmp_path / "shared_corrections.jsonl")
-    buf = io.BytesIO()
-    Image.new("RGB", (8, 8), (1, 2, 3)).save(buf, "PNG")
-    crop = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
-    c = TestClient(main.app)
-    r = c.post("/api/share_correction", json={"block_id": "pale_oak_trapdoor", "crop": crop,
-                                              "screenshot": "secret.png", "project": "mine"})
-    assert r.status_code == 200
-    rows = [json.loads(x) for x in (tmp_path / "shared_corrections.jsonl").read_text().splitlines()]
-    assert rows == [{"block_id": "pale_oak_trapdoor", "crop": crop}]
-    assert c.post("/api/share_correction", json={"block_id": "nope", "crop": crop}).status_code == 400

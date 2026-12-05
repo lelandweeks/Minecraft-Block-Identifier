@@ -29,13 +29,26 @@ class FakeClient:
         return ToolResult(data, {}, 0.0, cached=True)
 
 
-def run(mem):
+def run(mem, gate=None):
     c = FakeClient()
     shot = Image.new("RGB", (200, 200), (90, 90, 90))
     shot.paste(tex("stone", 60), (70, 70))
     res, _ = asyncio.run(pipeline.identify_box(c, shot, [70, 70, 130, 130], "F", "medium",
-                                               model="claude-fable-5-2", memory=mem))
+                                               model="claude-fable-5-2", memory=mem, memory_gate=gate))
     return c.calls, res
+
+
+def test_gate_drops_far_examples_and_none_left_is_byte_identical():
+    near, far = memory.Confirmed("stone", tex("stone")), memory.Confirmed("gold_block", tex("gold_block"))
+    target = memory.colour_feature(tex("stone", 60))
+    assert memory.distance(near, target) < 5 < 40 < memory.distance(far, target)
+    assert memory.gated([near, far], target, 20.0) == [near] and memory.gated([near, far], target, None) == [near, far]
+    calls, res = run([near, far], gate=20.0)
+    assert res["memory"]["examples"] == ["stone"] and res["memory"]["gated_out"] == 1
+    assert "Option: gold_block" not in calls[1]
+    only_far, r = run([far], gate=20.0)                      # nothing close: the plain pipeline's request
+    assert only_far == run(None)[0] and r["memory"]["examples"] == []
+    assert run([far], gate="default")[1]["memory"]["gate"] == memory.GATE_DISTANCE
 
 
 def test_empty_memory_is_byte_identical():

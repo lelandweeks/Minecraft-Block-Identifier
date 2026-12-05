@@ -182,6 +182,74 @@ def memory_votes() -> str:
             f"{m['n']} with 3 runs and no memory, on the same boxes.</p>")
 
 
+def gate_chart() -> list[dict]:
+    """PR #12 item 3: the similarity gate (eval/results_gate.json, eval/GATE.md)."""
+    payload = _load("results_gate.json")
+    if not payload.get("tune"):
+        return []
+    from eval import run_gate as G
+    from eval.real_sets import build2_boxes, crimson_boxes
+    bars = []
+    sp = G.split(crimson_boxes(), G.gate_off("dev"))
+    bars.append({"label": "Crimson Hearth, no gate", "right": sp["all"]["exact"], "n": sp["all"]["n"]})
+    for cut in payload["tune"]["candidates"]:
+        sp = G.split(crimson_boxes(), payload["tune"]["runs"].get(str(cut), {}))
+        if sp["all"]:
+            bars.append({"label": f"Crimson Hearth, gate {cut}", "right": sp["all"]["exact"], "n": sp["all"]["n"]})
+    ch = payload.get("cherry")
+    if ch and ch.get("runs"):
+        off, on = G.split(build2_boxes(), G.gate_off("heldout")), G.split(build2_boxes(), ch["runs"])
+        if on["all"]:
+            bars.append({"label": "cherry house, no gate", "right": off["all"]["exact"], "n": off["all"]["n"]})
+            bars.append({"label": f"cherry house, gate {ch['gate']}", "right": on["all"]["exact"], "n": on["all"]["n"]})
+    return [{"id": "gate", "kind": "bars", "title": "Similarity gate for the examples: exact block, k = 10",
+             "n_boxes": 79, "held_out": False,
+             "note": "One run per box, 10 confirmed blocks, the other boxes scored. Cut-off chosen on Crimson Hearth "
+                     "(the two candidates tied; the rule took the larger), then tested once on the cherry blossom house. "
+                     "Both builds were used before (eval/GATE.md).", "bars": bars}]
+
+
+def crossbuild_chart() -> list[dict]:
+    """PR #12 item 5: each build's labels as the library for the other (eval/results_crossbuild.json)."""
+    from eval import run_crossbuild as X
+    _, summary = X.table(_load("results_crossbuild.json"))
+    if not summary:
+        return []
+    bars = []
+    short = {"cherry": "Cherry", "crimson": "Crimson", "in the library": "in library",
+             "not in the library": "not in library"}
+    for tgt in ("cherry", "crimson"):
+        for group in ("in the library", "not in the library"):
+            if (tgt, group) not in summary:
+                continue
+            off, on = summary[(tgt, group)]
+            bars.append({"label": f"{short[tgt]}, {short[group]}: no memory", "right": off["exact"], "n": off["n"]})
+            bars.append({"label": f"{short[tgt]}, {short[group]}: library", "right": on["exact"], "n": on["n"]})
+    return [{"id": "crossbuild", "kind": "bars", "title": "Corrections library on another build: exact block",
+             "n_boxes": 99, "held_out": False,
+             "note": "One build's labels as the library for the other build's boxes (Cherry = the cherry blossom house "
+                     "with the Crimson Hearth library, and the reverse), one run per box, gate on. Two builds by one builder with similar lighting, both used before (eval/CROSSBUILD.md).", "bars": bars}]
+
+
+def corrections_table() -> str:
+    """PR #12: the gate decision and the cross-build result, for the top of /evals."""
+    g, x = _load("results_gate.json"), _load("results_crossbuild.json")
+    if not g.get("cherry") or not x:
+        return ""
+    from eval import run_crossbuild as X
+    from eval import run_gate as G
+    from eval.real_sets import build2_boxes
+    on, off = G.split(build2_boxes(), g["cherry"]["runs"]), G.split(build2_boxes(), G.gate_off("heldout"))
+    keep, why = G.decision(on, off)
+    _, summary = X.table(x)
+    rows = "".join(f"<li>{X.NAMES[t]}, block type {grp}: {s[1]['exact']} of {s[1]['n']} with the library, {s[0]['exact']} "
+                   f"without</li>" for (t, grp), s in summary.items() if grp != "all")
+    return (f"<h2>Corrections (PR #12)</h2><p>Similarity gate on the cherry blossom house (k = 10, gate {g['cherry']['gate']}): "
+            f"<strong>{on['all']['exact']} of {on['all']['n']} with the gate, {off['all']['exact']} without</strong>; {why}. "
+            f"{'Kept' if keep else 'Not kept'}. Cross-build library (one build's labels for the other's boxes):</p>"
+            f"<ul>{rows}</ul><p>Two builds by one builder with similar lighting, both used before; one run per box.</p>")
+
+
 def charts() -> list[dict]:
     out = []
     for f in (model_comparison, dev_vs_heldout):
@@ -189,7 +257,7 @@ def charts() -> list[dict]:
             out.append(f())
         except (SystemExit, KeyError, FileNotFoundError) as e:   # a result file is missing on this machine
             out.append({"id": f.__name__, "kind": "missing", "title": f.__name__, "note": str(e)})
-    out += states_chart() + learning() + flags_and_builder()
+    out += states_chart() + learning() + gate_chart() + crossbuild_chart() + flags_and_builder()
     return out
 
 
@@ -260,7 +328,7 @@ def lead() -> str:
               f"</strong>. Block type already confirmed: {sk('seen_on')} of {sk('seen_n')} with memory, {sk('seen_off')} "
               f"without. Not yet confirmed: {sk('unseen_on')} of {sk('unseen_n')} with memory, {sk('unseen_off')} without."
               f"</p><ul>{rows}</ul>")
-    return h + memory_votes() + states_table() + model3d_table()
+    return h + corrections_table() + memory_votes() + states_table() + model3d_table()
 
 
 def model3d_table() -> str:

@@ -42,7 +42,12 @@ SENT_BY_MISTAKE = {"crimson": {"IMG_0628"}}
 def part_state(p: S.Part) -> str:
     if not p.evidence:
         return "unknown"
-    g = p.guess or {}
+    return guess_state(p.guess or {})
+
+
+def guess_state(g: dict) -> str:
+    """The state of a part with evidence, from its guess (also used for a part re-checked with the builder's
+    corrections: app/main.py identify_box with whole_build)."""
     if g.get("state") == "unsure" and g.get("source") == "identify":   # too dark (one run: the only unsure cause)
         return "unsure"
     if g.get("source") != "identify":
@@ -56,7 +61,10 @@ def part_state(p: S.Part) -> str:
 
 
 def options(p: S.Part) -> list[dict]:
-    g = p.guess or {}
+    return guess_options(p.guess or {})
+
+
+def guess_options(g: dict) -> list[dict]:
     out = [{"block_id": t["block_id"], "source": "identify", "label": ""} for t in g.get("top3") or []]
     fb = g.get("fallback_block_id")
     if fb and all(o["block_id"] != fb for o in out):
@@ -86,6 +94,7 @@ def page_model(spec: S.BuildSpec, shot_keys: list[str | None], hidden_shots: set
             "i": i, "name": p.name, "kind": p.shape.kind, "state": part_state(p), "options": opts,
             "blocks": owned[i], "many": owned[i] > LARGE_PART, "evidence": ev, "best": best,
             "score": g.get("score"), "source": g.get("source"),
+            "whole_build": g.get("fallback_block_id") if p.evidence else None,   # the reconstruction's own block
             "pane": bool(p.block_id and (shapes.shape_of(p.block_id) == "pane" or p.block_id.endswith("_pane")
                                          or p.block_id == "iron_bars")),
         })
@@ -140,6 +149,21 @@ def match_saved(page_keys: list[str]) -> str | None:
         need = {k for i, k in enumerate(keys, 1) if i not in hidden}
         if need and None not in need and need <= have:
             return b
+    return None
+
+
+def whole_build_blocks(page_keys: list[str], n_parts: int) -> list[str | None] | None:
+    """For a model saved in a project before parts carried "whole_build": the reconstruction's block of each part,
+    read from the saved build (samples/model3d/<build>/model.json) whose screenshots are exactly the project's and whose
+    part count matches. None when there is no such build."""
+    for b in saved_builds():
+        s = _saved(b)
+        if s is None:
+            continue
+        spec, keys, hidden = s
+        mine = [k for i, k in enumerate(keys, 1) if i not in hidden]
+        if sorted(mine) == sorted(page_keys) and len(spec.parts) == n_parts:
+            return [(p.guess or {}).get("fallback_block_id") if p.evidence else None for p in spec.parts]
     return None
 
 
