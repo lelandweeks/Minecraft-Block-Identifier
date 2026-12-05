@@ -4,20 +4,35 @@
     python3.11 -m tests.talk_shots --url http://127.0.0.1:8000   # uses a running app
 
 For 1920x1080 and 1280x720 it opens every slide with all of its steps shown, saves
-samples/talk/<width>x<height>/slide_<nn>.png (samples/ is git-ignored) and checks that no text leaves the 16:9
-stage, is cut off, or overlaps other text, and that the page does not scroll. Exit code 1 when a check fails.
-tests/test_talk.py runs the same check."""
+samples/talk/<width>x<height>/slide_<nn>.png (samples/ is git-ignored) and checks that
+  - no text leaves the 16:9 stage, is cut off, or overlaps other text, and the page does not scroll;
+  - every line of text is at least 7:1 against what is behind it (measured on a shot with the text made
+    invisible: each pixel inside the text's line box against the text colour; the lowest is printed);
+  - the backdrop changes what is behind text by at most 15% (1.15:1 contrast, pixel by pixel, backdrop on vs off);
+  - no backdrop pixel shows where the slide draws anything (its scene, bars, labels or text): a backdrop-only shot
+    must be the page colour wherever a backdrop-off shot is not;
+  - the terrain is at most 14% of the slide height.
+The clock is frozen for the shots so that every shot of a slide shows the same frame. Exit code 1 when a check
+fails. tests/test_talk.py runs the same checks."""
 from __future__ import annotations
 
 import argparse
+import io
 import os
 import sys
 from pathlib import Path
+
+import numpy as np
+from PIL import Image
 
 from app.config import REPO_ROOT
 
 SIZES = ((1920, 1080), (1280, 720))
 OUT = REPO_ROOT / "samples" / "talk"
+BG = np.array([0x14, 0x16, 0x1A])
+MIN_TEXT_CONTRAST = 7.0
+MAX_BACKDROP_UNDER_TEXT = 1.15
+MAX_TERRAIN = 0.14
 
 # Runs in the page: problems with the text of the slide that is showing.
 CHECK_JS = """
@@ -46,6 +61,102 @@ CHECK_JS = """
 """
 
 
+# Runs in the page: every run of text on the slide that is showing (and the slide number), in viewport px, with its
+# colour. Line boxes of the text nodes themselves, so a bullet square or a bar beside the text is not part of it.
+TEXT_JS = """
+() => {
+  const cur = document.querySelector(".slide.cur"), stage = document.getElementById("stage"), out = [];
+  const opacity = (e) => { let o = 1; for (let a = e; a && a !== stage.parentElement; a = a.parentElement)
+    o *= parseFloat(getComputedStyle(a).opacity); return o; };
+  const r = document.createRange();
+  for (const e of [...cur.querySelectorAll("*"), document.getElementById("hud")]) {
+    const nodes = [...e.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
+    if (!nodes.length || opacity(e) < 0.5 || getComputedStyle(e).visibility === "hidden") continue;
+    const color = getComputedStyle(e).color.match(/[\\d.]+/g).slice(0, 3).map(Number);
+    for (const n of nodes) {
+      r.selectNodeContents(n);
+      for (const q of r.getClientRects()) if (q.width > 1 && q.height > 1)
+        out.push({ text: n.textContent.trim().slice(0, 40), color, box: [q.left, q.top, q.right, q.bottom],
+                   hud: e.id === "hud" });
+    }
+  }
+  return out;
+}
+"""
+
+
+def _png(pg) -> np.ndarray:
+    return np.asarray(Image.open(io.BytesIO(pg.screenshot())).convert("RGB")).astype(np.int16)
+
+
+def _lum(rgb: np.ndarray) -> np.ndarray:
+    """WCAG relative luminance of sRGB pixels (..., 3) in 0..255."""
+    c = rgb / 255.0
+    c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    return c @ np.array([0.2126, 0.7152, 0.0722])
+
+
+def _ratio(a, b):
+    return (np.maximum(a, b) + 0.05) / (np.minimum(a, b) + 0.05)
+
+
+def _cut(img, box):
+    """The pixels whose centres lie inside box (viewport px)."""
+    h, w = img.shape[:2]
+    x0, y0 = max(0, round(box[0])), max(0, round(box[1]))
+    x1, y1 = min(w, round(box[2])), min(h, round(box[3]))
+    return (slice(y0, y1), slice(x0, x1)) if x1 > x0 and y1 > y0 else None
+
+
+def backdrop_checks(pg, label: str, stats: dict) -> list[str]:
+    """The contrast, backdrop-under-text, overlap and terrain-height checks for the slide that is showing."""
+    out = []
+    texts = pg.evaluate(TEXT_JS)
+    pg.evaluate("window.talk.view({ text: false })")
+    behind = _png(pg)                                   # everything but the text
+    pg.evaluate("window.talk.view({ text: false, backdrop: false })")
+    behind_plain = _png(pg)                             # the same without the backdrop
+    pg.evaluate("window.talk.view({ backdrop: false })")
+    content = _png(pg)                                  # the slide alone
+    pg.evaluate("window.talk.view({ content: false })")
+    back = _png(pg)                                     # the backdrop alone
+    info = pg.evaluate("window.talk.backdrop()")
+    pg.evaluate("window.talk.view({})")
+
+    lb, lp = _lum(behind), _lum(behind_plain)
+    for t in texts:
+        sl = _cut(behind, t["box"])
+        if sl is None:
+            continue
+        lt = _lum(np.array(t["color"], dtype=float))
+        c = float(_ratio(lb[sl], lt).min())
+        if c < stats["min_contrast"][0]:
+            stats["min_contrast"] = (c, f"{label}: {t['text']!r}")
+        if c < MIN_TEXT_CONTRAST:
+            out.append(f"{label}: {t['text']!r} is {c:.2f}:1 against what is behind it (needs {MIN_TEXT_CONTRAST}:1)")
+        d = float(_ratio(lb[sl], lp[sl]).max())
+        stats["max_under_text"] = max(stats["max_under_text"], d)
+        if d > MAX_BACKDROP_UNDER_TEXT:
+            out.append(f"{label}: the backdrop behind {t['text']!r} is {d:.2f}:1 against the plain page "
+                       f"(at most {MAX_BACKDROP_UNDER_TEXT})")
+
+    drawn = (np.abs(content - BG).max(axis=2) > 10)     # where the slide draws anything
+    for t in texts:                                     # the slide number has its own solid background
+        if t["hud"] and (sl := _cut(drawn, t["box"])) is not None:
+            drawn[sl[0].start - 12:sl[0].stop + 12, sl[1].start - 16:sl[1].stop + 16] = False
+    shows = (np.abs(back - BG).max(axis=2) > 6)         # where the backdrop is not the page colour
+    n = int((drawn & shows).sum())
+    stats["overlap_px"] += n
+    if n:
+        ys, xs = np.nonzero(drawn & shows)
+        out.append(f"{label}: the backdrop shows behind the slide's content at {n} px "
+                   f"(x {xs.min()}-{xs.max()}, y {ys.min()}-{ys.max()})")
+    stats["max_terrain"] = max(stats["max_terrain"], info["terrain_fraction"])
+    if info["terrain_fraction"] > MAX_TERRAIN:
+        out.append(f"{label}: terrain is {info['terrain_fraction']:.1%} of the slide height (at most {MAX_TERRAIN:.0%})")
+    return out
+
+
 def launch(pw):
     """Chrome when installed; else the browser at TALK_CHROME; else Playwright's own Chromium."""
     args = ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
@@ -58,9 +169,13 @@ def launch(pw):
         return pw.chromium.launch(args=args)
 
 
-def run(browser, url: str, out: Path | None = OUT) -> list[str]:
-    """Every slide at every size; returns the problems found (empty = all text fits)."""
+def run(browser, url: str, out: Path | None = OUT, stats: dict | None = None) -> list[str]:
+    """Every slide at every size; returns the problems found (empty = every check passed). stats, when given, gets
+    the lowest text contrast, the largest backdrop change behind text, the overlap and the tallest terrain."""
     problems = []
+    if stats is None:
+        stats = {}
+    stats.update(min_contrast=(99.0, ""), max_under_text=1.0, overlap_px=0, max_terrain=0.0)
     for w, h in SIZES:
         pg = browser.new_page(viewport={"width": w, "height": h})
         errors = []
@@ -69,6 +184,7 @@ def run(browser, url: str, out: Path | None = OUT) -> list[str]:
         pg.wait_for_function("window.talk && window.talk.count > 0", timeout=30000)
         pg.wait_for_load_state("networkidle")
         n = pg.evaluate("window.talk.count")
+        pg.evaluate("window.talk.freeze(12)")       # the same frame in every shot of a slide
         for i in range(n):
             pg.evaluate(f"window.talk.go({i})")     # all steps shown, no animation
             pg.wait_for_timeout(2200)               # the texture change on slide 9 and the fades
@@ -78,6 +194,7 @@ def run(browser, url: str, out: Path | None = OUT) -> list[str]:
                 d = out / f"{w}x{h}"
                 d.mkdir(parents=True, exist_ok=True)
                 pg.screenshot(path=str(d / f"slide_{i + 1:02d}.png"))
+            problems += backdrop_checks(pg, f"{w}x{h} slide {i + 1}", stats)
         problems += [f"{w}x{h}: page error: {e}" for e in errors]
         pg.close()
     return problems
@@ -87,21 +204,26 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="", help="a running app; without it the script starts one")
     a = ap.parse_args()
+    stats: dict = {}
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         browser = launch(pw)
         try:
             if a.url:
-                problems = run(browser, a.url.rstrip("/"))
+                problems = run(browser, a.url.rstrip("/"), stats=stats)
             else:
                 import tempfile
                 from tests.browser_util import app_server
                 with tempfile.TemporaryDirectory() as tmp, app_server(Path(tmp) / "projects", Path(tmp)) as url:
-                    problems = run(browser, url)
+                    problems = run(browser, url, stats=stats)
         finally:
             browser.close()
     print(f"Screenshots: {OUT}/<width>x<height>/slide_<nn>.png")
-    print("\n".join(problems) if problems else "All text fits on every slide at both sizes.")
+    print(f"Lowest text contrast: {stats['min_contrast'][0]:.2f}:1 ({stats['min_contrast'][1]})")
+    print(f"Largest backdrop change behind text: {stats['max_under_text']:.3f}:1 (at most {MAX_BACKDROP_UNDER_TEXT})")
+    print(f"Backdrop pixels behind slide content: {stats['overlap_px']}")
+    print(f"Tallest terrain: {stats['max_terrain']:.1%} of the slide height (at most {MAX_TERRAIN:.0%})")
+    print("\n".join(problems) if problems else "Every check passed on every slide at both sizes.")
     return 1 if problems else 0
 
 

@@ -75,6 +75,18 @@ def test_steps_have_no_gaps():
         assert steps | {0} == set(range(max(steps) + 1)), s["id"]
 
 
+def test_backdrop_level_per_slide():
+    # full: sky, mountains, clouds, terrain; light: mountains at half opacity; minimal: gradient and far mountains
+    levels = {i + 1: s.get("backdrop") for i, s in enumerate(SLIDES)}
+    assert levels == {1: "full", 2: "light", 3: "light", 4: "light", 5: "full",
+                      6: "minimal", 7: "minimal", 8: "minimal", 9: "light", 10: "full"}
+
+
+def test_demo_slide_shows_the_backdrop_not_drifting_blocks():
+    demo = SLIDES[4]
+    assert demo["heading"] == "Demo" and not demo.get("scene") and demo["backdrop"] == "full"
+
+
 def test_model_route_is_404_without_a_saved_model(monkeypatch):
     from app import main
     from app.model3d import view

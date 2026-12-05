@@ -2,13 +2,15 @@
 // next. Text is HTML on a 16:9 stage over the canvas. All text and numbers come from /static/talk.json; bars and
 // block grids are drawn from the numbers written there. Textures (/api/textures/<id>.png) and the saved 3D model
 // (/api/talk/model/<build>) are read from the local folders at runtime; when one is missing the block is drawn in a
-// plain colour. No model calls.
+// plain colour. Behind it all, the backdrop (/static/talk_backdrop.js) at the level each slide names in "backdrop".
+// No model calls.
 //
 // Keys: right / left arrow (also PageDown / PageUp, Space) = next / previous step or slide, Home, End, F = full
-// screen, H = hide the slide number. /talk#4 opens slide 4; /talk#4.2 opens it at step 2. /talk?fps shows the frame
-// rate next to the slide number.
+// screen, H = hide the slide number, B = backdrop off / on. /talk#4 opens slide 4; /talk#4.2 opens it at step 2.
+// /talk?fps shows the frame rate next to the slide number.
 import * as THREE from "three";
 import { cellBoxes, mergeBoxes, TINT } from "/static/model3d.js";
+import { createBackdrop } from "/static/talk_backdrop.js";
 
 const FOV = 30, CAM_Z = 20;                       // at z = 0 the 16:9 stage is VW x VH scene units
 const VH = 2 * CAM_Z * Math.tan(THREE.MathUtils.degToRad(FOV / 2)), VW = VH * 16 / 9;
@@ -19,18 +21,14 @@ const stage = document.getElementById("stage"), hud = document.getElementById("h
 const canvas = document.getElementById("gl");
 const showFps = new URLSearchParams(location.search).has("fps");
 
-let renderer, scene, camera, accent = new THREE.Color(0xf2a53a);
+let renderer, scene, camera, backdrop, accent = new THREE.Color(0xf2a53a);
 let slides = [], cur = 0, move = null, fps = 0;
+let frozenT = null, showContent = true;   // set by the screenshot script (window.talk.freeze / view)
 
 // ---------- small helpers ----------
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const ease = (p) => 1 - Math.pow(1 - clamp01(p), 3);
 const easeInOut = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
-function rng(seed) {   // the same drift on every load
-  let a = seed >>> 0;
-  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
 function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -115,6 +113,7 @@ class Slide {
     this.labels = [];     // { el, pos (in the group), rev, anchor }
     this.ticks = [];      // (t, dt) => void, called while the slide is on screen
     this.layouts = [];    // () => void, called after a resize
+    this.textBoxes = [];  // [x0, y0, x1, y1] of each line of text, stage px (measured after a resize)
     this.el = el("section", `slide L-${data.layout || "left"} S-${(data.scene || {}).type || "none"}`);
     this.stepEls = [];
     if (data.heading) this.el.append(el("h1", "", data.heading));
@@ -200,6 +199,78 @@ class Slide {
       l.el.style.opacity = l.rev ? l.rev.e.toFixed(3) : "1";
     }
   }
+  // After a resize: the size of each label and the boxes of the slide's lines of text (steps not shown yet sit
+  // 10 px lower, so each box also reaches 10 px higher).
+  measure(rect) {
+    for (const l of this.labels) if (!l.size) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
+    const u = rect.height / 1080, r = document.createRange();
+    this.textBoxes = [];
+    for (const e of this.el.querySelectorAll("h1, .line, .caption, .figcap, .credit, .footer")) {
+      r.selectNodeContents(e);
+      for (const q of r.getClientRects()) {
+        if (q.width > 0 && q.height > 0) this.textBoxes.push([q.left - rect.left, q.top - rect.top - 10 * u, q.right - rect.left, q.bottom - rect.top]);
+      }
+    }
+  }
+}
+
+// ---------- what the backdrop keeps clear: boxes (stage px) around the text, labels and 3D objects of a slide ----------
+const ANCHOR = { top: [-0.5, 0], bottom: [-0.5, -1], center: [-0.5, -0.5], left: [0, -0.5], right: [-1, -0.5] };
+const _v = new THREE.Vector3(), _c = new THREE.Vector3(), _mi = new THREE.Matrix4(), _mw = new THREE.Matrix4();
+function toStage(v, cam, rect) {   // world point -> stage px
+  _v.copy(v).project(cam);
+  return [(_v.x * 0.5 + 0.5) * innerWidth - rect.left, (-_v.y * 0.5 + 0.5) * innerHeight - rect.top, _v.x, _v.y];
+}
+function sphereBox(center, r, cam, rect) {   // a world sphere -> a stage px box that holds it (null when behind)
+  _v.copy(center).applyMatrix4(cam.matrixWorldInverse);
+  const depth = -_v.z;
+  if (depth < 0.1) return null;
+  const tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), tanH = tanV * cam.aspect;
+  const [x, y, nx, ny] = toStage(center, cam, rect);
+  const px = innerHeight / (2 * depth * tanV) * r * (1 + (nx * tanH) ** 2 + (ny * tanV) ** 2);   // wider off axis
+  return [x - px, y - px, x + px, y + px];
+}
+const union = (a, b) => (!a ? b : !b ? a : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
+// Every mesh and line under obj: one box each (an instanced mesh: one box around all its instances, shown or not
+// yet). An object with userData.scrimR is one sphere of that radius (the turning 3D model).
+function objectBoxes(obj, cam, rect, out) {
+  if (!obj.visible) return;
+  if (obj.userData.scrimR != null) {
+    obj.getWorldPosition(_c);
+    const b = sphereBox(_c, obj.userData.scrimR * obj.matrixWorld.getMaxScaleOnAxis(), cam, rect);
+    if (b) out.push(b);
+    return;
+  }
+  if ((obj.isMesh || obj.isLine) && obj.geometry) {
+    const g = obj.geometry;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    const bs = g.boundingSphere;
+    let box = null;
+    if (obj.isInstancedMesh) {
+      for (let i = 0; i < obj.instanceMatrix.count; i++) {
+        obj.getMatrixAt(i, _mi);
+        _mw.multiplyMatrices(obj.matrixWorld, _mi);
+        box = union(box, sphereBox(_c.copy(bs.center).applyMatrix4(_mw), bs.radius * _mw.getMaxScaleOnAxis(), cam, rect));
+      }
+    } else {
+      box = sphereBox(_c.copy(bs.center).applyMatrix4(obj.matrixWorld), bs.radius * obj.matrixWorld.getMaxScaleOnAxis(), cam, rect);
+    }
+    if (box) out.push(box);
+  }
+  for (const ch of obj.children) objectBoxes(ch, cam, rect, out);
+}
+function contentBoxes(s, cam, rect, out) {
+  out.push(...s.textBoxes);
+  const unit = rect.height / VH;
+  for (const l of s.labels) {
+    const w = l.size ? l.size[0] * unit : l.w || 0, h = l.size ? l.size[1] * unit : l.h || 0;
+    if (!(w > 0 && h > 0)) continue;
+    _c.copy(l.pos); s.group.localToWorld(_c);
+    const [x, y] = toStage(_c, cam, rect), [fx, fy] = ANCHOR[l.anchor] || ANCHOR.top;
+    out.push([x + fx * w, y + fy * h, x + fx * w + w, y + fy * h + h]);
+  }
+  objectBoxes(s.group, cam, rect, out);
+  return out;
 }
 
 // ---------- scenes ----------
@@ -263,11 +334,12 @@ SCENES.model = (s, sc) => {
   s.group.add(tilt);
   let shown = blockMesh(sc.fallback_block || "stone_bricks", 3.2, { dim });   // until (or unless) the saved model loads
   pivot.add(shown);
+  pivot.userData.scrimR = 3.2 * 0.87;   // the backdrop keeps clear of the sphere it turns in
   if (sc.build) {
     loadModel(sc.build).then((m) => {
       let g = null;
       try { g = modelGroup(m, dim); } catch (e) { g = null; }
-      if (g) { pivot.remove(shown); pivot.add(g); }
+      if (g) { pivot.remove(shown); pivot.add(g); pivot.userData.scrimR = 4.1; }
     });
   }
   s.ticks.push((t) => { pivot.rotation.y = t * 0.22; });
@@ -391,31 +463,6 @@ SCENES.flow = (s, sc) => {
   link("shape", "block", 1.05, 1.2, 1.55);
   link("material", "block", 1.05, 1.2, 1.55);
   link("block", "state", 1.45, 1.55, 0.8);
-};
-
-SCENES.drift = (s, sc) => {
-  const ids = sc.blocks || ["stone_bricks"], per = 5, rnd = rng(7 + s.i);
-  const x0 = -12, x1 = 12, dummy = new THREE.Object3D();
-  ids.forEach((id) => {
-    const mesh = new THREE.InstancedMesh(shapeGeo("cube"), blockMat(id, 0.42), per);
-    mesh.frustumCulled = false;
-    const items = [];
-    for (let k = 0; k < per; k++) {
-      items.push({ x: x0 + rnd() * (x1 - x0), y: -8 + rnd() * 16, z: -9 + rnd() * 7, size: 0.6 + rnd() * 0.8,
-                   v: 0.12 + rnd() * 0.2, rx: rnd() * 6, ry: rnd() * 6, w: 0.1 + rnd() * 0.25 });
-    }
-    s.group.add(mesh);
-    s.ticks.push((t) => {
-      items.forEach((it, k) => {
-        dummy.position.set(it.x, ((it.y + t * it.v + 8) % 16) - 8, it.z);
-        dummy.rotation.set(it.rx + t * it.w, it.ry + t * it.w * 0.7, 0);
-        dummy.scale.setScalar(it.size);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(k, dummy.matrix);
-      });
-      mesh.instanceMatrix.needsUpdate = true;
-    });
-  });
 };
 
 // Bars of stacked blocks: one block per box, every bar the same full height, so the filled share is the accuracy.
@@ -573,6 +620,7 @@ function go(i, step, instant) {
     move = instant ? null : { x0: camera.position.x, x1: to, t: 0 };
     if (instant) { camera.position.set(to, 0, CAM_Z); slides.forEach((o, k) => { o.group.visible = k === i; }); }
     cur = i;
+    backdrop.setLevel(s.data.backdrop || "full", instant);
   }
   s.setStep(step, instant);
   history.replaceState(null, "", `#${i + 1}${step ? "." + step : ""}`);
@@ -602,6 +650,7 @@ addEventListener("keydown", (e) => {
     if (document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen().catch(() => {});
   } else if (k === "h" || k === "H") hud.classList.toggle("off");
+  else if (k === "b" || k === "B") backdrop.enabled = !backdrop.enabled;
   else return;
   e.preventDefault();
 });
@@ -617,13 +666,16 @@ function resize() {
   camera.fov = camera.aspect >= 16 / 9 ? FOV
     : THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * (16 / 9) / camera.aspect));
   camera.updateProjectionMatrix();
+  backdrop.resize(W, H, w, h);
   for (const s of slides) for (const f of s.layouts) f();
+  const rect = stage.getBoundingClientRect();
+  for (const s of slides) s.measure(rect);
 }
 
-let last = performance.now(), fpsN = 0, fpsT = 0;
+let last = performance.now(), fpsN = 0, fpsT = 0, rest = null, clearBoxes = [];
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000), t = now / 1000;
+  const dt = Math.min(0.1, (now - last) / 1000), t = frozenT != null ? frozenT : now / 1000;
   last = now;
   fpsN++; fpsT += dt;
   if (fpsT >= 0.5) { fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (showFps) drawHud(); }
@@ -633,13 +685,28 @@ function frame(now) {
     camera.position.set(move.x0 + (move.x1 - move.x0) * p, 0, CAM_Z + 3 * Math.sin(Math.PI * p));
     if (move.t >= 1) { move = null; slides.forEach((o, k) => { o.group.visible = k === cur; }); }
   }
+  camera.updateMatrixWorld();
   const rect = stage.getBoundingClientRect();
   for (const s of slides) {
     if (!s.group.visible) continue;
     s.update(t, dt);
     if (s === slides[cur]) s.placeLabels(rect);
   }
-  renderer.render(scene, camera);
+  // The backdrop first (its scene clears the canvas to the page colour). Scrims around everything on screen now;
+  // the terrain keeps clear of the current slide as it is when the camera rests on it.
+  const boxes = [];
+  if (backdrop.visible || backdrop.enabled) {
+    scene.updateMatrixWorld();
+    for (const s of slides) if (s.group.visible) contentBoxes(s, camera, rect, boxes);
+    if (move) {
+      rest.copy(camera); rest.position.set(cur * SPACING, 0, CAM_Z); rest.updateMatrixWorld();
+      clearBoxes = contentBoxes(slides[cur], rest, rect, []);
+    } else clearBoxes = contentBoxes(slides[cur], camera, rect, []);
+  }
+  backdrop.update(t, dt, camera.position.x / SPACING, boxes, clearBoxes);
+  renderer.render(backdrop.scene, backdrop.camera);
+  renderer.clearDepth();
+  if (showContent) renderer.render(scene, camera);
 }
 
 async function start() {
@@ -659,14 +726,16 @@ async function start() {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.autoClear = false;   // the backdrop clears; the slides draw over it
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(BG);
+  backdrop = createBackdrop(renderer, BG);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x565b66, 2.0));
   const sun = new THREE.DirectionalLight(0xffffff, 1.5);
   sun.position.set(0.5, 1, 0.9);
   scene.add(sun);
   camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.1, 400);
   camera.position.set(0, 0, CAM_Z);
+  rest = camera.clone();
   (deck.slides || []).forEach((d, i) => {
     const s = new Slide(d, i);
     const sc = d.scene || {};
@@ -677,13 +746,26 @@ async function start() {
   if (!slides.length) { err.textContent = "talk.json has no slides."; return; }
   resize();
   addEventListener("resize", resize);
+  document.fonts.ready.then(resize);
   const m = location.hash.match(/^#(\d+)(?:\.(\d+))?$/);
   cur = -1;
   go(m ? +m[1] - 1 : 0, m && m[2] ? +m[2] : 0, true);
   requestAnimationFrame(frame);
   // for the screenshot script (tests/talk_shots.py)
+  const frames = (n) => new Promise((res) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : res()); f(); });
   window.talk = { go: (i, step) => go(i, step == null ? slides[Math.min(slides.length - 1, i)].maxStep : step, true),
                   count: slides.length, steps: (i) => slides[i].maxStep, fps: () => fps, next, prev,
-                  state: () => ({ slide: cur, step: slides[cur].step, moving: !!move }) };
+                  state: () => ({ slide: cur, step: slides[cur].step, moving: !!move }),
+                  // the same frame on every call (null = the clock runs again)
+                  freeze: (sec) => { frozenT = sec; },
+                  // what is drawn: the backdrop, the slide's scene and text (text = false keeps its place, invisible)
+                  view: ({ backdrop: b = true, content = true, text = true } = {}) => {
+                    backdrop.enabled = b; backdrop.snap(); showContent = content;
+                    stage.style.opacity = content ? "" : "0";   // (visibility would not hide the slide: it sets its own)
+                    hud.style.opacity = content ? "" : "0";
+                    document.body.classList.toggle("notext", !text);
+                    return frames(3);
+                  },
+                  backdrop: () => backdrop.info() };
 }
 start();

@@ -8,8 +8,10 @@
 <style>
   /* The presentation page. A three.js canvas fills the window; the text sits on a 16:9 stage centred in it. Every
      size is in --u = stage width / 1920, so 56 * --u is 56px at 1920x1080 and 37px at 1280x720. Text and numbers
-     come from /static/talk.json; the scenes are drawn by /static/talk.js. */
-  :root { --bg:#14161a; --ink:#ecebe6; --muted:#9c9c96; --accent:#f2a53a; --u:1px; }
+     come from /static/talk.json; the scenes are drawn by /static/talk.js, the backdrop by /static/talk_backdrop.js.
+     Every text colour is at least 7:1 against --bg (tests/talk_shots.py measures it): ink 15:1, muted 7.6:1,
+     accent 8.8:1. */
+  :root { --bg:#14161a; --ink:#ecebe6; --muted:#a8a8a2; --accent:#f2a53a; --u:1px; }
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--ink);
                font-family:system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -49,8 +51,9 @@
   .mk { position:absolute; left:0; top:0; opacity:0; border:calc(4 * var(--u)) solid #2f6fdf; background:rgba(47,111,223,.10); }
   .mk.check { border-color:#a86a00; border-style:dashed; background:rgba(168,106,0,.14); }
   .mk.unsure { border-color:#e0592a; border-style:double; border-width:calc(10 * var(--u)); background:rgba(224,89,42,.22); }
-  .mk .num { position:absolute; left:calc(-10 * var(--u)); top:calc(-10 * var(--u)); padding:0 calc(8 * var(--u));
-             background:#e0592a; color:#fff; font-size:calc(28 * var(--u)); line-height:calc(36 * var(--u)); font-weight:700; }
+  /* the "?" tag: the app's white on #e0592a is 3.7:1; dark on a lighter orange is 7.5:1 */
+  .mk .num { position:absolute; left:calc(-10 * var(--u)); top:calc(-10 * var(--u)); padding:calc(3 * var(--u)) calc(8 * var(--u));
+             background:#f28c5c; color:var(--bg); font-size:calc(28 * var(--u)); line-height:calc(30 * var(--u)); font-weight:700; }
   /* an off switch drawn in front of a block (slide 9) */
   .sw { position:absolute; left:0; top:0; opacity:0; border-radius:999px; background:#3a3f48; border:calc(4 * var(--u)) solid var(--muted); }
   .sw::after { content:""; position:absolute; left:6%; top:12%; height:76%; aspect-ratio:1; border-radius:50%; background:var(--muted); }
@@ -65,9 +68,12 @@
   .L-wide .line { color:var(--muted); }
   .S-counts .lines { width:calc(1728 * var(--u)); }   /* each line's bars sit under it; talk.js sets the room */
   .S-emblems .line { margin-bottom:calc(115 * var(--u)); }   /* room for the small scene beside each line */
-  #hud { position:fixed; right:calc(28 * var(--u)); bottom:calc(20 * var(--u)); color:var(--muted);
+  #hud { position:fixed; right:calc(20 * var(--u)); bottom:calc(14 * var(--u)); color:var(--muted); background:var(--bg);
+         padding:calc(4 * var(--u)) calc(8 * var(--u)); border-radius:calc(6 * var(--u));
          font-size:calc(20 * var(--u)); font-variant-numeric:tabular-nums; }
   #hud.off { display:none; }
+  /* the screenshot script hides the text this way to measure what is behind it */
+  .notext #stage, .notext #stage *, .notext #hud { color:transparent !important; text-shadow:none !important; }
   #err { position:fixed; left:0; right:0; top:40%; text-align:center; font-size:calc(30 * var(--u)); color:var(--ink); padding:0 10%; }
   #err:empty { display:none; }
 </style>

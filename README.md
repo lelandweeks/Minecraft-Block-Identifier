@@ -18,14 +18,28 @@ over it. No model calls.
   speaker notes, time per slide). Edit it and reload. Bars are drawn from the numbers written there
   ("5 of 27"); state outlines use the app's marker styles.
 - **Keys:** right / left arrow = next / previous step, then slide (PageDown / PageUp and Space also work); Home;
-  End; F = full screen; H = hide the slide number. `/talk#6` opens slide 6. `/talk?fps` shows the frame rate
-  next to the slide number.
+  End; F = full screen; H = hide the slide number; B = backdrop off / on. `/talk#6` opens slide 6. `/talk?fps`
+  shows the frame rate next to the slide number.
+- **Backdrop** ([app/static/talk_backdrop.js](app/static/talk_backdrop.js)): a dusk landscape drawn in code, not
+  copied from any picture. Dark sky with a gradient only in the bottom 35% (deep purple to a thin pink-orange
+  band), 4 layers of stair-stepped mountains (16 px steps) drifting sideways and shifting with the camera move
+  between slides, 5 faint stepped clouds near the top corners, and a strip of real block textures along the bottom
+  (grass, dirt, stone, a cherry tree, flowers, 2 torches with a glow) in one merged mesh, at most 14% of the slide
+  height. Each slide sets `"backdrop"` in talk.json: `full` (slides 1, 5, 10), `light` (2, 3, 4, 9: mountains at
+  half opacity, terrain only in the outer corners, no clouds), `minimal` (6, 7, 8: the gradient and the farthest
+  mountains only). A scrim in the page colour covers every text box, label, bar and 3D object (solid, then fading
+  out over 56 px), so the backdrop never shows behind content; terrain columns within 44 px of anything on the
+  slide sink below the edge, which pushes the terrain to the corners where text or a scene reaches the bottom.
+  A missing texture is drawn in a flat colour.
 - **Speaker notes:** `/talk/notes`, plain text for printing.
 - **Nothing is committed for it:** block textures come from `/api/textures/<id>.png` and the Crimson Hearth model
   from `samples/model3d/crimson/model.json` (`/api/talk/model/crimson`) at runtime. When one is missing, the
   block is drawn in a plain colour and the slide still works.
-- **Screenshots and the text-fit check:** `python3.11 -m tests.talk_shots` saves every slide at 1920x1080 and
-  1280x720 to `samples/talk/` (git-ignored) and fails if any text leaves its slide, is cut off or overlaps.
+- **Screenshots and checks:** `python3.11 -m tests.talk_shots` saves every slide at 1920x1080 and 1280x720 to
+  `samples/talk/` (git-ignored) and fails if any text leaves its slide, is cut off or overlaps; if any text is
+  under 7:1 against what is behind it; if the backdrop changes what is behind text by more than 1.15:1; if any
+  backdrop pixel shows where the slide draws something; or if the terrain is over 14% of the slide height. It
+  prints the lowest text contrast it measured.
 - Every number on the slides was checked against the result files in `eval/` when the page was made.
 
 ## Corrections that improve later answers (PR #12)
