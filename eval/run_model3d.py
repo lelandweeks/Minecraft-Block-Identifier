@@ -4,6 +4,14 @@
     python -m eval.run_model3d reconstruct --build cherry # A2: calls 1, 2, critique rounds (cached on disk)
     python -m eval.run_model3d guesses --build cherry     # A3: identify pipeline per part (smoke on one part first)
     python -m eval.run_model3d render --build cherry      # images of the kept round: 4 corners and the top
+    python -m eval.run_model3d check                      # A4: the user's labels against the parts (no API calls)
+
+LABEL CHECK (fixed before any result was seen). For every labelled box (samples/fixture_real_<screenshot>.json) on
+a screenshot of the build: the parts whose evidence on that screenshot has a "box" containing the labelled box's
+centre match it; of those, the part with the smallest such box is taken (the most specific part). The part's block
+(after A3) is compared with the label: exact = same block ID, material = same material (app/shapes.material_of),
+shape = same shape (app/shapes.shape_of). Labelled boxes no part matches are counted, not scored. This checks block
+labels only; nothing checks the geometry.
 
 Outputs go to samples/model3d/<build>/ (git-ignored). Spend: $25 of new spend on the active key for PR #11, both
 ledgers together; every spending command prints its projection first and refuses to start when the projection does
@@ -170,6 +178,62 @@ async def cmd_guesses(a) -> int:
     return 0
 
 
+def label_check(build: str, spec: S.BuildSpec) -> dict:
+    from app import shapes
+    rows, unmatched = [], 0
+    for k, name in enumerate(BUILDS[build], 1):
+        f = SAMPLES / f"fixture_real_{name}.json"
+        if not f.is_file():
+            continue
+        for b in json.loads(f.read_text())["boxes"]:
+            cx, cy = (b["box"][0] + b["box"][2]) / 2, (b["box"][1] + b["box"][3]) / 2
+            hits = []
+            for i, p in enumerate(spec.parts):
+                for e in p.evidence:
+                    if e.screenshot == k and e.box[0] <= cx <= e.box[2] and e.box[1] <= cy <= e.box[3]:
+                        hits.append(((e.box[2] - e.box[0]) * (e.box[3] - e.box[1]), i))
+            if not hits:
+                unmatched += 1
+                continue
+            i = min(hits)[1]
+            p = spec.parts[i]
+            got = p.block_id
+            fb = (p.guess or {}).get("fallback_block_id", got)
+            truth = b["block_id"]
+            rows.append({"screenshot": name, "label_id": b["id"], "truth": truth, "part": p.name, "part_index": i,
+                         "block": got, "state": p.state, "source": (p.guess or {}).get("source"),
+                         "exact": got == truth,
+                         "material": got is not None and shapes.material_of(got) == shapes.material_of(truth),
+                         "shape": got is not None and shapes.shape_of(got) == shapes.shape_of(truth),
+                         "reconstruction_block": fb, "reconstruction_exact": fb == truth})
+    n = len(rows)
+    return {"labels": n + unmatched, "matched": n, "unmatched": unmatched,
+            "exact": sum(r["exact"] for r in rows), "material": sum(r["material"] for r in rows),
+            "shape": sum(r["shape"] for r in rows),
+            "reconstruction_exact": sum(r["reconstruction_exact"] for r in rows),
+            "by_state": {st: {"n": sum(r["state"] == st for r in rows),
+                              "exact": sum(r["exact"] for r in rows if r["state"] == st)} for st in S.STATES},
+            "distinct_parts_matched": len({r["part_index"] for r in rows}), "rows": rows}
+
+
+def cmd_check(a) -> int:
+    out = {}
+    for b in BUILDS:
+        path = OUT / b / "model.json"
+        if not path.is_file():
+            print(f"{b}: no model.json yet")
+            continue
+        spec, _ = RC.load_round(path)
+        r = label_check(b, spec)
+        out[b] = r
+        print(f"{b}: {r['matched']} of {r['labels']} labelled boxes matched a part "
+              f"({r['distinct_parts_matched']} distinct parts); exact {r['exact']}, material {r['material']}, "
+              f"shape {r['shape']} of {r['matched']}; reconstruction's own block exact {r['reconstruction_exact']}")
+        print(f"   by state: {r['by_state']}")
+    (OUT / "label_check.json").write_text(json.dumps(out, indent=1))
+    return 0
+
+
 def cmd_render(a) -> int:
     spec, _ = kept_spec(a.build) if a.round is None else RC.load_round(OUT / a.build / f"round{a.round}.json")
     if (OUT / a.build / "model.json").is_file() and a.round is None:
@@ -183,7 +247,7 @@ def cmd_render(a) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["smoke", "reconstruct", "guesses", "render"])
+    ap.add_argument("cmd", choices=["smoke", "reconstruct", "guesses", "render", "check"])
     ap.add_argument("--build", choices=list(BUILDS), default="cherry")
     ap.add_argument("--rounds", type=int, default=RC.ROUNDS)
     ap.add_argument("--round", type=int, default=None)
@@ -192,6 +256,8 @@ def main() -> int:
     a = ap.parse_args()
     if a.cmd == "render":
         return cmd_render(a)
+    if a.cmd == "check":
+        return cmd_check(a)
     try:
         return asyncio.run({"smoke": cmd_smoke, "reconstruct": cmd_reconstruct, "guesses": cmd_guesses}[a.cmd](a))
     except ModelError as e:
