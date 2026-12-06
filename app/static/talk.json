@@ -1,0 +1,204 @@
+{
+  "_how_to_edit": "All text and numbers of /talk and /talk/notes. Edit and reload the page. 'step' = how many right-arrow presses before the element shows (0 = shown when the slide opens). Bars are drawn from the numbers written in 'value' and 'text' ('5 of 27'); a line's 'bars' are drawn under it, each on one line. 'block' names are block IDs; their textures load from the local asset folder. 'states' are drawn in the app's marker outlines (likely, check, unsure). An 'emblem' is a small still scene beside a line. 'backdrop' is how much of the dusk landscape shows behind the slide: 'full' (sky, mountains, clouds, terrain), 'light' (sky, mountains at half opacity, terrain only in the corners) or 'minimal' (sky and the farthest mountains only); key B turns it off. 'background' is the page color (#RRGGBB); the fade over the landscape, the empty part of bars and block rows, the clouds and the purples of the sky and mountains are derived from it.",
+  "accent": "#f2a53a",
+  "background": "#2b2150",
+  "slides": [
+    {
+      "id": "title",
+      "backdrop": "full",
+      "layout": "title",
+      "heading": "Minecraft Block Identifier for Builders",
+      "lines": [
+        { "text": "Leland Weeks, INFO 693", "step": 0 }
+      ],
+      "credit": "Build: Crimson Hearth by WBuilds",
+      "scene": { "type": "model", "build": "crimson", "fallback_block": "red_sandstone",
+                 "caption": "3D model the tool built from 7 screenshots. The roof block is wrong." },
+      "time": "0:30",
+      "notes": "Hi, I'm Leland. My project is a Minecraft block identifier for builders. That house on the screen isn't a screenshot. My tool built it from 7 screenshots of someone else's build. It got the roof wrong, and I'll come back to that."
+    },
+    {
+      "id": "problem",
+      "backdrop": "light",
+      "layout": "top",
+      "heading": "The problem",
+      "lines": [
+        { "text": "You see a build you love. Which blocks is it made of?", "step": 0 },
+        { "text": "1,213 blocks. Many look almost the same.", "step": 1 }
+      ],
+      "scene": {
+        "type": "lookalikes",
+        "names_step": 2,
+        "rows": [
+          ["pale_oak_trapdoor", "birch_trapdoor", "iron_trapdoor"],
+          ["polished_tuff", "tuff_bricks", "stone_bricks", "andesite"]
+        ]
+      },
+      "time": "1:00",
+      "notes": "Here's the problem. You see a build online and you want to make it yourself, but you can't tell what the blocks are. There are over 1,200 blocks and a lot of them look almost the same. These three trapdoors. These four stones. With shaders on, it gets even harder."
+    },
+    {
+      "id": "design",
+      "backdrop": "light",
+      "heading": "The design",
+      "lines": [
+        { "text": "The builder asks. The AI points.", "step": 0 },
+        { "text": "Labels stay hidden.", "step": 1, "bullet": true },
+        { "text": "Three guesses, never one answer.", "step": 2, "bullet": true },
+        { "text": "Three states: likely right, check this, unsure.", "step": 3, "bullet": true }
+      ],
+      "scene": {
+        "type": "candidates",
+        "block": "polished_tuff",
+        "candidates": ["polished_tuff", "tuff_bricks", "stone_bricks"],
+        "candidates_step": 2,
+        "states": [
+          { "state": "likely", "label": "likely right" },
+          { "state": "check", "label": "check this" },
+          { "state": "unsure", "label": "unsure" }
+        ],
+        "states_step": 3
+      },
+      "time": "1:30",
+      "notes": "My design is the builder asks and the AI points. Labels are hidden until you ask. You never get one answer, you get three. And every answer has a state: likely right, check this, or unsure. The goal isn't to tell you the AI is right. It's to tell you where to look."
+    },
+    {
+      "id": "how",
+      "backdrop": "light",
+      "layout": "wide",
+      "heading": "How it works",
+      "caption": { "text": "Claude Fable 5.2, two calls per box, 3 runs.", "step": 2 },
+      "scene": {
+        "type": "flow",
+        "step": 1,
+        "block": "polished_tuff_stairs",
+        "material": "polished_tuff",
+        "labels": {
+          "box": "your box",
+          "views": "close-up + wider view",
+          "shape": "shape",
+          "material": "material",
+          "block": "block"
+        },
+        "states": [
+          { "state": "likely", "label": "likely right" },
+          { "state": "check", "label": "check this" },
+          { "state": "unsure", "label": "unsure" }
+        ]
+      },
+      "time": "1:30",
+      "notes": "How it works. You drag a box on a block. The model gets a close-up and a wider view. One call figures out the shape, like stairs or slab. Another figures out the material. Put those together and you get the block. It runs three times."
+    },
+    {
+      "id": "demo",
+      "backdrop": "full",
+      "layout": "center",
+      "heading": "Demo",
+      "time": "4:00",
+      "notes": "Let me show you.\n1. Upload the Crimson Hearth front screenshot. Point at the scope line.\n2. Box the door: likely right.\n3. Box the front step: unsure. Correct it to andesite_stairs.\n4. Box a shutter: iron_trapdoor. Pick pale_oak_trapdoor.\n5. Box a second shutter: now right, tagged.\n6. Open the inventory and copy the list.\n7. Open the cherry house project and rotate the 3D model.\n8. Correct \"upper walls\" to cherry_planks and press re-check.\n9. Open /evals and show the three charts."
+    },
+    {
+      "id": "accuracy",
+      "backdrop": "minimal",
+      "layout": "wide",
+      "heading": "Results: accuracy",
+      "lines": [
+        { "text": "Exact block right", "step": 0 }
+      ],
+      "scene": {
+        "type": "bars",
+        "groups": [
+          {
+            "step": 1,
+            "note": "(boxes used for tuning)",
+            "bars": [
+              { "label": "Haiku", "value": "5 of 27", "block": "copper_block" },
+              { "label": "Sonnet", "value": "11 of 27", "block": "iron_block" },
+              { "label": "Opus", "value": "12 of 27", "block": "gold_block" },
+              { "label": "Fable", "value": "19 of 27", "block": "diamond_block", "accent": true }
+            ]
+          },
+          {
+            "step": 2,
+            "bars": [
+              { "label": "Fresh boxes, same build", "value": "15 of 31", "block": "diamond_block", "accent": true }
+            ]
+          },
+          {
+            "step": 3,
+            "bars": [
+              { "label": "Second build, never seen", "value": "26 of 41", "block": "diamond_block", "accent": true }
+            ]
+          }
+        ]
+      },
+      "time": "1:30",
+      "notes": "Results. On the left are four models on the same 27 boxes. The small model got 5. The biggest got 19. Those were boxes I tuned on, so the real numbers are on the right. On fresh boxes it got 15 of 31. On a second build it had never seen, 26 of 41."
+    },
+    {
+      "id": "knows",
+      "backdrop": "minimal",
+      "heading": "Results: does it know when it is wrong?",
+      "lines": [
+        { "text": "Its own confidence: no.", "step": 1,
+          "bars": [{ "value": "26 of 27", "label": "flagged 26 of 27 boxes", "label_side": "right" }] },
+        { "text": "Three runs agreeing: caught 3 of 16 wrong answers.", "step": 2 },
+        { "text": "Score of 0.75 or more: right 26 of 26.", "step": 3 }
+      ],
+      "caption": { "text": "Small sample. Built on the same boxes.", "step": 4 },
+      "scene": { "type": "counts" },
+      "time": "1:30",
+      "notes": "The harder question is whether it knows when it's wrong. Its own confidence, no. The first version flagged 26 of 27 boxes, so the flag meant nothing. Running it three times and checking if they agree caught 3 of 16 wrong answers. It just repeats the same mistake. What did work is the score. When it was 0.75 or higher, it was right all 26 times. That's a small sample, and I built the rule on those same boxes."
+    },
+    {
+      "id": "labeling",
+      "backdrop": "minimal",
+      "heading": "Results: does labeling help?",
+      "lines": [
+        { "text": "Block types I had labeled: 9 of 10 right.", "step": 1 },
+        { "text": "From another build's labels: 10 → 13 of 16.", "step": 2,
+          "bars": [{ "value": "10 of 16", "label": "before" }, { "value": "13 of 16", "label": "after" }] },
+        { "text": "Block types I had not labeled: no gain; 51 → 45 of 83 with another build's labels.", "step": 3,
+          "bars": [{ "value": "51 of 83", "label": "before" }, { "value": "45 of 83", "label": "after" }] }
+      ],
+      "caption": { "text": "Labels help what you labeled.", "step": 4 },
+      "scene": { "type": "counts" },
+      "time": "1:30",
+      "notes": "My professor asked if labeling blocks helps future guesses. Yes, but only for what you labeled. For block types I'd already labeled, it got 9 of 10. Labels from another build helped too, 10 to 13. For block types I hadn't labeled there was no gain, and with another build's labels it got worse, 51 down to 45. So sharing is off by default."
+    },
+    {
+      "id": "course",
+      "backdrop": "light",
+      "heading": "What the course changed in the design",
+      "lines": [
+        { "text": "Show options, do not defend one answer", "source": "Miller, 2023", "step": 1,
+          "emblem": { "kind": "options", "blocks": ["polished_tuff", "tuff_bricks", "stone_bricks"] } },
+        { "text": "Act by confidence and cost of error", "source": "Horvitz, 1999", "step": 2,
+          "emblem": { "kind": "unsure", "blocks": ["polished_tuff"] } },
+        { "text": "Own the mistake after a correction", "source": "Mahmood et al., 2022", "step": 3,
+          "emblem": { "kind": "change", "blocks": ["iron_trapdoor", "pale_oak_trapdoor"] } },
+        { "text": "Sharing off by default", "source": "Kerry, 2020", "step": 4,
+          "emblem": { "kind": "off", "blocks": ["cherry_planks"] } }
+      ],
+      "scene": { "type": "emblems" },
+      "time": "1:00",
+      "notes": "Four things from the course changed the design. Miller says show options, don't defend one answer. That's the three guesses. Horvitz says act based on confidence and what an error costs. That's the three states. Mahmood says own the mistake. So after a correction it says \"I had that wrong.\" And from the privacy week, sharing is off unless you turn it on."
+    },
+    {
+      "id": "limits",
+      "backdrop": "full",
+      "heading": "Limits and next",
+      "lines": [
+        { "text": "Two builds, one builder's screenshots.", "step": 1 },
+        { "text": "Nothing checks the 3D shape.", "step": 2 },
+        { "text": "About 11 cents per box.", "step": 3 },
+        { "text": "Next: test with real builders.", "step": 4, "accent": true }
+      ],
+      "footer": "Built with Claude (Anthropic). Screenshots: WBuilds.",
+      "scene": { "type": "model", "build": "crimson", "fallback_block": "red_sandstone", "dim": true,
+                 "caption": "3D model the tool built from 7 screenshots. The roof block is wrong." },
+      "time": "1:00",
+      "notes": "Limits. It's two builds from one builder. Nothing checks the 3D shape, which is why the roof is wrong. It costs about 11 cents a box. The next step is testing with real builders. Thanks."
+    }
+  ]
+}
