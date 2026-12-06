@@ -11,16 +11,15 @@
       "lines": [
         { "text": "Leland Weeks, INFO 693", "step": 0 }
       ],
-      "credit": "Build: Crimson Hearth by WBuilds",
       "scene": { "type": "model", "build": "crimson", "fallback_block": "red_sandstone",
                  "caption": "3D model the tool built from 7 screenshots. The roof block is wrong.",
                  "original": { "image": "samples/real_Screenshot_2026-11-02_at_9_13_28_AM.png",
-                               "label": "The original build, by WBuilds",
+                               "label": "The original build",
                                "model_label": "What the tool built from 7 screenshots",
                                "note": "The roof block is wrong.", "frame": [990, 170, 380], "model": [1650, 360, 2.7] },
                  "pause": 3 },
       "time": "0:30",
-      "notes": "Hi, I'm Leland. My project is a Minecraft block identifier for builders. That house on the screen isn't a screenshot. My tool built it from 7 screenshots of someone else's build. It got the roof wrong, and I'll come back to that."
+      "notes": "Hi, I'm Leland. My project is a Minecraft block identifier for builders. On the left is a real build by WBuilds. On the right is what my tool built from 7 screenshots of it. The shape is close, and it got the roof wrong. I'll come back to that."
     },
     {
       "id": "problem",
@@ -199,11 +198,11 @@
         { "text": "About 11 cents per box.", "step": 3 },
         { "text": "Next: test with real builders.", "step": 4, "accent": true }
       ],
-      "footer": "Built with Claude (Anthropic). Screenshots: WBuilds.",
+      "footer": "Built with Claude (Anthropic).",
       "scene": { "type": "model", "build": "crimson", "fallback_block": "red_sandstone", "dim": true,
                  "caption": "3D model the tool built from 7 screenshots. The roof block is wrong.",
                  "original": { "image": "samples/real_Screenshot_2026-11-02_at_9_13_28_AM.png",
-                               "label": "The original build, by WBuilds",
+                               "label": "The original build",
                                "model_label": "What the tool built from 7 screenshots",
                                "note": "The roof block is wrong.", "frame": [1000, 190, 300], "model": [1640, 340, 2.2] },
                  "pause": 3 },

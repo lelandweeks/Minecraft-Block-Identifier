@@ -33,9 +33,9 @@ def test_ten_slides_each_with_notes():
     assert all(s.get("heading") and s.get("notes") for s in SLIDES)
 
 
-# Over 30 on request (5 Dec 2026): "before"/"after" on two rows of bars, the model caption under the 3D model, and
-# the labels under the real build and the model beside it.
-OVER_30 = {"labeling": 34, "limits": 41}
+# Over 30 on request (5 Dec 2026): "before"/"after" on two rows of bars, and the labels under the real build and
+# the 3D model beside it.
+OVER_30 = {"labeling": 34, "limits": 37}
 
 
 def test_at_most_30_words_per_slide():
@@ -45,7 +45,6 @@ def test_at_most_30_words_per_slide():
 def test_model_caption_on_first_and_last_slide():
     caption = "3D model the tool built from 7 screenshots. The roof block is wrong."
     assert [s["id"] for s in SLIDES if (s.get("scene") or {}).get("caption") == caption] == ["title", "limits"]
-    assert "WBuilds" in SLIDES[0]["credit"] and "WBuilds" in SLIDES[-1]["footer"]
 
 
 def test_states_use_the_app_outlines():
@@ -97,7 +96,7 @@ def test_demo_slide_shows_the_backdrop_not_drifting_blocks():
 def test_original_build_beside_the_model_on_first_and_last_slide():
     for s in (SLIDES[0], SLIDES[-1]):
         o = s["scene"]["original"]
-        assert o["label"] == "The original build, by WBuilds"
+        assert o["label"] == "The original build"
         assert o["model_label"] == "What the tool built from 7 screenshots" and o["note"] == "The roof block is wrong."
         assert o["image"].startswith("samples/") and len(o["frame"]) == 3 and len(o["model"]) == 3
         assert s["scene"]["pause"] == 3
