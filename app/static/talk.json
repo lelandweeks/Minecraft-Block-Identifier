@@ -1,5 +1,5 @@
 {
-  "_how_to_edit": "All text and numbers of /talk and /talk/notes. Edit and reload the page. 'step' = how many right-arrow presses before the element shows (0 = shown when the slide opens). Bars are drawn from the numbers written in 'value' and 'text' ('5 of 27'); a line's 'bars' are drawn under it, each on one line. 'block' names are block IDs; their textures load from the local asset folder. 'states' are drawn in the app's marker outlines (likely, check, unsure). An 'emblem' is a small still scene beside a line. 'backdrop' is how much of the dusk landscape shows behind the slide: 'full' (sky, mountains, clouds, terrain), 'light' (sky, mountains at half opacity, terrain only in the corners) or 'minimal' (sky and the farthest mountains only); key B turns it off. 'background' is the page color (#RRGGBB); the fade over the landscape, the empty part of bars and block rows, the clouds and the purples of the sky and mountains are derived from it.",
+  "_how_to_edit": "All text and numbers of /talk and /talk/notes. Edit and reload the page. 'step' = how many right-arrow presses before the element shows (0 = shown when the slide opens). Bars are drawn from the numbers written in 'value' and 'text' ('5 of 27'); a line's 'bars' are drawn under it, each on one line. 'block' names are block IDs; their textures load from the local asset folder. 'states' are drawn in the app's marker outlines (likely, check, unsure). An 'emblem' is a small still scene beside a line. 'backdrop' is how much of the dusk landscape shows behind the slide: 'full' (sky, mountains, clouds, terrain), 'light' (sky, mountains at half opacity, terrain only in the corners) or 'minimal' (sky and the farthest mountains only); key B turns it off. A model scene's 'original' shows the real build beside the 3D model: 'image' is the screenshot's path in this repository (under samples/ or the projects folder; it is read at runtime and never committed), 'frame' is [x, y, size] of the framed screenshot and 'model' is [x, y, radius] of the model beside it (px on the 1920 x 1080 stage; radius in scene units); without the file the model shows alone with its 'caption'. 'pause' is how many seconds the model rests facing front on each turn. 'background' is the page color (#RRGGBB); the fade over the landscape, the empty part of bars and block rows, the clouds and the purples of the sky and mountains are derived from it.",
   "accent": "#f2a53a",
   "background": "#2b2150",
   "slides": [
@@ -11,11 +11,15 @@
       "lines": [
         { "text": "Leland Weeks, INFO 693", "step": 0 }
       ],
-      "credit": "Build: Crimson Hearth by WBuilds",
       "scene": { "type": "model", "build": "crimson", "fallback_block": "red_sandstone",
-                 "caption": "3D model the tool built from 7 screenshots. The roof block is wrong." },
+                 "caption": "3D model the tool built from 7 screenshots. The roof block is wrong.",
+                 "original": { "image": "samples/real_Screenshot_2026-11-02_at_9_13_28_AM.png",
+                               "label": "The original build",
+                               "model_label": "What the tool built from 7 screenshots",
+                               "note": "The roof block is wrong.", "frame": [990, 170, 380], "model": [1650, 360, 2.7] },
+                 "pause": 3 },
       "time": "0:30",
-      "notes": "Hi, I'm Leland. My project is a Minecraft block identifier for builders. That house on the screen isn't a screenshot. My tool built it from 7 screenshots of someone else's build. It got the roof wrong, and I'll come back to that."
+      "notes": "Hi, I'm Leland. My project is a Minecraft block identifier for builders. On the left is a real build by WBuilds. On the right is what my tool built from 7 screenshots of it. The shape is close, and it got the roof wrong. I'll come back to that."
     },
     {
       "id": "problem",
@@ -194,9 +198,14 @@
         { "text": "About 11 cents per box.", "step": 3 },
         { "text": "Next: test with real builders.", "step": 4, "accent": true }
       ],
-      "footer": "Built with Claude (Anthropic). Screenshots: WBuilds.",
+      "footer": "Built with Claude (Anthropic).",
       "scene": { "type": "model", "build": "crimson", "fallback_block": "red_sandstone", "dim": true,
-                 "caption": "3D model the tool built from 7 screenshots. The roof block is wrong." },
+                 "caption": "3D model the tool built from 7 screenshots. The roof block is wrong.",
+                 "original": { "image": "samples/real_Screenshot_2026-11-02_at_9_13_28_AM.png",
+                               "label": "The original build",
+                               "model_label": "What the tool built from 7 screenshots",
+                               "note": "The roof block is wrong.", "frame": [1000, 190, 300], "model": [1640, 340, 2.2] },
+                 "pause": 3 },
       "time": "1:00",
       "notes": "Limits. It's two builds from one builder. Nothing checks the 3D shape, which is why the roof is wrong. It costs about 11 cents a box. The next step is testing with real builders. Thanks."
     }

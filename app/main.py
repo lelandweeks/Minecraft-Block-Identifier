@@ -17,7 +17,7 @@ from PIL import Image, UnidentifiedImageError
 from app import (assets, demo, fixture, library, light, lookup, markers, matlookup, memory, pipeline, projects, realfix, recheck,
                  shapes, states)
 from app.client import PRICES, BudgetExceeded, ModelClient, ModelError
-from app.config import ConfigError, settings
+from app.config import REPO_ROOT, ConfigError, settings
 from app.verify import analyze, identify_crop
 
 STATIC = Path(__file__).parent / "static"
@@ -578,6 +578,27 @@ def talk_model(build: str) -> dict:
         return view.saved_model(build)
     except Exception:   # a saved file this version cannot read: the page falls back to a plain block
         raise HTTPException(404, "The saved model could not be read.")
+
+
+TALK_IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+@app.get("/api/talk/original/{slide_id}")
+def talk_original(slide_id: str) -> FileResponse:
+    """The screenshot of the real build shown beside the 3D model on a slide: the file talk.json names in that
+    slide's scene ("original": {"image": ...}, relative to the repository), read at runtime from samples/ or the
+    projects folder. Both are git-ignored: the screenshot is the builder's work and is never committed. 404 when it
+    is missing or anywhere else; the page then shows the model alone."""
+    deck = json.loads((STATIC / "talk.json").read_text())
+    slide = next((s for s in deck.get("slides", []) if s.get("id") == slide_id), None)
+    rel = (((slide or {}).get("scene") or {}).get("original") or {}).get("image")
+    if not isinstance(rel, str) or not rel:
+        raise HTTPException(404, "This slide names no screenshot.")
+    path = (REPO_ROOT / rel).resolve()
+    roots = [(REPO_ROOT / "samples").resolve(), projects.PROJECTS_DIR.resolve()]
+    if path.suffix.lower() not in TALK_IMAGE_TYPES or not any(path.is_relative_to(r) for r in roots) or not path.is_file():
+        raise HTTPException(404, "The screenshot is not on this machine.")
+    return FileResponse(path, headers={"Cache-Control": "no-store"})
 
 
 # ---------- shape-wall fixture page ----------
