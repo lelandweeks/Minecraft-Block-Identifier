@@ -32,6 +32,13 @@ over it. No model calls.
   `full` (slides 1, 5, 10; the only ones with clouds, and only clouds with no content within 80 px), `light`
   (2, 3, 4, 9: mountains at half opacity, terrain only in the outer corners), `minimal` (6, 7, 8: the gradient and
   the farthest mountains only). A missing texture is drawn in a flat color.
+- **The original build beside the model (slides 1 and 10):** the real Crimson Hearth front screenshot in a thin
+  light frame, the same height as the 3D model (smaller on slide 10), labeled "The original build, by WBuilds" and
+  "What the tool built from 7 screenshots", with "The roof block is wrong." under the model. The screenshot is the
+  builder's work and is never committed: talk.json names its path (`"original": {"image": ...}` in the model
+  scene, under `samples/` or the projects folder) and `/api/talk/original/<slide>` reads it at runtime. Without
+  the file the model shows alone with its caption, as before. The model rests facing front for 3 seconds on each
+  turn (`"pause"`), starting there when the slide opens.
 - **Background color:** `"background"` in talk.json (now `#2b2150`, a deep purple). The page, the 3D scene, the fade
   over the landscape and the slide-number pill use it; the empty part of bars and block rows (a darker purple), the
   clouds and the purples of the sky and mountains are derived from it (`palette()` in talk_backdrop.js).

@@ -49,8 +49,8 @@ CHECK_JS = """
   const de = document.documentElement;
   if (de.scrollWidth > innerWidth || de.scrollHeight > innerHeight) out.push("the page scrolls");
   const cur = document.querySelector(".slide.cur");
-  const els = [...cur.querySelectorAll("h1, .line, .caption, .figcap, .credit, .footer, .lbl")]
-    .filter((e) => parseFloat(getComputedStyle(e).opacity) > 0.05 && e.textContent.trim());
+  const els = [...cur.querySelectorAll("h1, .line, .caption, .figcap, .credit, .footer, .lbl, .plabel")]
+    .filter((e) => parseFloat(getComputedStyle(e).opacity) > 0.05 && e.textContent.trim() && e.getClientRects().length);
   const name = (e) => JSON.stringify(e.textContent.trim().slice(0, 40));
   const rects = els.map((e) => e.getBoundingClientRect());
   els.forEach((e, i) => {

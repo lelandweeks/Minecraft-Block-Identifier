@@ -34,6 +34,12 @@
   .figcap { position:absolute; left:calc(1004 * var(--u)); top:calc(685 * var(--u)); width:calc(880 * var(--u)); margin:0;
             font-size:calc(42 * var(--u)); line-height:1.3; text-align:center; }
   .figcap span { display:block; }
+  /* the real build's screenshot beside the 3D model (slides 1 and 10), a label under each (talk.js places them) */
+  .pframe { position:absolute; box-sizing:border-box; object-fit:cover; border:calc(3 * var(--u)) solid rgba(236,235,230,.85); }
+  .plabel { position:absolute; margin:0; font-size:calc(30 * var(--u)); line-height:1.3; white-space:nowrap;
+            transform:translateX(-50%); }   /* one line, centered on its column */
+  .plabel.note { font-size:calc(42 * var(--u)); }
+  .pair[hidden], .figcap[hidden] { display:none; }
   .credit, .footer { position:absolute; margin:0; color:var(--muted); font-size:calc(22 * var(--u)); line-height:1.3; }
   /* the credit (slide 1) under the name and the footer (slide 10) under the lines, so the bottom of the slide is free
      for the backdrop */
