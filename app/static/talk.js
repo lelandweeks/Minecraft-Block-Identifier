@@ -2,7 +2,7 @@
 // next. Text is HTML on a 16:9 stage over the canvas. All text and numbers come from /static/talk.json; bars and
 // block grids are drawn from the numbers written there. Textures (/api/textures/<id>.png) and the saved 3D model
 // (/api/talk/model/<build>) are read from the local folders at runtime; when one is missing the block is drawn in a
-// plain colour. Behind it all, the backdrop (/static/talk_backdrop.js) at the level each slide names in "backdrop".
+// plain color. Behind it all, the backdrop (/static/talk_backdrop.js) at the level each slide names in "backdrop".
 // No model calls.
 //
 // Keys: right / left arrow (also PageDown / PageUp, Space) = next / previous step or slide, Home, End, F = full
@@ -10,12 +10,14 @@
 // /talk?fps shows the frame rate next to the slide number.
 import * as THREE from "three";
 import { cellBoxes, mergeBoxes, TINT } from "/static/model3d.js";
-import { createBackdrop } from "/static/talk_backdrop.js";
+import { createBackdrop, palette } from "/static/talk_backdrop.js";
 
 const FOV = 30, CAM_Z = 20;                       // at z = 0 the 16:9 stage is VW x VH scene units
 const VH = 2 * CAM_Z * Math.tan(THREE.MathUtils.degToRad(FOV / 2)), VW = VH * 16 / 9;
 const SPACING = 36, MOVE_S = 0.7, REVEAL_S = 0.45;
-const BG = 0x14161a, CELL_OFF = 0x3a3f48, PLAIN = 0xcfd2d6, LINE = 0x5a606b;
+const PLAIN = 0xcfd2d6, LINE = 0x5a606b;
+// the page background (talk.json "background") and the empty cells of bars and block rows, derived from it
+let BG = 0x2b2150, CELL_OFF = palette(BG).empty;
 
 const stage = document.getElementById("stage"), hud = document.getElementById("hud"), err = document.getElementById("err");
 const canvas = document.getElementById("gl");
@@ -45,7 +47,7 @@ function parseCount(text) {
   return m ? { from: +m[1], to: +m[1], of: +m[2] } : null;
 }
 
-// ---------- block materials: a plain colour at once, the texture when (and if) it arrives ----------
+// ---------- block materials: a plain color at once, the texture when (and if) it arrives ----------
 const FALLBACK = {
   pale_oak_trapdoor: 0xe3d9d3, birch_trapdoor: 0xd7c98d, iron_trapdoor: 0xcacaca, pale_oak_planks: 0xe3d9d3,
   polished_tuff: 0x636b68, polished_tuff_stairs: 0x636b68, tuff_bricks: 0x5f6764, stone_bricks: 0x7b7b7b,
@@ -70,12 +72,12 @@ function blockMat(id, dim = 1) {
       mat.map = t; mat.alphaTest = 0.1; mat.side = THREE.DoubleSide;
       mat.color.set(TINT.test(id) ? 0x86c45a : 0xffffff).multiplyScalar(dim);
       mat.needsUpdate = true;
-    }, undefined, () => {});   // missing texture: the plain colour stays
+    }, undefined, () => {});   // missing texture: the plain color stays
   }
   return mat;
 }
 const geoCache = new Map();
-function shapeGeo(kind) {   // unit block centred on the origin
+function shapeGeo(kind) {   // unit block centered on the origin
   if (geoCache.has(kind)) return geoCache.get(kind);
   const boxes = {
     cube: [[-0.5, -0.5, -0.5, 0.5, 0.5, 0.5]],
@@ -300,7 +302,7 @@ function loadModel(build) {
   }
   return modelCache.get(build);
 }
-// The saved model as one group, centred on the origin and scaled to fit; null when the data is unusable.
+// The saved model as one group, centered on the origin and scaled to fit; null when the data is unusable.
 function modelGroup(model, dim) {
   if (!model || !Array.isArray(model.voxels) || !model.voxels.length || !Array.isArray(model.parts)) return null;
   const occ = new Map();
@@ -333,8 +335,8 @@ function yOfLine(p, at = 0.5) {
   const box = p.parentElement, H = stage.clientHeight || 1;
   return (0.5 - (box.offsetTop + p.offsetTop + p.offsetHeight * at) / H) * VH;
 }
-// Centre a slide's lines in the room between its heading and its caption (or the bottom of the slide).
-function centreLines(s, top = 190) {
+// Center a slide's lines in the room between its heading and its caption (or the bottom of the slide).
+function centerLines(s, top = 190) {
   const box = s.el.querySelector(".lines");
   if (!box) return;
   const u = (stage.clientHeight || 1) / 1080, cap = s.el.querySelector(".caption");
@@ -342,7 +344,7 @@ function centreLines(s, top = 190) {
   box.style.top = `${Math.max(top * u, (top * u + bottom - box.offsetHeight) / 2).toFixed(1)}px`;
 }
 
-// The 3D model on slides 1 and 10: centred at (1444, MODEL_Y) px, turning inside a sphere of MODEL_R units, over its
+// The 3D model on slides 1 and 10: centered at (1444, MODEL_Y) px, turning inside a sphere of MODEL_R units, over its
 // caption (.figcap in talk.html, which starts just under that sphere).
 const MODEL_Y = 360, MODEL_R = 3.6;
 SCENES.model = (s, sc) => {
@@ -622,7 +624,7 @@ SCENES.emblems = (s, sc) => {
     items.push({ g, pos, ln });
   });
   s.layouts.push(() => {
-    centreLines(s, 220);   // room above the first scene
+    centerLines(s, 220);   // room above the first scene
     for (const it of items) {
       const y = yOfLine(it.ln._el);
       it.g.position.set(cx, y, 0);
@@ -718,7 +720,7 @@ function frame(now) {
     if (s === slides[cur]) s.placeLabels(rect);
   }
   if (bandsDirty) { bandsDirty = false; computeBands(); }
-  // the backdrop first (its scene clears the canvas to the page colour)
+  // the backdrop first (its scene clears the canvas to the page color)
   backdrop.update(t, dt, camera.position.x / SPACING);
   renderer.render(backdrop.scene, backdrop.camera);
   renderer.clearDepth();
@@ -734,6 +736,11 @@ async function start() {
   } catch (e) {
     err.textContent = `Could not read /static/talk.json (${e.message}). Fix the file and reload.`;
     return;
+  }
+  if (/^#[0-9a-f]{6}$/i.test(deck.background || "")) {
+    BG = parseInt(deck.background.slice(1), 16);
+    CELL_OFF = palette(BG).empty;
+    document.documentElement.style.setProperty("--bg", deck.background);
   }
   if (deck.accent) {
     document.documentElement.style.setProperty("--accent", deck.accent);

@@ -7,13 +7,14 @@ For 1920x1080 and 1280x720 it opens every slide with all of its steps shown, sav
 samples/talk/<width>x<height>/slide_<nn>.png (samples/ is git-ignored) and checks that
   - no text leaves the 16:9 stage, is cut off, or overlaps other text, and the page does not scroll;
   - every line of text is at least 7:1 against what is behind it (measured on a shot with the text made
-    invisible: each pixel inside the text's line box against the text colour; the lowest is printed);
+    invisible: each pixel inside the text's line box against the text color; the lowest is printed);
   - the backdrop changes what is behind text by at most 15% (1.15:1 contrast, pixel by pixel, backdrop on vs off);
   - no backdrop pixel shows where the slide draws anything (its scene, bars, labels or text): a backdrop-only shot
-    must be the page colour wherever a backdrop-off shot is not;
-  - the backdrop is one horizon band: in the backdrop-only shot nothing but the clouds differs from the page colour
+    must be the page color wherever a backdrop-off shot is not;
+  - the backdrop is one horizon band: in the backdrop-only shot nothing but the clouds differs from the page color
     above the band's top, and that top is at least 40 px (at 1080p) below the lowest pixel the slide draws;
-  - the terrain stays inside the band.
+  - the terrain stays inside the band;
+  - the mountain layers, farthest lightest, are each at least 1.08:1 from the background and from the next layer.
 It prints, per slide, the band's height or "thin glow".
 The clock is frozen for the shots so that every shot of a slide shows the same frame. Exit code 1 when a check
 fails. tests/test_talk.py runs the same checks."""
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import os
 import sys
 from pathlib import Path
@@ -32,7 +34,10 @@ from app.config import REPO_ROOT
 
 SIZES = ((1920, 1080), (1280, 720))
 OUT = REPO_ROOT / "samples" / "talk"
-BG = np.array([0x14, 0x16, 0x1A])
+# the page background, as talk.json sets it
+BG = np.array([int(json.loads((REPO_ROOT / "app" / "static" / "talk.json").read_text())["background"][i:i + 2], 16)
+               for i in (1, 3, 5)])
+MIN_LAYER_CONTRAST = 1.08
 MIN_TEXT_CONTRAST = 7.0
 MAX_BACKDROP_UNDER_TEXT = 1.15
 MIN_GAP = 40          # px at 1080p between the lowest content and the band
@@ -65,7 +70,7 @@ CHECK_JS = """
 
 
 # Runs in the page: every run of text on the slide that is showing (and the slide number), in viewport px, with its
-# colour. Line boxes of the text nodes themselves, so a bullet square or a bar beside the text is not part of it.
+# color. Line boxes of the text nodes themselves, so a bullet square or a bar beside the text is not part of it.
 TEXT_JS = """
 () => {
   const cur = document.querySelector(".slide.cur"), stage = document.getElementById("stage"), out = [];
@@ -104,7 +109,7 @@ def _ratio(a, b):
 
 
 def _cut(img, box):
-    """The pixels whose centres lie inside box (viewport px)."""
+    """The pixels whose centers lie inside box (viewport px)."""
     h, w = img.shape[:2]
     x0, y0 = max(0, round(box[0])), max(0, round(box[1]))
     x1, y1 = min(w, round(box[2])), min(h, round(box[3]))
@@ -147,7 +152,7 @@ def backdrop_checks(pg, label: str, stats: dict) -> list[str]:
     for t in texts:                                     # the slide number has its own solid background
         if t["hud"] and (sl := _cut(drawn, t["box"])) is not None:
             drawn[sl[0].start - 12:sl[0].stop + 12, sl[1].start - 16:sl[1].stop + 16] = False
-    shows = (np.abs(back - BG).max(axis=2) > 6)         # where the backdrop is not the page colour
+    shows = (np.abs(back - BG).max(axis=2) > 6)         # where the backdrop is not the page color
     n = int((drawn & shows).sum())
     stats["overlap_px"] += n
     if n:
@@ -185,6 +190,24 @@ def backdrop_checks(pg, label: str, stats: dict) -> list[str]:
     return out
 
 
+def layer_checks(pal: dict, stats: dict) -> list[str]:
+    """Mountain colors: far to near, each darker than the one before and at least 1.08:1 from the background and
+    from its neighbor."""
+    rgb = lambda c: np.array([(c >> 16) & 255, (c >> 8) & 255, c & 255], dtype=float)
+    bg, layers = _lum(rgb(pal["background"])), [_lum(rgb(c)) for c in pal["mountains"]]
+    vs_bg = [float(_ratio(m, bg)) for m in layers]
+    vs_next = [float(_ratio(a, b)) for a, b in zip(layers, layers[1:])]
+    stats["layers"] = (vs_bg, vs_next)
+    out = []
+    if any(a <= b for a, b in zip(layers, layers[1:])):
+        out.append("mountain layers: the farthest is not the lightest, then each darker")
+    out += [f"mountain layer {k + 1} is {c:.3f}:1 from the background (at least {MIN_LAYER_CONTRAST})"
+            for k, c in enumerate(vs_bg) if c < MIN_LAYER_CONTRAST]
+    out += [f"mountain layers {k + 1} and {k + 2} are {c:.3f}:1 apart (at least {MIN_LAYER_CONTRAST})"
+            for k, c in enumerate(vs_next) if c < MIN_LAYER_CONTRAST]
+    return out
+
+
 def launch(pw):
     """Chrome when installed; else the browser at TALK_CHROME; else Playwright's own Chromium."""
     args = ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
@@ -203,7 +226,7 @@ def run(browser, url: str, out: Path | None = OUT, stats: dict | None = None) ->
     problems = []
     if stats is None:
         stats = {}
-    stats.update(min_contrast=(99.0, ""), max_under_text=1.0, overlap_px=0, min_gap=9999.0, bands={})
+    stats.update(min_contrast=(99.0, ""), max_under_text=1.0, overlap_px=0, min_gap=9999.0, bands={}, layers=None)
     for w, h in SIZES:
         pg = browser.new_page(viewport={"width": w, "height": h})
         errors = []
@@ -223,6 +246,8 @@ def run(browser, url: str, out: Path | None = OUT, stats: dict | None = None) ->
                 d.mkdir(parents=True, exist_ok=True)
                 pg.screenshot(path=str(d / f"slide_{i + 1:02d}.png"))
             problems += backdrop_checks(pg, f"{w}x{h} slide {i + 1}", stats)
+            if stats["layers"] is None:
+                problems += layer_checks(pg.evaluate("window.talk.backdrop().palette"), stats)
         problems += [f"{w}x{h}: page error: {e}" for e in errors]
         pg.close()
     return problems
@@ -250,6 +275,10 @@ def main() -> int:
     print(f"Lowest text contrast: {stats['min_contrast'][0]:.2f}:1 ({stats['min_contrast'][1]})")
     print(f"Largest backdrop change behind text: {stats['max_under_text']:.3f}:1 (at most {MAX_BACKDROP_UNDER_TEXT})")
     print(f"Backdrop pixels behind slide content: {stats['overlap_px']}")
+    if stats["layers"]:
+        vs_bg, vs_next = stats["layers"]
+        print("Mountain layers (far to near) against the background: " + ", ".join(f"{c:.2f}:1" for c in vs_bg)
+              + "; between neighbors: " + ", ".join(f"{c:.2f}:1" for c in vs_next))
     print(f"Smallest gap between content and backdrop: {stats['min_gap']:.0f} px at 1080p (at least {MIN_GAP})")
     for k, v in sorted(stats["bands"].items(), key=lambda kv: int(kv[0])):
         print(f"  slide {int(k):2d}: " + ", ".join(f"{size} {what}" for size, what in v.items()))

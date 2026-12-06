@@ -75,6 +75,10 @@ def test_steps_have_no_gaps():
         assert steps | {0} == set(range(max(steps) + 1)), s["id"]
 
 
+def test_background_is_one_setting():
+    assert re.fullmatch(r"#[0-9a-fA-F]{6}", DECK["background"])
+
+
 def test_backdrop_level_per_slide():
     # full: sky, mountains, clouds, terrain; light: mountains at half opacity; minimal: gradient and far mountains
     levels = {i + 1: s.get("backdrop") for i, s in enumerate(SLIDES)}

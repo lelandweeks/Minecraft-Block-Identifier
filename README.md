@@ -31,11 +31,14 @@ over it. No model calls.
   under 90 px shows only a thin horizon glow along the bottom edge. Each slide sets `"backdrop"` in talk.json:
   `full` (slides 1, 5, 10; the only ones with clouds, and only clouds with no content within 80 px), `light`
   (2, 3, 4, 9: mountains at half opacity, terrain only in the outer corners), `minimal` (6, 7, 8: the gradient and
-  the farthest mountains only). A missing texture is drawn in a flat colour.
+  the farthest mountains only). A missing texture is drawn in a flat color.
+- **Background color:** `"background"` in talk.json (now `#2b2150`, a deep purple). The page, the 3D scene, the fade
+  over the landscape and the slide-number pill use it; the empty part of bars and block rows (a darker purple), the
+  clouds and the purples of the sky and mountains are derived from it (`palette()` in talk_backdrop.js).
 - **Speaker notes:** `/talk/notes`, plain text for printing.
 - **Nothing is committed for it:** block textures come from `/api/textures/<id>.png` and the Crimson Hearth model
   from `samples/model3d/crimson/model.json` (`/api/talk/model/crimson`) at runtime. When one is missing, the
-  block is drawn in a plain colour and the slide still works.
+  block is drawn in a plain color and the slide still works.
 - **Screenshots and checks:** `python3.11 -m tests.talk_shots` saves every slide at 1920x1080 and 1280x720 to
   `samples/talk/` (git-ignored) and fails if any text leaves its slide, is cut off or overlaps; if any text is
   under 7:1 against what is behind it; if the backdrop changes what is behind text by more than 1.15:1; if any

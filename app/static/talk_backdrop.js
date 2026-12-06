@@ -1,11 +1,11 @@
 // The backdrop of /talk: an original dusk landscape drawn in code from flat shapes and the local block textures.
-// It has its own orthographic camera (1 unit = 1 px of a 1920 x 1080 stage, origin at the stage centre) and is drawn
+// It has its own orthographic camera (1 unit = 1 px of a 1920 x 1080 stage, origin at the stage center) and is drawn
 // before the slides' scene, behind everything.
 //
 // One horizon band per slide. talk.js gives the boxes of everything on the slide (text, labels, charts, bars, the 3D
 // scene) with every step shown; the band starts 40 px below the lowest of them and runs to the bottom edge, across
 // the full width. Nothing of the backdrop is drawn above that line (only the clouds, below). Over the first 120 px
-// of the band one full-width fade goes from the page colour to clear. A band under 90 px shows only a thin horizon
+// of the band one full-width fade goes from the page color to clear. A band under 90 px shows only a thin horizon
 // glow along the bottom edge.
 //   sky        a gradient (deep purple, a thin warm pink-orange band), fitted into the band
 //   mountains  4 layers of flat stair-stepped silhouettes (16 px steps), lighter toward the horizon, scaled into
@@ -16,7 +16,7 @@
 //   clouds     flat stepped strips near the top corners, very low contrast, drifting slowly; on "full" slides only,
 //              and only those with no content within 80 px
 // Levels (talk.json "backdrop"): full = all of it; light = mountains at half opacity, terrain only in the corners,
-// no clouds; minimal = the farthest mountain layer only. Missing textures are drawn in flat colours.
+// no clouds; minimal = the farthest mountain layer only. Missing textures are drawn in flat colors.
 import * as THREE from "three";
 
 const STEP = 16;                  // mountain steps, px at 1080p
@@ -33,18 +33,35 @@ const RATE = 5;                   // how fast things change (1/s)
 
 // The landscape is drawn for a band from REF_TOP to the bottom (1080) and scaled into each slide's band.
 const REF_TOP = 702, REF_H = 1080 - REF_TOP;
-const SKY = [   // [stage y from the top in px, colour]
-  [702, 0x14161a], [792, 0x211a30], [842, 0x3f2952], [868, 0x8a4d74], [884, 0xd9826c], [894, 0xe9a06e],
-  [906, 0xb56478], [940, 0x5a3c6c], [1080, 0x3a2a52],
+// Colors. Everything purple is derived from the page background (talk.json "background"), so a new background keeps
+// the landscape in step: mix(bg, LAVENDER, t) lightens it, mix(bg, black, t) darkens it. The warm band is fixed.
+const LAVENDER = 0xc8b4f0;
+export function mix(a, b, t) {
+  const ch = (v, k) => (v >> k) & 255, m = (k) => Math.round(ch(a, k) + (ch(b, k) - ch(a, k)) * t);
+  return (m(16) << 16) | (m(8) << 8) | m(0);
+}
+// bg: 0xRRGGBB -> every color the backdrop and the slides' empty cells use
+export function palette(bg) {
+  return {
+    background: bg,
+    fade: bg,                                   // the fade over the top of the band is the background itself
+    empty: mix(bg, 0x000000, 0.3),              // the empty part of bars and block rows: a darker purple
+    cloud: mix(bg, 0xffffff, 0.05),             // very low contrast
+    thin: mix(bg, 0xc0607a, 0.45),              // the bottom of the thin horizon glow
+    sky: [   // [stage y from the top in px, color], in the reference band
+      [702, bg], [792, mix(bg, LAVENDER, 0.1)], [842, mix(bg, 0x8a4d9a, 0.55)], [868, 0x9a5078], [884, 0xe0866c],
+      [894, 0xeea270], [906, 0xc06878], [940, mix(bg, LAVENDER, 0.35)], [1080, mix(bg, LAVENDER, 0.22)],
+    ],
+    // far to near: the farthest lightest; each at least 1.08:1 from the background and from the next
+    mountains: [0.44, 0.3, 0.18, 0.08].map((t) => mix(bg, LAVENDER, t)),
+  };
+}
+const MOUNTAINS = [   // far to near: top range (stage y px), drift (px/s), shift per slide (px)
+  { top: [764, 904], drift: 2.5, shift: 30, seed: 11 },
+  { top: [832, 962], drift: 5, shift: 60, seed: 23 },
+  { top: [900, 1012], drift: 8, shift: 100, seed: 37 },
+  { top: [962, 1052], drift: 12, shift: 150, seed: 53 },
 ];
-const MOUNTAINS = [   // far to near: colour, top range (stage y px), drift (px/s), shift per slide (px)
-  { color: 0x5b4278, top: [764, 904], drift: 2.5, shift: 30, seed: 11 },
-  { color: 0x47325f, top: [832, 962], drift: 5, shift: 60, seed: 23 },
-  { color: 0x37284c, top: [900, 1012], drift: 8, shift: 100, seed: 37 },
-  { color: 0x291e3a, top: [962, 1052], drift: 12, shift: 150, seed: 53 },
-];
-const THIN_GLOW = 0x4a2c4e;       // the bottom colour of the thin glow
-const CLOUD = 0x1f2231;
 const CLOUD_SWAY = 46;            // how far a cloud drifts either way (px)
 const CLOUD_SHIFT = 14;           // and how far it moves per slide
 const CLOUDS = [   // stage px: left edge, bottom, widths of the stacked rows (bottom row first)
@@ -121,7 +138,7 @@ function cloudBox(c, i) {
   return [c.x + dx - CLOUD_SWAY, top, c.x + w + dx + CLOUD_SWAY, c.y];
 }
 
-// ---------- terrain textures: one 64 x 64 atlas of 16 px tiles; flat colours until (and unless) a texture loads ----------
+// ---------- terrain textures: one 64 x 64 atlas of 16 px tiles; flat colors until (and unless) a texture loads ----------
 const TILES = ["grass_block", "grass_top", "dirt", "stone", "cherry_log", "cherry_leaves", "torch", "poppy",
                "dandelion", "cornflower", "allium", "oxeye_daisy", "azure_bluet", "short_grass"];
 const PLANT_HEAD = { poppy: "#c8302a", dandelion: "#f2d23a", cornflower: "#4a6fd8", allium: "#b07ad8",
@@ -176,7 +193,7 @@ function makeAtlas() {
       }
       tex.needsUpdate = true;
     };
-    img.onerror = () => {};   // missing: the flat colours stay
+    img.onerror = () => {};   // missing: the flat colors stay
     img.src = `/api/textures/${id}.png`;
   }
   const uv = (id) => {   // [u0, v0, u1, v1] of a tile, a hair inside its edges
@@ -286,8 +303,9 @@ function glowTexture() {
 
 // ---------- the backdrop ----------
 export function createBackdrop(renderer, bg) {
+  const P = palette(bg);
   const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-960, 960, 540, -540, -1000, 1000);
-  scene.background = new THREE.Color(bg);   // drawn first every frame: this clears the canvas to the page colour
+  scene.background = new THREE.Color(bg);   // drawn first every frame: this clears the canvas to the page color
   camera.position.z = 500;
   const st = {
     enabled: true, master: 1, level: LEVELS.full, slide: 0,
@@ -297,13 +315,13 @@ export function createBackdrop(renderer, bg) {
   };
   let snap = true;
 
-  // sky: one strip of vertex colours; its rows are moved into the band
+  // sky: one strip of vertex colors; its rows are moved into the band
   const skyMat = flat({ vertexColors: true, dithering: true });
   const sky = new THREE.Mesh(new THREE.BufferGeometry(), skyMat);
   sky.renderOrder = 0; sky.frustumCulled = false;
   scene.add(sky);
   function placeSky() {
-    const top = st.T, rows = SKY.map(([y, c]) => [top + (y - REF_TOP) * st.s, new THREE.Color(c)]);
+    const top = st.T, rows = P.sky.map(([y, c]) => [top + (y - REF_TOP) * st.s, new THREE.Color(c)]);
     rows.push([Math.max(1080, 540 - st.bottom) + 1, rows[rows.length - 1][1]]);   // down to the window's bottom
     const pos = [], col = [], idx = [], x0 = st.left - 1, x1 = -st.left + 1;
     rows.forEach(([y, c], i) => {
@@ -320,17 +338,17 @@ export function createBackdrop(renderer, bg) {
 
   const mountains = MOUNTAINS.map((m, i) => {
     const layer = mountainLayer(m);
-    const mesh = new THREE.Mesh(layer.geo, flat({ color: m.color }));
+    const mesh = new THREE.Mesh(layer.geo, flat({ color: P.mountains[i] }));
     mesh.renderOrder = 1 + i; mesh.frustumCulled = false;
     scene.add(mesh);
     return { ...m, ...layer, mesh };
   });
 
-  // the fade: the page colour, solid above the band, clear 120 px into it (one full-width plane)
+  // the fade: the page color, solid above the band, clear 120 px into it (one full-width plane)
   const fadeMat = new THREE.ShaderMaterial({
     transparent: true, depthTest: false, depthWrite: false,
-    // this shader writes its colour to the canvas as is (no colour conversion), so the hex digits give exactly the page colour
-    uniforms: { uColor: { value: new THREE.Vector3(((bg >> 16) & 255) / 255, ((bg >> 8) & 255) / 255, (bg & 255) / 255) },
+    // this shader writes its color to the canvas as is (no color conversion), so the hex digits give exactly the page color
+    uniforms: { uColor: { value: new THREE.Vector3(((P.fade >> 16) & 255) / 255, ((P.fade >> 8) & 255) / 255, (P.fade & 255) / 255) },
                 uTop: { value: 0 }, uBottom: { value: -FADE } },
     vertexShader: `varying float vY; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vY = w.y;
       gl_Position = projectionMatrix * viewMatrix * w; }`,
@@ -341,10 +359,10 @@ export function createBackdrop(renderer, bg) {
   fade.renderOrder = 6; fade.frustumCulled = false;
   scene.add(fade);
 
-  // the thin glow (bands under 90 px): the page colour at its top, a dim warm purple at the bottom edge
+  // the thin glow (bands under 90 px): the page color at its top, a dim warm purple at the bottom edge
   const thinMat = flat({ vertexColors: true, dithering: true });
   const thinGeo = new THREE.BufferGeometry();
-  const c0 = new THREE.Color(bg), c1 = new THREE.Color(THIN_GLOW);
+  const c0 = new THREE.Color(bg), c1 = new THREE.Color(P.thin);
   thinGeo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(12), 3));
   thinGeo.setAttribute("color", new THREE.Float32BufferAttribute([c1.r, c1.g, c1.b, c1.r, c1.g, c1.b, c0.r, c0.g, c0.b, c0.r, c0.g, c0.b], 3));
   thinGeo.setIndex([0, 1, 2, 0, 2, 3]);
@@ -373,7 +391,7 @@ export function createBackdrop(renderer, bg) {
   });
 
   const clouds = CLOUDS.map((c) => {
-    const mesh = new THREE.Mesh(cloudGeo(c), flat({ color: CLOUD, opacity: 0 }));
+    const mesh = new THREE.Mesh(cloudGeo(c), flat({ color: P.cloud, opacity: 0 }));
     mesh.renderOrder = 10; mesh.frustumCulled = false;
     scene.add(mesh);
     return { ...c, mesh, a: 0, want: 0 };
@@ -386,7 +404,7 @@ export function createBackdrop(renderer, bg) {
     return 540 - top;
   };
 
-  // window W x H CSS px, stage stageW x stageH CSS px, centred in it
+  // window W x H CSS px, stage stageW x stageH CSS px, centerd in it
   function resize(W, H, stageW, stageH) {
     Object.assign(st, { W, H, stageW, stageH, k: 1080 / stageH });
     const hw = W * st.k / 2, hh = H * st.k / 2;
@@ -515,7 +533,7 @@ export function createBackdrop(renderer, bg) {
         const bx = new THREE.Box3().setFromObject(c.mesh), a = toPx(bx.min.x, bx.max.y), b = toPx(bx.max.x, bx.min.y);
         return [a[0], a[1], b[0], b[1]];
       });
-      return { mode: st.enabled ? st.mode : "off", band_top: bandTop, band_px: Math.max(0, 1080 - st.T),
+      return { palette: P, mode: st.enabled ? st.mode : "off", band_top: bandTop, band_px: Math.max(0, 1080 - st.T),
                level: Object.keys(LEVELS).find((k) => LEVELS[k] === st.level), enabled: st.enabled,
                terrain_top: tTop == null ? null : toPx(0, 540 - tTop)[1], terrain_units: [...rise.values()].filter((r) => r > 0.5).length,
                clouds: cl };
