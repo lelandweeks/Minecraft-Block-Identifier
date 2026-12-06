@@ -14,7 +14,7 @@
       "scene": { "type": "model", "build": "crimson", "fallback_block": "red_sandstone",
                  "caption": "3D model the tool built from 7 screenshots. The roof block is wrong." },
       "time": "0:30",
-      "notes": "Introduce yourself and the course.\nThis is a tool for people who build in Minecraft.\nThe house on screen is Crimson Hearth by WBuilds. The tool made this 3D model from screenshots of the build."
+      "notes": "Hi, I'm Leland. My project is a Minecraft block identifier for builders. That house on the screen isn't a screenshot. My tool built it from 7 screenshots of someone else's build. It got the roof wrong, and I'll come back to that."
     },
     {
       "id": "problem",
@@ -34,7 +34,7 @@
         ]
       },
       "time": "1:00",
-      "notes": "A builder sees a screenshot of a build and wants to make something like it. The first question is which blocks were used.\nThe game has 1,213 block types in the set this tool uses.\nAsk the audience to name the blocks on screen before you press the key. Then press the right arrow to show the names.\nTop row: three trapdoors. Bottom row: four grey stone blocks. Shaders and lighting in a screenshot make them even closer."
+      "notes": "Here's the problem. You see a build online and you want to make it yourself, but you can't tell what the blocks are. There are over 1,200 blocks and a lot of them look almost the same. These three trapdoors. These four stones. With shaders on, it gets even harder."
     },
     {
       "id": "design",
@@ -59,7 +59,7 @@
         "states_step": 3
       },
       "time": "1:30",
-      "notes": "The builder stays in charge. They drag a box around one block. The AI does not label the screenshot by itself.\nLabels stay hidden until the builder asks for them.\nEvery answer is three guesses. The builder picks. The second press slides the three guesses out on screen.\nEach answer has one of three states. Likely right: the score is 0.75 or more and the three runs agree. Unsure: the runs disagree or the box is too dark. Check this: everything else."
+      "notes": "My design is the builder asks and the AI points. Labels are hidden until you ask. You never get one answer, you get three. And every answer has a state: likely right, check this, or unsure. The goal isn't to tell you the AI is right. It's to tell you where to look."
     },
     {
       "id": "how",
@@ -86,7 +86,7 @@
         ]
       },
       "time": "1:30",
-      "notes": "Left to right. The builder draws a box.\nThe model gets two pictures: the box enlarged and a wider view around it.\nCall 1 answers the shape, for example stairs or slab. Call 2 answers the material, picked from 13 options that a colour lookup and the model's own guesses supply.\nBlock = material + shape.\nAll of this runs 3 times. The 3 runs give the state.\nThe model is Claude Fable 5.2."
+      "notes": "How it works. You drag a box on a block. The model gets a close-up and a wider view. One call figures out the shape, like stairs or slab. Another figures out the material. Put those together and you get the block. It runs three times."
     },
     {
       "id": "demo",
@@ -94,7 +94,7 @@
       "layout": "center",
       "heading": "Demo",
       "time": "4:00",
-      "notes": "Switch to the app (demo mode).\n1. Upload the Crimson Hearth front screenshot. Point at the scope line.\n2. Box the door: likely right.\n3. Box the front step: unsure. Correct it to andesite_stairs.\n4. Box a shutter: iron_trapdoor. Pick pale_oak_trapdoor.\n5. Box a second shutter: now right, tagged.\n6. Open the inventory and copy the list.\n7. Open the cherry house project and rotate the 3D model.\n8. Correct \"upper walls\" to cherry_planks and press re-check.\n9. Open /evals and show the three charts.\nCome back to this page and press the right arrow."
+      "notes": "Let me show you.\n1. Upload the Crimson Hearth front screenshot. Point at the scope line.\n2. Box the door: likely right.\n3. Box the front step: unsure. Correct it to andesite_stairs.\n4. Box a shutter: iron_trapdoor. Pick pale_oak_trapdoor.\n5. Box a second shutter: now right, tagged.\n6. Open the inventory and copy the list.\n7. Open the cherry house project and rotate the 3D model.\n8. Correct \"upper walls\" to cherry_planks and press re-check.\n9. Open /evals and show the three charts."
     },
     {
       "id": "accuracy",
@@ -132,7 +132,7 @@
         ]
       },
       "time": "1:30",
-      "notes": "The measure is strict: the exact block ID must be right.\nFirst press: four models on the same 27 boxes. Haiku 5, Sonnet 11, Opus 12, Fable 19. I picked the model and the settings on these 27 boxes, so 19 of 27 is too optimistic.\nSecond press: 31 fresh boxes from other screenshots of the same build. Fable got 15 of 31.\nThird press: a second build the system had never seen. 26 of 41.\nSo it is right a little over half the time on boxes it was not tuned on."
+      "notes": "Results. On the left are four models on the same 27 boxes. The small model got 5. The biggest got 19. Those were boxes I tuned on, so the real numbers are on the right. On fresh boxes it got 15 of 31. On a second build it had never seen, 26 of 41."
     },
     {
       "id": "knows",
@@ -147,7 +147,7 @@
       "caption": { "text": "Small sample. Built on the same boxes.", "step": 4 },
       "scene": { "type": "counts" },
       "time": "1:30",
-      "notes": "A tool that is wrong half the time must say when to check.\nRules built on the model's own confidence did not hold up on boxes they were not tuned on.\nRunning 3 times and flagging disagreement caught only 3 of the 16 wrong answers on the fresh boxes. Most wrong answers were the same in all 3 runs.\nOne thing held: every box with a score of 0.75 or more was right, 26 of 26 across both builds. That became the likely right state.\nSay the limit out loud: the sample is small, and the rule was built on these same boxes. It needs a third build."
+      "notes": "The harder question is whether it knows when it's wrong. Its own confidence, no. The first version flagged 26 of 27 boxes, so the flag meant nothing. Running it three times and checking if they agree caught 3 of 16 wrong answers. It just repeats the same mistake. What did work is the score. When it was 0.75 or higher, it was right all 26 times. That's a small sample, and I built the rule on those same boxes."
     },
     {
       "id": "labeling",
@@ -163,7 +163,7 @@
       "caption": { "text": "Labels help what you labeled.", "step": 4 },
       "scene": { "type": "counts" },
       "time": "1:30",
-      "notes": "When the builder confirms a block, the tool shows that crop to the model as an example on later boxes.\nOn block types I had already labeled in the same build: 9 of 10 right.\nUsing the labels of one build on the other build: 10 of 16 became 13 of 16 for block types that were in those labels.\nFor block types that were not labeled there was no gain. With another build's labels it got worse: 51 of 83 became 45 of 83.\nThat is why sharing labels across builds is off by default.\nBoth builds are by one builder with similar lighting."
+      "notes": "My professor asked if labeling blocks helps future guesses. Yes, but only for what you labeled. For block types I'd already labeled, it got 9 of 10. Labels from another build helped too, 10 to 13. For block types I hadn't labeled there was no gain, and with another build's labels it got worse, 51 down to 45. So sharing is off by default."
     },
     {
       "id": "course",
@@ -181,7 +181,7 @@
       ],
       "scene": { "type": "emblems" },
       "time": "1:00",
-      "notes": "Four design choices came from the course readings.\nMiller: give the person options and evidence to weigh, not one recommendation to accept or reject. That is the three guesses.\nHorvitz: what the system does should depend on how sure it is and what a mistake costs. That is the three states.\nMahmood and others: after an error, the system should own it. After a correction the app shows what changed and keeps the old answer visible.\nKerry: privacy by default. The corrections library is off until the builder turns it on, and nothing leaves the machine."
+      "notes": "Four things from the course changed the design. Miller says show options, don't defend one answer. That's the three guesses. Horvitz says act based on confidence and what an error costs. That's the three states. Mahmood says own the mistake. So after a correction it says \"I had that wrong.\" And from the privacy week, sharing is off unless you turn it on."
     },
     {
       "id": "limits",
@@ -197,7 +197,7 @@
       "scene": { "type": "model", "build": "crimson", "fallback_block": "red_sandstone", "dim": true,
                  "caption": "3D model the tool built from 7 screenshots. The roof block is wrong." },
       "time": "1:00",
-      "notes": "Everything was measured on two builds, and all screenshots come from one builder. Default textures with shaders.\nThe 3D model is the AI's estimate. Nothing checks it against the real build.\nOne box costs about 11 cents with 3 runs.\nThe next step is to watch real builders use it.\nThank the audience."
+      "notes": "Limits. It's two builds from one builder. Nothing checks the 3D shape, which is why the roof is wrong. It costs about 11 cents a box. The next step is testing with real builders. Thanks."
     }
   ]
 }
