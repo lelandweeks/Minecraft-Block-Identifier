@@ -9,44 +9,6 @@ against hand-labelled ground truth; `/evals` shows every result.
 Default: method **F** with **Claude Fable** (`claude-fable-5-2`), effort `medium`, **3 runs per box**,
 majority answer, **memory on**. Every piece is a setting ([Settings](#settings)); no code edits needed.
 
-## Presentation page (`/talk`)
-
-Ten full-window slides for the 15-minute video: a three.js scene per slide (the vendored three.js) with HTML text
-over it. No model calls.
-
-- **Text and numbers:** all in [app/static/talk.json](app/static/talk.json) (slide text, bar values, block IDs,
-  speaker notes, time per slide). Edit it and reload. Bars are drawn from the numbers written there
-  ("5 of 27"); state outlines use the app's marker styles.
-- **Keys:** right / left arrow = next / previous step, then slide (PageDown / PageUp and Space also work); Home;
-  End; F = full screen; H = hide the slide number; B = backdrop off / on. `/talk#6` opens slide 6. `/talk?fps`
-  shows the frame rate next to the slide number.
-- **Backdrop** ([app/static/talk_backdrop.js](app/static/talk_backdrop.js)): a dusk landscape drawn in code, not
-  copied from any picture, as one horizon band per slide. The band starts 40 px below the lowest text, chart, bar,
-  label or 3D scene of the slide (all steps shown) and runs to the bottom edge across the full width; one
-  full-width fade covers its first 120 px. Nothing of the backdrop is drawn above it except the clouds. Inside the
-  band: a sky gradient (deep purple to a thin pink-orange band) and 4 layers of stair-stepped mountains (16 px
-  steps), scaled into the band, drifting sideways and shifting with the camera move between slides; and a terrain
-  strip of real block textures at 48 px per block (grass, dirt, stone, a cherry tree, flowers, 2 torches with a
-  glow) in one merged mesh, where a column or the tree that would reach above the band sinks below the edge. A band
-  under 90 px shows only a thin horizon glow along the bottom edge. Each slide sets `"backdrop"` in talk.json:
-  `full` (slides 1, 5, 10; the only ones with clouds, and only clouds with no content within 80 px), `light`
-  (2, 3, 4, 9: mountains at half opacity, terrain only in the outer corners), `minimal` (6, 7, 8: the gradient and
-  the farthest mountains only). A missing texture is drawn in a flat color.
-- **Background color:** `"background"` in talk.json (now `#2b2150`, a deep purple). The page, the 3D scene, the fade
-  over the landscape and the slide-number pill use it; the empty part of bars and block rows (a darker purple), the
-  clouds and the purples of the sky and mountains are derived from it (`palette()` in talk_backdrop.js).
-- **Speaker notes:** `/talk/notes`, plain text for printing.
-- **Nothing is committed for it:** block textures come from `/api/textures/<id>.png` and the Crimson Hearth model
-  from `samples/model3d/crimson/model.json` (`/api/talk/model/crimson`) at runtime. When one is missing, the
-  block is drawn in a plain color and the slide still works.
-- **Screenshots and checks:** `python3.11 -m tests.talk_shots` saves every slide at 1920x1080 and 1280x720 to
-  `samples/talk/` (git-ignored) and fails if any text leaves its slide, is cut off or overlaps; if any text is
-  under 7:1 against what is behind it; if the backdrop changes what is behind text by more than 1.15:1; if any
-  backdrop pixel shows where the slide draws something; if any backdrop pixel but a cloud is above the band, or
-  the band starts less than 40 px under the lowest content; or if the terrain leaves the band. It prints the
-  lowest text contrast and, per slide, the band's height or "thin glow".
-- Every number on the slides was checked against the result files in `eval/` when the page was made.
-
 ## Corrections that improve later answers (PR #12)
 
 Both builds were used before this PR (Crimson Hearth in PRs #5-#11, the cherry blossom house in PRs #9-#11);
@@ -572,7 +534,6 @@ python3.11 -m uvicorn app.main:app --port 8000
 # open http://127.0.0.1:8000/score    label a real screenshot for the scored test (no model calls)
 # open http://127.0.0.1:8000/fixture  build a shape-wall fixture from a screenshot
 # open http://127.0.0.1:8000/evals    every eval result, with charts (no model calls)
-# open http://127.0.0.1:8000/talk     the presentation (no model calls); /talk/notes = speaker notes to print
 ```
 
 ### Settings

@@ -555,31 +555,6 @@ def evals_data() -> dict:
     return {"lead": summary.lead(), "charts": summary.charts(), "reports": summary.reports()}
 
 
-# ---------- /talk: the presentation page (app/static/talk.html, talk.js; text in talk.json). No model calls ----------
-
-@app.get("/talk")
-def talk_page() -> FileResponse:
-    return FileResponse(STATIC / "talk.html")
-
-
-@app.get("/talk/notes")
-def talk_notes_page() -> FileResponse:
-    return FileResponse(STATIC / "talk_notes.html")
-
-
-@app.get("/api/talk/model/{build}")
-def talk_model(build: str) -> dict:
-    """A saved 3D model (samples/model3d/<build>/model.json, git-ignored) for the talk's scenes. 404 when it is not
-    on this machine; the page then draws a plain block."""
-    from app.model3d import view
-    if build not in view.saved_builds():
-        raise HTTPException(404, "No saved model with this name.")
-    try:
-        return view.saved_model(build)
-    except Exception:   # a saved file this version cannot read: the page falls back to a plain block
-        raise HTTPException(404, "The saved model could not be read.")
-
-
 # ---------- shape-wall fixture page ----------
 
 @app.get("/fixture")

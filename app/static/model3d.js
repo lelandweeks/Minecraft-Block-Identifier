@@ -233,5 +233,4 @@ function pick(e) {
 }
 
 window.view3d = { init, setModel, refresh, setHeight, setShowStates, select, resize };
-export { cellBoxes, mergeBoxes, TINT };   // the talk page (app/static/talk.js) draws the saved model with the same geometry
 window.dispatchEvent(new Event("view3d-ready"));
