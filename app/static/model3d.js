@@ -1,18 +1,18 @@
 // The 3D model view (three.js, vendored in /static/vendor/three, MIT). The page's classic script owns the project and
 // the model; this module only draws it: textured blocks (flat textures from /api/textures/<id>.png, the local asset
 // folder at runtime), orbit and zoom, a height cut (layers above it hidden), picking a part, and state outlines that
-// differ by pattern as well as colour. Grid: x left to right seen from the front, y up, z from the front to the back;
+// differ by pattern as well as color. Grid: x left to right seen from the front, y up, z from the front to the back;
 // three.js z = -z so the front faces the starting camera.
 import * as THREE from "three";
 import { OrbitControls } from "/static/vendor/three/OrbitControls.js";
 
-const STATE_LINE = {   // colour and dash pattern per state (Show states on)
+const STATE_LINE = {   // color and dash pattern per state (Show states on)
   likely: { color: 0x2f6fdf, dash: 0 },            // solid
   check: { color: 0xa86a00, dash: 0.25, gap: 0.18 }, // dashed
   unsure: { color: 0xe0592a, dash: 0.06, gap: 0.08 }, // dotted
   confirmed: { color: 0x17653a, dash: 0 },          // solid green
 };
-// Leaves and grass textures are grey in the game files (the game tints them by biome); tint them a plain green.
+// Leaves and grass textures are gray in the game files (the game tints them by biome); tint them a plain green.
 const TINT = /(^|_)(oak|jungle|acacia|dark_oak|mangrove|birch|spruce)_leaves$|^(grass_block|short_grass|tall_grass|fern|large_fern|vine)$/;
 
 let renderer, scene, camera, controls, wrap, root, plane, onPick = null, opts = null, data = null;

@@ -2,7 +2,7 @@
 
 A confirmation = (block ID, the crop of the box, the screenshot it came from). When the project has confirmations,
 identify_box (app/pipeline.py) shows the model up to N_EXAMPLES of them:
-- chosen nearest the new box by colour (COLOUR FEATURE below), at most PER_ID per block ID;
+- chosen nearest the new box by color (COLOR FEATURE below), at most PER_ID per block ID;
 - each as its crop (with its own screenshot's lighting correction) and its block ID, stated as "confirmed by the
   builder in this build";
 - in both calls, after the box's own images, worded as evidence and never as a restriction (WORDING);
@@ -10,9 +10,9 @@ identify_box (app/pipeline.py) shows the model up to N_EXAMPLES of them:
 With no confirmations nothing is added, so the requests are byte-identical to the merged pipeline and cached
 answers still apply.
 
-nearest_block() is the no-model baseline: the block of the confirmed crop nearest by colour.
+nearest_block() is the no-model baseline: the block of the confirmed crop nearest by color.
 
-COLOUR FEATURE: the foreground pixels of the corrected crop (app/mask.py) in Lab: mean L, a, b and the standard
+COLOR FEATURE: the foreground pixels of the corrected crop (app/mask.py) in Lab: mean L, a, b and the standard
 deviation of L (how much the texture's brightness varies). Euclidean distance. Set before any memory result was
 seen; not tuned.
 """
@@ -28,7 +28,7 @@ from PIL import Image
 from app import lookup, mask as fgmask, shapes
 
 # SIMILARITY GATE (PR #12): a confirmed crop is shown as an example (and its material joins call 2's options) only when
-# its colour distance (COLOUR FEATURE) to the new box is at most GATE_DISTANCE. With no crop that close, nothing is
+# its color distance (COLOR FEATURE) to the new box is at most GATE_DISTANCE. With no crop that close, nothing is
 # added and the request is the plain pipeline's. None = no gate. Chosen and tested in docs/EVALUATION.md: on Crimson Hearth
 # (k = 10) the candidates 15.8 and 23.2 tied at 36 of 48 exact, the rule took the larger; on the cherry blossom house
 # (k = 10) it got 23 of 31 against 21 of 31 without it (not yet confirmed 14 vs 12 of 21, already confirmed 9 vs 9 of
@@ -36,7 +36,7 @@ from app import lookup, mask as fgmask, shapes
 GATE_DISTANCE: float | None = 23.2
 N_EXAMPLES = 6
 PER_ID = 2
-EXAMPLE_MIN, EXAMPLE_MAX = 128, 256   # side of each example crop as shown (nearest-neighbour upscale)
+EXAMPLE_MIN, EXAMPLE_MAX = 128, 256   # side of each example crop as shown (nearest-neighbor upscale)
 
 # Frozen after the development learning curve (docs/EVALUATION.md, 58 Crimson Hearth boxes, one ordering): 6 examples
 # with wording A, 6 with wording B and 3 with wording A got 63, 63 and 62 of 86 exact over k = 10 and 20; the rule
@@ -79,11 +79,11 @@ class Confirmed:
     @property
     def feature(self) -> np.ndarray:
         if self._feat is None:
-            self._feat = colour_feature(self.crop)
+            self._feat = color_feature(self.crop)
         return self._feat
 
 
-def colour_feature(crop: Image.Image) -> np.ndarray:
+def color_feature(crop: Image.Image) -> np.ndarray:
     m = fgmask.foreground(crop)
     lab = lookup.srgb_to_lab(m.rgb)[m.block] if m.block.any() else lookup.srgb_to_lab(m.rgb).reshape(-1, 3)
     return np.array([*lab.mean(0), lab[:, 0].std()], dtype=np.float64)
@@ -109,7 +109,7 @@ def gated(memory: list[Confirmed], target: np.ndarray, max_distance: float | Non
 
 def choose_examples(memory: list[Confirmed], target: np.ndarray, n: int = N_EXAMPLES,
                     per_id: int = PER_ID) -> list[Confirmed]:
-    """Up to n confirmations nearest the target by colour, at most per_id per block ID."""
+    """Up to n confirmations nearest the target by color, at most per_id per block ID."""
     out: list[Confirmed] = []
     count: dict[str, int] = {}
     for _, c in _ranked(memory, target):
@@ -123,7 +123,7 @@ def choose_examples(memory: list[Confirmed], target: np.ndarray, n: int = N_EXAM
 
 
 def option_materials(memory: list[Confirmed], target: np.ndarray, n: int = N_EXAMPLES) -> list[str]:
-    """The confirmed blocks' materials, nearest by colour first, de-duplicated, at most n."""
+    """The confirmed blocks' materials, nearest by color first, de-duplicated, at most n."""
     out: list[str] = []
     for _, c in _ranked(memory, target):
         m = shapes.material_of(c.block_id) or c.block_id

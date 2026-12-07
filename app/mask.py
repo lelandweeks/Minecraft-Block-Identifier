@@ -1,20 +1,20 @@
 """Foreground mask: which pixels of a user's box belong to the block, and which are background. No API calls.
 
-1. The box is area-averaged to GRID x GRID and its pixels are clustered by colour (k-means in Lab, k = 3).
-   Clusters whose centres are closer than MERGE_DE are merged (one texture's light and dark tones), so 1 to 3
+1. The box is area-averaged to GRID x GRID and its pixels are clustered by color (k-means in Lab, k = 3).
+   Clusters whose centers are closer than MERGE_DE are merged (one texture's light and dark tones), so 1 to 3
    groups remain.
-2. The block is the group that dominates the centre window of the box.
+2. The block is the group that dominates the center window of the box.
 3. Background is any other group that forms a solid patch touching the box edge: the group's pixels are opened
    (eroded, then dilated, by OPEN_PX grid pixels, about one texel), and the opened patches that touch the edge
    must cover at least BG_MIN_AREA of the box. Those patches are the background. Thin or small parts of another
-   colour (plank grain, stem veins, ore spots) do not survive the opening and stay block.
+   color (plank grain, stem veins, ore spots) do not survive the opening and stay block.
 Nothing assumes the background is dark: on the shape wall it is a black backdrop, in a real build it is sky or
 other blocks. These constants were set by looking at mask pictures of shape-wall cells and fixture-01 tiles,
-not by maximising a score.
+not by maximizing a score.
 
-Why not "background = the group with more border share than centre share": on a stairs or slab cell the
-backdrop fills a corner or a half of the box, so it is as common in the centre as on the border; what marks it
-is that it is a different colour from the block and forms one large patch that touches the edge.
+Why not "background = the group with more border share than center share": on a stairs or slab cell the
+backdrop fills a corner or a half of the box, so it is as common in the center as on the border; what marks it
+is that it is a different color from the block and forms one large patch that touches the edge.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ from app import lookup
 GRID = 32
 K = 3
 MERGE_DE = 15.0        # groups closer than this (Lab Delta E) are one group
-CENTRE = (0.3, 0.7)    # centre window, as a share of the box side
+CENTER = (0.3, 0.7)    # center window, as a share of the box side
 BG_MIN_AREA = 0.10     # a background group's solid edge-touching patches cover at least this share of the box
 OPEN_PX = 2            # opening radius in grid pixels (GRID 32 over one block face = 2 pixels per texel)
 ITERS = 15
@@ -50,23 +50,23 @@ class Mask:
 
 
 def _kmeans(lab: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray]:
-    """Deterministic k-means: centres start at luminance quantiles."""
+    """Deterministic k-means: centers start at luminance quantiles."""
     order = np.argsort(lab[:, 0])
-    centres = np.stack([lab[order[int(q * (len(lab) - 1))]] for q in np.linspace(0.1, 0.9, k)])
+    centers = np.stack([lab[order[int(q * (len(lab) - 1))]] for q in np.linspace(0.1, 0.9, k)])
     lab_of = np.zeros(len(lab), int)
     for _ in range(ITERS):
-        d = ((lab[:, None, :] - centres[None]) ** 2).sum(-1)
+        d = ((lab[:, None, :] - centers[None]) ** 2).sum(-1)
         lab_of = d.argmin(1)
-        new = np.stack([lab[lab_of == i].mean(0) if (lab_of == i).any() else centres[i] for i in range(k)])
-        if np.allclose(new, centres):
+        new = np.stack([lab[lab_of == i].mean(0) if (lab_of == i).any() else centers[i] for i in range(k)])
+        if np.allclose(new, centers):
             break
-        centres = new
-    return lab_of, centres
+        centers = new
+    return lab_of, centers
 
 
-def _merge(labels: np.ndarray, centres: np.ndarray) -> np.ndarray:
-    """Merge clusters whose centres are within MERGE_DE (union-find over pairs)."""
-    k = len(centres)
+def _merge(labels: np.ndarray, centers: np.ndarray) -> np.ndarray:
+    """Merge clusters whose centers are within MERGE_DE (union-find over pairs)."""
+    k = len(centers)
     parent = list(range(k))
 
     def find(i):
@@ -75,7 +75,7 @@ def _merge(labels: np.ndarray, centres: np.ndarray) -> np.ndarray:
         return i
     for i in range(k):
         for j in range(i + 1, k):
-            if np.linalg.norm(centres[i] - centres[j]) < MERGE_DE:
+            if np.linalg.norm(centers[i] - centers[j]) < MERGE_DE:
                 parent[find(j)] = find(i)
     roots = sorted({find(i) for i in range(k)})
     remap = {r: n for n, r in enumerate(roots)}
@@ -137,20 +137,20 @@ def edge_patches(m: np.ndarray) -> np.ndarray:
     return np.isin(lab, list(edge)) if edge else np.zeros_like(m)
 
 
-def centre_window(n: int = GRID) -> np.ndarray:
+def center_window(n: int = GRID) -> np.ndarray:
     c = (np.arange(n) + 0.5) / n
-    inside = (c >= CENTRE[0]) & (c <= CENTRE[1])
+    inside = (c >= CENTER[0]) & (c <= CENTER[1])
     return inside[:, None] & inside[None, :]
 
 
 def foreground(crop: Image.Image) -> Mask:
     rgb = np.asarray(crop.convert("RGB").resize((GRID, GRID), Image.BOX), dtype=np.float64)
     lab = lookup.srgb_to_lab(rgb).reshape(-1, 3)
-    labels, centres = _kmeans(lab, K)
-    groups = _merge(labels, centres).reshape(GRID, GRID)
+    labels, centers = _kmeans(lab, K)
+    groups = _merge(labels, centers).reshape(GRID, GRID)
     n = int(groups.max()) + 1
-    centre = centre_window()
-    block_g = int(np.argmax([(groups[centre] == g).mean() for g in range(n)]))
+    center = center_window()
+    block_g = int(np.argmax([(groups[center] == g).mean() for g in range(n)]))
     background = np.zeros((GRID, GRID), bool)
     for g in range(n):
         if g == block_g:

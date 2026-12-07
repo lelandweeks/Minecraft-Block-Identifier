@@ -14,7 +14,7 @@ Minecraft 26.1.2, data version 4790. Columns are materials, rows are shapes:
 
 Geometry (schematic coordinates, +x = east, +y = up, +z = south):
 - The viewer stands on the south side (+z) looking north; +x is to the viewer's right.
-- Item plane z = 2. One air block between neighbours: horizontal pitch 2 (item, air), vertical pitch 3
+- Item plane z = 2. One air block between neighbors: horizontal pitch 2 (item, air), vertical pitch 3
   (item, air, black_concrete shelf block directly under the next item down).
 - black_concrete backdrop at z = 0, two blocks behind the items (z = 1 is air), so fences and walls stay
   single posts.
@@ -24,8 +24,8 @@ Geometry (schematic coordinates, +x = east, +y = up, +z = south):
   are bottom slabs, trapdoors are open, facing north = the panel stands upright on the block's south edge
   with its face toward the viewer. Walls are a lone post (up=true, no sides); fences have no sides.
 
-The layout file gives, for each cell, its block ID, material, shape, grid column/row and the centre of its
-front face in "wall units" (blocks; u to the right, v down, origin = top-left marker centre).
+The layout file gives, for each cell, its block ID, material, shape, grid column/row and the center of its
+front face in "wall units" (blocks; u to the right, v down, origin = top-left marker center).
 """
 from __future__ import annotations
 
@@ -102,7 +102,7 @@ def xy(col: int, row: int) -> tuple[int, int]:
 
 
 def uv(col: int, row: int) -> tuple[float, float]:
-    """Front-face centre in wall units (blocks), origin at the top-left marker, u right, v down."""
+    """Front-face center in wall units (blocks), origin at the top-left marker, u right, v down."""
     x, y = xy(col, row)
     x0, y0 = xy(-1, -1)
     return float(x - x0), float(y0 - y)
@@ -134,7 +134,7 @@ def build() -> tuple[object, dict]:
         c["u"], c["v"] = uv(c["col"], c["row"])
     layout = {
         "about": ("Ground truth for the shape test wall (eval/shape_wall.py). Viewer stands south (+z) of the "
-                  "wall looking north. u/v = front-face centre in blocks from the top-left marker centre, "
+                  "wall looking north. u/v = front-face center in blocks from the top-left marker center, "
                   "u to the right, v down. A cell's box is its 1 x 1 block front face: u +/- 0.5, v +/- 0.5."),
         "minecraft": "26.1.2", "mc_data_version": MC_DATA_VERSION,
         "grid": {"cols": N_COLS, "rows": N_ROWS, "pitch_u": PITCH_X, "pitch_v": PITCH_Y},

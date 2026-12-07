@@ -1,12 +1,12 @@
 """Method F: identify one boxed block as material + shape.
 
 1. Call 1 (shape + first guesses): a context view 3x the box size with the box outlined, and the tight
-   crop upscaled with nearest-neighbour. The model returns the shape (fixed list) with a confidence, up
+   crop upscaled with nearest-neighbor. The model returns the shape (fixed list) with a confidence, up
    to 3 material guesses and one sentence.
-2. Material lookup (no API call, app/matlookup.py) on the tight crop; colour only when the box is not
+2. Material lookup (no API call, app/matlookup.py) on the tight crop; color only when the box is not
    one face (very non-square, or call 1's shape is not a full cube).
 3. Call 2 (material): the tight crop plus the options = lookup top 10 + the model's 3 guesses,
-   de-duplicated, capped at 15. Each option is shown as its flat face texture (nearest-neighbour
+   de-duplicated, capped at 15. Each option is shown as its flat face texture (nearest-neighbor
    upscale) AND its 128x128 block picture. The model returns the top 3 materials with confidences and
    one sentence.
 4. Final block = compose(material, shape) (app/shapes.py). If that combination does not exist, the
@@ -59,7 +59,7 @@ SHAPE_HELP = """Shapes (pick exactly one):
 - pillar: a log, wood, stem, basalt, quartz pillar or other block with distinct end and side faces
 - other: anything else (signs, buttons, plants, carpets, rails, chests, beds, lanterns, ...)"""
 
-# Item 3: one labelled example picture per shape (the local 128x128 block pictures, never committed), sent at
+# Item 3: one labeled example picture per shape (the local 128x128 block pictures, never committed), sent at
 # the start of call 1's user message and cached with it. The guidance sentence addresses the two shape errors
 # measured on the PR #3 shape wall (open trapdoors called cube, fence posts called pillar).
 SHAPE_EXAMPLES = (("cube", "stone"), ("stairs", "oak_stairs"), ("slab", "oak_slab"), ("wall", "cobblestone_wall"),
@@ -221,7 +221,7 @@ def make_overview(img: Image.Image, box: list[int]) -> Image.Image:
 
 
 def face_image(material: str, face: str | None = None) -> Image.Image | None:
-    """Flat face texture, nearest-neighbour to 128 px, transparency over grey. Default: the stored face."""
+    """Flat face texture, nearest-neighbor to 128 px, transparency over gray. Default: the stored face."""
     if face is None:
         face = next((f["face"] for f in matlookup.index("all").faces if f["material"] == material), None)
         if face is None:
@@ -282,7 +282,7 @@ def option_set(lookup_mats: list[str], model_mats: list[str], cap: int = MAX_OPT
 
 @lru_cache(maxsize=1)
 def shape_examples() -> tuple[dict, ...]:
-    """Content blocks: one labelled example picture per shape, then the guidance sentence (cache breakpoint)."""
+    """Content blocks: one labeled example picture per shape, then the guidance sentence (cache breakpoint)."""
     out: list[dict] = [{"type": "text", "text": "Examples of each shape (one example block each; the materials vary in "
                                                 "real screenshots):"}]
     for shape, block in SHAPE_EXAMPLES:
@@ -449,10 +449,10 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
     `context` adds the whole screenshot to call 1; `n_options` material options in call 2 (lookup top n-3 + the
     model's 3); `shape_filter` (matlookup); `sample` > 0 = another independent answer (votes); `palette_signal` =
     the screenshot's palette block IDs, used only by an unsure rule with "palette": true (never sent to the model).
-    `memory` = the project's confirmed blocks (app/memory.py): up to memory_n nearest by colour are shown to both
+    `memory` = the project's confirmed blocks (app/memory.py): up to memory_n nearest by color are shown to both
     calls and their materials join call 2's options. Empty or None = the request is unchanged (cache still hits).
     `memory_gate` = the similarity gate's cut-off ("default" = app/memory.py GATE_DISTANCE, None = no gate): only
-    confirmations at most this far in colour are used; none left = the request is unchanged."""
+    confirmations at most this far in color are used; none left = the request is unchanged."""
     if method != METHOD:
         raise ValueError(f"Only method {METHOD} is left (got {method!r}); see the git tag pre-cleanup.")
     model = model or MODELS[method]
@@ -469,7 +469,7 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
     gate = pmemory.GATE_DISTANCE if memory_gate == "default" else memory_gate
     usable = []
     if memory:
-        target = pmemory.colour_feature(tight)
+        target = pmemory.color_feature(tight)
         usable = pmemory.gated(memory, target, gate)
         mem_ex = pmemory.choose_examples(usable, target, n=memory_n)
         mem_opts = pmemory.option_materials(usable, target, n=memory_n)

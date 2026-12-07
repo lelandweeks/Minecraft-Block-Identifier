@@ -6,11 +6,11 @@
     python -m eval.run_model3d render --build cherry      # images of the kept round: 4 corners and the top
     python -m eval.run_model3d check                      # A4: the user's labels against the parts (no API calls)
 
-LABEL CHECK (fixed before any result was seen). For every labelled box (samples/fixture_real_<screenshot>.json) on
-a screenshot of the build: the parts whose evidence on that screenshot has a "box" containing the labelled box's
-centre match it; of those, the part with the smallest such box is taken (the most specific part). The part's block
+LABEL CHECK (fixed before any result was seen). For every labeled box (samples/fixture_real_<screenshot>.json) on
+a screenshot of the build: the parts whose evidence on that screenshot has a "box" containing the labeled box's
+center match it; of those, the part with the smallest such box is taken (the most specific part). The part's block
 (after A3) is compared with the label: exact = same block ID, material = same material (app/shapes.material_of),
-shape = same shape (app/shapes.shape_of). Labelled boxes no part matches are counted, not scored. This checks block
+shape = same shape (app/shapes.shape_of). Labeled boxes no part matches are counted, not scored. This checks block
 labels only; nothing checks the geometry.
 
 Outputs go to samples/model3d/<build>/ (git-ignored). Spend: $25 of new spend on the active key for PR #11, both
@@ -226,7 +226,7 @@ def cmd_check(a) -> int:
         spec, _ = RC.load_round(path)
         r = label_check(b, spec)
         out[b] = r
-        print(f"{b}: {r['matched']} of {r['labels']} labelled boxes matched a part "
+        print(f"{b}: {r['matched']} of {r['labels']} labeled boxes matched a part "
               f"({r['distinct_parts_matched']} distinct parts); exact {r['exact']}, material {r['material']}, "
               f"shape {r['shape']} of {r['matched']}; reconstruction's own block exact {r['reconstruction_exact']}")
         print(f"   by state: {r['by_state']}")

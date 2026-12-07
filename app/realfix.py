@@ -1,6 +1,6 @@
 """Real-build scored fixtures (/score page). The user uploads any screenshot, drags a box on a block and names its
 true block ID; each fixture is samples/fixture_real_<name>.json (samples/ is git-ignored, like the screenshot).
-No model calls while labelling. Scored by `python -m eval.run_real`.
+No model calls while labeling. Scored by `python -m eval.run_real`.
 """
 from __future__ import annotations
 

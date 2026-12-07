@@ -1,5 +1,5 @@
 {
- "about": "Shape and material for each of the app's valid block IDs. Material = base block ID of the texture family. Built by data/build_block_shapes.py.",
+ "about": "Shape and material for each of the app's valid block IDs. Material = base block ID of the texture family. Built by app/build_block_shapes.py.",
  "shapes": [
   "cube",
   "stairs",

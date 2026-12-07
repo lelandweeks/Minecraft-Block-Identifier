@@ -69,7 +69,7 @@
                  border:2px solid rgba(255,255,255,.8); border-top-color:var(--box); border-radius:50%; animation:spin .8s linear infinite; }
   .marker.error { border-color:#b3261e; border-style:dotted; }
   .marker.error .num { background:#b3261e; }
-  /* Three states, told apart by line style as well as colour (app/states.py): likely right = solid,
+  /* Three states, told apart by line style as well as color (app/states.py): likely right = solid,
      check this = dashed, unsure = double line and "?" on the number. "Show states" off = all plain. */
   body.show-unsure .marker.likely { border-style:solid; }
   body.show-unsure .marker.check { border-color:var(--check); border-style:dashed; background:rgba(168,106,0,.14); }
@@ -782,7 +782,7 @@ async function openProject(name) {
 }
 
 // ---------- lighting ----------
-// Auto-exposure: one line of small grey text overlaid in the screenshot's bottom-left corner.
+// Auto-exposure: one line of small gray text overlaid in the screenshot's bottom-left corner.
 function renderLight() {
   const s = cur();
   if (!s || (!s.exposure && !s.correction.calibrated_with)) { $("below").textContent = ""; return; }
@@ -981,7 +981,7 @@ function pickForm(m) {
     <button id="pickGo" class="secondary">Use</button></div><div id="pickMsg"></div>`
     + (m.fix ? '<button class="link" id="undoPick" style="margin-top:4px">Undo my pick</button>' : "") + "</div>";
 }
-// Raw numbers only here, labelled as the model's own score.
+// Raw numbers only here, labeled as the model's own score.
 function details(r) {
   let h = '<p class="note">Model\'s own score (not checked against accuracy).</p>';
   const cands = candidates(r);
@@ -999,9 +999,9 @@ function details(r) {
     const ob = r.memory.examples_other_build || [], own = r.memory.examples.length - ob.length;
     h += `<p>Shown ${plural(r.memory.examples.length, "block")} you confirmed as examples (evidence, not a restriction)`
       + (ob.length ? `, ${own} in this build and ${ob.length} confirmed in another build` : "") + ": "
-      + (r.memory.examples.map((x) => `<code>${esc(x)}</code>`).join(", ") || "none close enough in colour") + ". "
-      + (r.memory.gated_out ? `${plural(r.memory.gated_out, "confirmed block")} not shown: not close in colour. ` : "")
-      + `Nearest confirmed block by colour: <code>${esc(r.memory.nearest_confirmed || "–")}</code>.</p>`;
+      + (r.memory.examples.map((x) => `<code>${esc(x)}</code>`).join(", ") || "none close enough in color") + ". "
+      + (r.memory.gated_out ? `${plural(r.memory.gated_out, "confirmed block")} not shown: not close in color. ` : "")
+      + `Nearest confirmed block by color: <code>${esc(r.memory.nearest_confirmed || "–")}</code>.</p>`;
   }
   return `<details style="margin-top:8px"><summary>Details</summary>${h}</details>`;
 }

@@ -3,10 +3,10 @@
 The builder's existing labels are the library: all 58 Crimson Hearth boxes for the 41 cherry blossom house boxes, and
 the reverse. Each box is identified once with memory from the library only (no confirmed block of its own build),
 worded "confirmed in another build", under the similarity gate (app/memory.py GATE_DISTANCE) and the frozen memory
-(6 examples, wording A), F with Claude Fable, effort medium. A library crop = the labelled box cut from its screenshot
+(6 examples, wording A), F with Claude Fable, effort medium. A library crop = the labeled box cut from its screenshot
 with that screenshot's auto-exposure (the same cut as the learning curve and the app's library).
 Compared with the stored no-memory run on the same boxes (eval/results/results_learning.json, k = 0), split by whether the
-box's block type is in the library. A box with no library crop close enough in colour gets the plain request, which
+box's block type is in the library. A box with no library crop close enough in color gets the plain request, which
 is the cached no-memory one. Both builds were used before (PRs #5-#11), and they are two builds by one builder with
 similar lighting: this is not a test of builds by other people or in other light.
 

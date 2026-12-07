@@ -1,72 +1,37 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# Layout: app/ (the web app), eval/ (evaluation scripts and eval/results/), docs/, tests/.
+# This repository is public. Never commit keys, Minecraft textures or block pictures, screenshots, or the model cache.
 
-# dependencies
-/node_modules
-/.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
-
-# testing
-/coverage
-
-# next.js
-/.next/
-/out/
-
-# production
-/build
-
-# misc
-.DS_Store
-*.pem
-
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-
-# local env files
-.env*.local
-.env
-
-# vercel
-.vercel
-
-# typescript
-*.tsbuildinfo
-next-env.d.ts
-
-# cache
-.cache
-.eslintcache
-.turbo
-.swc
-
-# --- Minecraft Block Identifier (public repo: never commit these) ---
 # secrets
 .env
 .env.*
 !.env.example
-# model response cache + spend tracking
+*.pem
+
+# model response cache, spend ledgers, pinned asset copies
 cache/
-# user screenshots / sample images
+
+# screenshots, label files, projects, demo script, 3D models (local only)
 samples/
-# any copied Mojang assets or eval crops
+
+# copied Minecraft assets or crops
 assets/
 renders/
 textures/
 eval/crops/
+
+# images: only the diagrams under docs/ are committed (SVG)
 *.png
 *.jpg
 *.jpeg
-# python
+
+# generated eval reports and the shape-wall schematic
+eval/out/
+
+# Python
 __pycache__/
 *.pyc
 .venv/
 .pytest_cache/
-eval/out/
+
+# OS
+.DS_Store

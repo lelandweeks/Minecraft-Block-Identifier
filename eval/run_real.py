@@ -1,4 +1,4 @@
-"""Real-build scored test: boxes labelled on the /score page (samples/fixture_real_*.json, git-ignored).
+"""Real-build scored test: boxes labeled on the /score page (samples/fixture_real_*.json, git-ignored).
 
 Sets (eval/real_sets.py): `dev` = the 27 development boxes (all choices are made on these); `heldout` = every box on
 any other screenshot (scored only for the old and the new default, once, after all choices).
@@ -15,7 +15,7 @@ options, lookup shape filter, and sample (0 = first answer; 1, 2, ... = independ
 votes). Every run first scores SMOKE boxes, prints the new spend and the projected cost of the rest, and stops if
 the projection does not fit the room left under the ledger's ceiling (10% margin).
 
---light cal: per screenshot, one labelled cobblestone box (a full cube first, else any cobblestone shape), else an
+--light cal: per screenshot, one labeled cobblestone box (a full cube first, else any cobblestone shape), else an
 andesite one, is the calibration click (app/light.py) and is left out of scoring.
 
 Stored (eval/results/results_real.json for dev, eval/results/results_heldout.json for held-out): numbers and block IDs only.

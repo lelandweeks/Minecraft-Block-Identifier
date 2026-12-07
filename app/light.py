@@ -6,9 +6,9 @@ gain only brightens (>= 1) and is capped at GAIN_MAX. TARGET and PERCENTILE were
 plain shape wall only in PR #4 (eval/light_eval.py; removed in the cleanup, see git tag pre-cleanup).
 
 Calibration (optional): the user marks one block and names it. From that block's pixels (foreground mask,
-after auto-exposure) and the block's flat face texture, one factor per colour channel is computed:
+after auto-exposure) and the block's flat face texture, one factor per color channel is computed:
     factor_c = texture mean_c / observed block mean_c
-and reused for every later box of the same screenshot. It corrects the colour cast of moonlight or a shader as
+and reused for every later box of the same screenshot. It corrects the color cast of moonlight or a shader as
 well as the brightness.
 
 Correction of a pixel: clip(pixel * gain * factor_c, 0, 255). Because it is a per-pixel multiply, applying it to
@@ -88,7 +88,7 @@ def block_luma(m) -> float:
 
 
 def calibrate(corrected_crop: Image.Image, reference_rgb: np.ndarray) -> list[float]:
-    """Per-channel factors that map the block pixels of `corrected_crop` (already auto-exposed) onto the mean colour
+    """Per-channel factors that map the block pixels of `corrected_crop` (already auto-exposed) onto the mean color
     of `reference_rgb` ((P, 3) opaque pixels of the true block's face texture)."""
     from app import mask as fgmask
     m = fgmask.foreground(corrected_crop)

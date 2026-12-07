@@ -1,5 +1,5 @@
-"""Texture features shared by the material lookup (app/matlookup.py), the mask and memory: Lab colour, the
-histogram distance, the tie order, and the per-block flat-texture index (used by data/build_block_shapes.py).
+"""Texture features shared by the material lookup (app/matlookup.py), the mask and memory: Lab color, the
+histogram distance, the tie order, and the per-block flat-texture index (used by app/build_block_shapes.py).
 
 No API calls. Texture features are computed once and cached on disk in cache/ (git-ignored). The PR #2 block lookup
 that ranked these textures directly (methods D and E) was removed in the cleanup (git tag pre-cleanup).
@@ -11,14 +11,14 @@ Texture handling (every case is explicit):
 - Other non-16x16 textures (chests 14x15, decorated_pot 14x16, banners 20x40) are not animation
   strips. The whole image is resized to 16x16 with area averaging.
 - Transparency: each pixel is weighted by alpha/255. Fully transparent pixels weigh 0 and are ignored.
-- Game-tinted blocks: the game multiplies some textures by a biome or power colour. In this asset
+- Game-tinted blocks: the game multiplies some textures by a biome or power color. In this asset
   folder most of them already ship tinted (green grass, leaves, vines). A tinted block whose texture
   is grayscale here gets the tint in GRAYSCALE_TINTS applied; any other grayscale tinted texture is
   reported as untinted.
 
-Distance ("hist"): distance between mean Lab colours (L* weighted by `l_weight`) plus `hist_weight` times a Lab
+Distance ("hist"): distance between mean Lab colors (L* weighted by `l_weight`) plus `hist_weight` times a Lab
 histogram distance. Position-free, so it still works on crops that are not aligned to one block face.
-`match_brightness` first brightens the crop by an sRGB gain (the game darkens a face by multiplying its colour, so the
+`match_brightness` first brightens the crop by an sRGB gain (the game darkens a face by multiplying its color, so the
 crop may only be brightened, by at most `gain_max`).
 """
 from __future__ import annotations
@@ -37,7 +37,7 @@ from app.config import settings
 FEATURE_VERSION = 2
 SIZE = 16
 
-# Blocks the game tints at render time (biome grass/foliage/water colour, redstone power).
+# Blocks the game tints at render time (biome grass/foliage/water color, redstone power).
 TINTED_IN_GAME = (
     "grass_block", "short_grass", "tall_grass", "fern", "large_fern", "potted_fern", "bush",
     "sugar_cane", "vine", "lily_pad", "leaf_litter", "oak_leaves", "jungle_leaves", "acacia_leaves",
@@ -45,7 +45,7 @@ TINTED_IN_GAME = (
     "pumpkin_stem", "attached_melon_stem", "attached_pumpkin_stem", "water_cauldron", "redstone_wire",
 )
 # Tint applied when the texture is grayscale in the asset folder. Redstone wire at power 0:
-# red = 0.3, green = blue = 0 in the game's colour formula.
+# red = 0.3, green = blue = 0 in the game's color formula.
 GRAYSCALE_TINTS = {"redstone_wire": (77, 0, 0)}
 
 # Tuned on fixture 01 only in PR #2 (eval/lookup_eval.py, removed in the cleanup): "hist" had the best strict
@@ -56,12 +56,12 @@ PARAMS = {
 
 LUMA = np.array([0.2126, 0.7152, 0.0722])  # sRGB-value luminance weights
 
-# Histogram bins: L* centred on the texture mean, and a*, b* absolute.
+# Histogram bins: L* centered on the texture mean, and a*, b* absolute.
 HIST_BINS = 12
 HIST_RANGES = ((-50.0, 50.0), (-60.0, 80.0), (-60.0, 100.0))
 
 
-# ---------- colour ----------
+# ---------- color ----------
 
 def srgb_to_lab(rgb: np.ndarray) -> np.ndarray:
     """(..., 3) sRGB 0-255 -> CIE Lab (D65)."""
@@ -76,7 +76,7 @@ def srgb_to_lab(rgb: np.ndarray) -> np.ndarray:
 
 
 def _soft_hist(values: np.ndarray, weights: np.ndarray, lo: float, hi: float) -> np.ndarray:
-    """Weighted histogram with linear interpolation between neighbouring bins. Rows sum to 1."""
+    """Weighted histogram with linear interpolation between neighboring bins. Rows sum to 1."""
     pos = np.clip((values - lo) / (hi - lo) * HIST_BINS - 0.5, 0, HIST_BINS - 1)
     i0 = np.floor(pos).astype(int)
     i1 = np.minimum(i0 + 1, HIST_BINS - 1)
@@ -130,7 +130,7 @@ def load_texture(block_id: str) -> tuple[np.ndarray | None, dict]:
         elif gray:
             notes["tinted_in_game_but_untinted_here"] = True
         else:
-            notes["tinted_in_game_already_coloured"] = True
+            notes["tinted_in_game_already_colored"] = True
     if 0 < (alpha < 255).sum():
         notes["transparent_pixels"] = int((alpha == 0).sum())
         notes["partial_alpha_pixels"] = int(((alpha > 0) & (alpha < 255)).sum())

@@ -1,29 +1,29 @@
-"""Material lookup: rank materials (texture families, data/block_shapes.json) against a crop. No API calls.
+"""Material lookup: rank materials (texture families, app/data/block_shapes.json) against a crop. No API calls.
 
 Index: one entry per material. Each material holds every DISTINCT face texture of the material's own
 block and of its shape variants (oak_planks also holds oak_door_bottom and oak_trapdoor; oak_log holds
 oak_log and oak_log_top). Which faces a block has comes from palette-data's blocks.json; the face PNGs
 are read at runtime from FACE_TEXTURES_DIR and never copied into this repo. faces="base" keeps only the
-material block's own stored side face (the old one-texture-per-block behaviour), for comparison.
+material block's own stored side face (the old one-texture-per-block behavior), for comparison.
 
 Score per face (lower = closer):
-    colour  = mean Lab + Lab histogram distance (app/lookup.py "hist", after brightening the crop to
+    color  = mean Lab + Lab histogram distance (app/lookup.py "hist", after brightening the crop to
               the face's mean brightness), on the crop's inner window
-    pattern = 1 - best normalised cross-correlation of luminance over shifts and the 8 square
+    pattern = 1 - best normalized cross-correlation of luminance over shifts and the 8 square
               symmetries (app/pattern.py)
-    score   = w * colour / median(colour) + (1 - w) * pattern / median(pattern)
+    score   = w * color / median(color) + (1 - w) * pattern / median(pattern)
 A material's distance is its smallest face score; the face that gave it is reported.
 
 Foreground mask (app/mask.py, on by default): the box is split into block and background pixels first.
-    - colour is scored on block pixels only (inside the margin window when enough block pixels are there,
+    - color is scored on block pixels only (inside the margin window when enough block pixels are there,
       otherwise every block pixel of the box);
     - pattern is used only when the box is roughly square (long side <= ASPECT_LIMIT x short side) and the
       largest contiguous block region covers at least MIN_REGION of the box; NCC then compares only that
-      region's pixels inside the margin window. Otherwise the box is scored on colour only.
+      region's pixels inside the margin window. Otherwise the box is scored on color only.
 When the mask finds no background, the scores are exactly the unmasked ones (below).
 
-Unmasked (mask=False, the PR #3 behaviour): when the box is clearly not one face (long side > ASPECT_LIMIT x
-short side, or the shape is not a full cube), pattern is skipped and colour is scored on every pixel of the box.
+Unmasked (mask=False, the PR #3 behavior): when the box is clearly not one face (long side > ASPECT_LIMIT x
+short side, or the shape is not a full cube), pattern is skipped and color is scored on every pixel of the box.
 """
 from __future__ import annotations
 
@@ -44,17 +44,17 @@ SIZE = 16
 # Tuned on fixture 01 only in PR #3 (eval/material_lookup_eval.py; removed in the cleanup, git tag pre-cleanup). Rotations and
 # mirror images are off since PR #4 (a block face in a screenshot is never rotated or mirrored relative to its
 # texture in a way the tuning sets reward; with them off the fixtures drop by at most one tile, PR #4).
-PARAMS = {"w_colour": 0.8, "margin": 4.0, "max_shift": 3.0, "dihedral": False, "sub": 4, "resize": "box",
+PARAMS = {"w_color": 0.8, "margin": 4.0, "max_shift": 3.0, "dihedral": False, "sub": 4, "resize": "box",
           "l_weight": lookup.PARAMS["hist"]["l_weight"], "hist_weight": lookup.PARAMS["hist"]["hist_weight"],
           "gain_max": lookup.PARAMS["hist"]["gain_max"]}
 ASPECT_LIMIT = 1.5
-FALLBACK_PIXELS = 1024  # colour-only: the box is resized (aspect kept) to about this many pixels
+FALLBACK_PIXELS = 1024  # color-only: the box is resized (aspect kept) to about this many pixels
 # Masked lookup. Set before any score was seen (not tuned): pattern needs a contiguous block region of at least
-# MIN_REGION of the box (a slab or a wall post fills about half, a fence post about a quarter); colour uses the
+# MIN_REGION of the box (a slab or a wall post fills about half, a fence post about a quarter); color uses the
 # margin window's block pixels when they fill at least MIN_WINDOW_BLOCK of the window.
 MIN_REGION = 0.45
 MIN_WINDOW_BLOCK = 0.25
-# The margin window already leaves out the box's outer 4 texels, where a neighbouring block leaks into an offset
+# The margin window already leaves out the box's outer 4 texels, where a neighboring block leaks into an offset
 # crop. When the mask's background stays out there (the window is at least WINDOW_CLEAN block), the unmasked
 # scores are used. Added after the first masked run lowered fixture 02 top-1 by 2 tiles; set on fixture 01, where
 # masking edge-only background lost the observer (its own dark top band was taken for background).
@@ -114,7 +114,7 @@ def face_list(faces: str = "all") -> list[dict]:
 @dataclass
 class MaterialIndex:
     faces: list[dict]
-    tex: lookup.TextureIndex      # colour features, one row per face
+    tex: lookup.TextureIndex      # color features, one row per face
     material: np.ndarray          # (n_faces,) material number
     materials: list[str]
     lum: np.ndarray               # (n_faces, 16, 16)
@@ -187,7 +187,7 @@ def index(faces: str = "all") -> MaterialIndex:
 
 # ---------- distances ----------
 
-def colour_dist(q: np.ndarray, idx: MaterialIndex, l_weight: float, hist_weight: float, gain_max: float) -> np.ndarray:
+def color_dist(q: np.ndarray, idx: MaterialIndex, l_weight: float, hist_weight: float, gain_max: float) -> np.ndarray:
     """q: (P, 3) sRGB pixels in any arrangement. Per face: brighten q to the face's mean luminance
     (gain in [1, gain_max]: shading only darkens), then mean-Lab + histogram distance."""
     t = idx.tex
@@ -204,14 +204,14 @@ def _inner(crop: Image.Image, margin: float) -> Image.Image:
     return crop.crop((mx, my, w - mx, h - my)) if w - 2 * mx >= 4 and h - 2 * my >= 4 else crop
 
 
-def colour_query(crop: Image.Image, margin: float) -> np.ndarray:
-    """One-face colour query: the crop's inner window (margin dropped), area-averaged to 16x16 -> (256, 3)."""
+def color_query(crop: Image.Image, margin: float) -> np.ndarray:
+    """One-face color query: the crop's inner window (margin dropped), area-averaged to 16x16 -> (256, 3)."""
     inner = _inner(crop.convert("RGB"), margin)
     return np.asarray(inner.resize((SIZE, SIZE), Image.BOX), dtype=np.float64).reshape(-1, 3)
 
 
 def fallback_query(crop: Image.Image) -> np.ndarray:
-    """Colour-only query: every pixel of the box, area-averaged to about FALLBACK_PIXELS, aspect kept."""
+    """Color-only query: every pixel of the box, area-averaged to about FALLBACK_PIXELS, aspect kept."""
     w, h = crop.size
     f = min(1.0, (FALLBACK_PIXELS / max(w * h, 1)) ** 0.5)
     small = crop.convert("RGB").resize((max(1, round(w * f)), max(1, round(h * f))), Image.BOX)
@@ -219,19 +219,19 @@ def fallback_query(crop: Image.Image) -> np.ndarray:
 
 
 def face_scores(crop: Image.Image, idx: MaterialIndex, p: dict) -> dict:
-    """Per-face colour, pattern and combined score for a one-face crop."""
-    col = colour_dist(colour_query(crop, p["margin"]), idx, p["l_weight"], p["hist_weight"], p["gain_max"])
+    """Per-face color, pattern and combined score for a one-face crop."""
+    col = color_dist(color_query(crop, p["margin"]), idx, p["l_weight"], p["hist_weight"], p["gain_max"])
     pr = pattern.match(pattern.query_lum(crop, p["sub"], p["resize"]), idx.bank(p["sub"], p["dihedral"]),
                        p["margin"], p["max_shift"])
     pat = 1.0 - pr.score
-    w = p["w_colour"]
+    w = p["w_color"]
     score = w * col / max(np.median(col), 1e-9) + (1 - w) * pat / max(np.median(pat), 1e-9)
-    return {"colour": col, "pattern": pat, "score": score, "sym": pr.sym, "shift": pr.shift}
+    return {"color": col, "pattern": pat, "score": score, "sym": pr.sym, "shift": pr.shift}
 
 
-def colour_only_scores(crop: Image.Image, idx: MaterialIndex, p: dict) -> dict:
-    col = colour_dist(fallback_query(crop), idx, p["l_weight"], p["hist_weight"], p["gain_max"])
-    return {"colour": col, "pattern": None, "score": col}
+def color_only_scores(crop: Image.Image, idx: MaterialIndex, p: dict) -> dict:
+    col = color_dist(fallback_query(crop), idx, p["l_weight"], p["hist_weight"], p["gain_max"])
+    return {"color": col, "pattern": None, "score": col}
 
 
 def is_one_face(size: tuple[int, int], shape: str | None = None) -> bool:
@@ -295,7 +295,7 @@ def _grid_window(margin: float) -> np.ndarray:
     return pattern.window(fgmask.GRID, fgmask.GRID // SIZE, margin)
 
 
-def masked_colour_query(m: fgmask.Mask, margin: float) -> np.ndarray:
+def masked_color_query(m: fgmask.Mask, margin: float) -> np.ndarray:
     """Block pixels of the mask grid: those inside the margin window when enough are there, else all of them."""
     blk = _erode1(m.block)
     if blk.sum() < 16:
@@ -308,9 +308,9 @@ def masked_colour_query(m: fgmask.Mask, margin: float) -> np.ndarray:
 
 
 def masked_face_scores(crop: Image.Image, m: fgmask.Mask, idx: MaterialIndex, p: dict) -> dict:
-    """face_scores() on block pixels only: colour from masked_colour_query, NCC over the largest block region
+    """face_scores() on block pixels only: color from masked_color_query, NCC over the largest block region
     inside the margin window (or the whole region if too little of it is inside the window)."""
-    col = colour_dist(masked_colour_query(m, p["margin"]), idx, p["l_weight"], p["hist_weight"], p["gain_max"])
+    col = color_dist(masked_color_query(m, p["margin"]), idx, p["l_weight"], p["hist_weight"], p["gain_max"])
     L, sub = SIZE * p["sub"], p["sub"]
     up = L // fgmask.GRID
     region = np.repeat(np.repeat(m.region_mask, up, 0), up, 1)
@@ -321,16 +321,16 @@ def masked_face_scores(crop: Image.Image, m: fgmask.Mask, idx: MaterialIndex, p:
     pr = pattern.match(pattern.query_lum(crop, sub, p["resize"]), idx.bank(sub, p["dihedral"]),
                        p["margin"], p["max_shift"], mask=pm)
     pat = 1.0 - pr.score
-    w = p["w_colour"]
+    w = p["w_color"]
     score = w * col / max(np.median(col), 1e-9) + (1 - w) * pat / max(np.median(pat), 1e-9)
-    return {"colour": col, "pattern": pat, "score": score, "sym": pr.sym, "shift": pr.shift}
+    return {"color": col, "pattern": pat, "score": score, "sym": pr.sym, "shift": pr.shift}
 
 
-def masked_colour_only_scores(m: fgmask.Mask, idx: MaterialIndex, p: dict) -> dict:
+def masked_color_only_scores(m: fgmask.Mask, idx: MaterialIndex, p: dict) -> dict:
     blk = _erode1(m.block)
     q = m.rgb[blk if blk.sum() >= 16 else m.block].reshape(-1, 3)
-    col = colour_dist(q, idx, p["l_weight"], p["hist_weight"], p["gain_max"])
-    return {"colour": col, "pattern": None, "score": col}
+    col = color_dist(q, idx, p["l_weight"], p["hist_weight"], p["gain_max"])
+    return {"color": col, "pattern": None, "score": col}
 
 
 def masked_scores(crop: Image.Image, idx: MaterialIndex, p: dict) -> tuple[dict, str, fgmask.Mask]:
@@ -339,19 +339,19 @@ def masked_scores(crop: Image.Image, idx: MaterialIndex, p: dict) -> tuple[dict,
     square = max(crop.size) <= ASPECT_LIMIT * max(1, min(crop.size))
     if square and m.region >= MIN_REGION:
         if not m.background or m.block[_grid_window(p["margin"])].mean() >= WINDOW_CLEAN:
-            return face_scores(crop, idx, p), "colour+pattern", m
-        return masked_face_scores(crop, m, idx, p), "colour+pattern on block pixels", m
+            return face_scores(crop, idx, p), "color+pattern", m
+        return masked_face_scores(crop, m, idx, p), "color+pattern on block pixels", m
     if not m.background:
-        return colour_only_scores(crop, idx, p), "colour only (box is not one face)", m
+        return color_only_scores(crop, idx, p), "color only (box is not one face)", m
     why = "box is not one face" if not square else "block region too small for pattern"
-    return masked_colour_only_scores(m, idx, p), f"colour only on block pixels ({why})", m
+    return masked_color_only_scores(m, idx, p), f"color only on block pixels ({why})", m
 
 
 def lookup_materials(crop: Image.Image, k: int = 10, shape: str | None = None, faces: str = "all",
                      params: dict | None = None, mask: bool = True, shape_filter: bool = False) -> dict:
     """Top-k materials for a crop. Returns {"mode", "mask", "top": [{material, distance, face, face_label}]}.
     mask=True (default): foreground mask, the shape is not used. mask=False: the PR #3 lookup, where a shape that
-    is not a full cube switches to colour only over the whole box. shape_filter=True: when `shape` is one of
+    is not a full cube switches to color only over the whole box. shape_filter=True: when `shape` is one of
     shapes.BUILDING_SHAPES, materials whose blocks are all shape "other" are not candidates."""
     p = {**PARAMS, **(params or {})}
     idx = index(faces)
@@ -360,8 +360,8 @@ def lookup_materials(crop: Image.Image, k: int = 10, shape: str | None = None, f
         s, mode, m = masked_scores(crop, idx, p)
     else:
         one = is_one_face(crop.size, shape)
-        s = face_scores(crop, idx, p) if one else colour_only_scores(crop, idx, p)
-        mode = "colour+pattern" if one else "colour only (box is not one face)"
+        s = face_scores(crop, idx, p) if one else color_only_scores(crop, idx, p)
+        mode = "color+pattern" if one else "color only (box is not one face)"
     if shape_filter and shape in shapes.BUILDING_SHAPES:
         drop = np.array([m in shapes.other_only() for m in idx.materials])[idx.material]
         top = [t for t in rank_materials(np.where(drop, np.inf, s["score"]), idx, None) if np.isfinite(t[1])][:k]

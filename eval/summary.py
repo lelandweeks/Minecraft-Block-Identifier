@@ -309,7 +309,7 @@ def lead() -> str:
     if not ev6:
         return ""
     n, b = ev6["n"], ev6["builder"]
-    h = (f"<h2>Held-out: second build, {n} boxes on 5 screenshots</h2><p>A cherry blossom house, labelled on /score while "
+    h = (f"<h2>Held-out: second build, {n} boxes on 5 screenshots</h2><p>A cherry blossom house, labeled on /score while "
          "PR #9 was built and scored once, after every choice was frozen. "
          f"<strong>The default (F, Claude Fable, 3 runs, memory off) got {ev6['exact']} of {n} exactly right "
          f"({100 * ev6['exact'] / n:.1f}%).</strong> Builder simulation: {b['accept_all']} wrong blocks left accepting every "

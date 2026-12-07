@@ -1,6 +1,6 @@
-"""A simple software renderer for build specs: orthographic, flat colours (each block's average texture colour,
+"""A simple software renderer for build specs: orthographic, flat colors (each block's average texture color,
 app/assets.avg_color), one shade per face direction, painter's algorithm, darker outlines so blocks can be counted.
-Unknown parts (no evidence) draw as hatched grey. No texture is ever written to the output.
+Unknown parts (no evidence) draw as hatched gray. No texture is ever written to the output.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ SHADE = {(0, 1, 0): 1.0, (0, -1, 0): 0.5, (0, 0, -1): 0.82, (0, 0, 1): 0.82, (1,
 CORNERS = {"front-left": -45, "front-right": 45, "back-left": -135, "back-right": 135}
 
 
-def colour(block_id: str | None) -> tuple[int, int, int]:
+def color(block_id: str | None) -> tuple[int, int, int]:
     if not block_id:
         return UNKNOWN
     c = assets.avg_color(block_id) or assets.avg_color(shapes.material_of(block_id) or "")
@@ -60,7 +60,7 @@ def _boxes_for(spec: S.BuildSpec, vox: dict, pos, v: S.Voxel):
     if v.form == "panel":
         bid = spec.parts[v.part].block_id or ""
         if shapes.shape_of(bid) == "pane" or bid.endswith("_pane") or bid == "iron_bars":
-            boxes = S.pane_centre(boxes, v.facing)
+            boxes = S.pane_center(boxes, v.facing)
     return boxes
 
 
@@ -75,13 +75,13 @@ def render(spec: S.BuildSpec, side: str, elevation_deg: float = 25.0, size: int 
     quads = []
     for pos, vx in vox.items():
         part = spec.parts[vx.part]
-        base = colour(part.block_id)
+        base = color(part.block_id)
         for box in _boxes_for(spec, vox, pos, vx):
             full = box == ((0, 0, 0), (1, 1, 1))
             for n, quad in _faces(box):
                 if np.dot(n, v) <= 1e-6:
                     continue
-                if full:   # skip a cube face hidden by a neighbouring full cube
+                if full:   # skip a cube face hidden by a neighboring full cube
                     o = vox.get((pos[0] + n[0], pos[1] + n[1], pos[2] + n[2]))
                     if o is not None and o.form == "cube":
                         continue

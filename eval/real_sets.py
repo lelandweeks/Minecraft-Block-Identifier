@@ -1,8 +1,8 @@
 """Development and held-out real-build boxes (PR #5).
 
-Development set: the 27 boxes labelled on these 4 Crimson Hearth screenshots before PR #5 started. Every choice and
+Development set: the 27 boxes labeled on these 4 Crimson Hearth screenshots before PR #5 started. Every choice and
 every threshold in PR #5 is made on them only.
-Held-out set: every box on the other 3 Crimson Hearth screenshots (31 boxes), which were all the other labelled
+Held-out set: every box on the other 3 Crimson Hearth screenshots (31 boxes), which were all the other labeled
 screenshots when PR #5 froze the set. They were scored by `python -m eval.run_real --set heldout`, for the old and the
 new default, once, after all choices. (Until the cleanup this read "any other screenshot", which after PR #9 also took
 in the second build's 41 boxes; it is now pinned to the 31.)
@@ -77,7 +77,7 @@ def crimson_boxes() -> list[dict]:
     return out
 
 
-# Held-out for PR #9: the second build (a cherry blossom house), frozen when the user said labelling was finished,
+# Held-out for PR #9: the second build (a cherry blossom house), frozen when the user said labeling was finished,
 # before any model call on it: 41 boxes on these 5 screenshots.
 BUILD2_FIXTURES = ("Screenshot_2026-12-04_at_7_39_35_PM", "Screenshot_2026-12-04_at_7_39_44_PM",
                    "Screenshot_2026-12-04_at_7_39_53_PM", "Screenshot_2026-12-04_at_7_40_02_PM",

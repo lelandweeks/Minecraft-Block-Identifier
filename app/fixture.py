@@ -1,4 +1,4 @@
-"""Shape-wall fixtures: map the wall grid onto a screenshot from 4 clicked marker centres.
+"""Shape-wall fixtures: map the wall grid onto a screenshot from 4 clicked marker centers.
 
 The 4 magenta markers sit on the same lattice as the cells (eval/shape_wall_layout.json gives every
 position in wall units u, v). A perspective transform (homography) from wall units to image pixels is

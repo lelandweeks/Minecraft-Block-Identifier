@@ -1,5 +1,5 @@
 {
- "about": "Ground truth for the shape test wall (eval/shape_wall.py). Viewer stands south (+z) of the wall looking north. u/v = front-face centre in blocks from the top-left marker centre, u to the right, v down. A cell's box is its 1 x 1 block front face: u +/- 0.5, v +/- 0.5.",
+ "about": "Ground truth for the shape test wall (eval/shape_wall.py). Viewer stands south (+z) of the wall looking north. u/v = front-face center in blocks from the top-left marker center, u to the right, v down. A cell's box is its 1 x 1 block front face: u +/- 0.5, v +/- 0.5.",
  "minecraft": "26.1.2",
  "mc_data_version": 4790,
  "grid": {

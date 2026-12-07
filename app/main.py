@@ -1,5 +1,5 @@
 """FastAPI app: drag a box around a block on a screenshot to identify it (method F, app/pipeline.py). Also serves
-projects, the 3D model, the corrections library, /score (labelling), /fixture (shape-wall labelling) and /evals."""
+projects, the 3D model, the corrections library, /score (labeling), /fixture (shape-wall labeling) and /evals."""
 from __future__ import annotations
 
 import asyncio
@@ -506,7 +506,7 @@ def fixture_preview(payload: dict = Body(...)) -> dict:
 
 @app.post("/api/fixture/snap")
 async def fixture_snap(file: UploadFile = File(...), clicks: str = Form(...)) -> dict:
-    """Move each marker click to the centre of that marker's front face (app/markers.py)."""
+    """Move each marker click to the center of that marker's front face (app/markers.py)."""
     img = await _read_image(file)
     try:
         return markers.refine(img, _clicks(json.loads(clicks)))
@@ -541,7 +541,7 @@ async def fixture_save(file: UploadFile = File(...), clicks: str = Form(...), na
             "screenshot": payload["screenshot"]}
 
 
-# ---------- real-build scored test (/score): labelling only, no model calls ----------
+# ---------- real-build scored test (/score): labeling only, no model calls ----------
 
 @app.get("/score")
 def score_page() -> FileResponse:
@@ -561,7 +561,7 @@ async def score_upload(file: UploadFile = File(...)) -> dict:
 
 @app.post("/api/score/save")
 def score_save(payload: dict = Body(...)) -> dict:
-    """Write samples/fixture_real_<name>.json from the labelled boxes. No model calls."""
+    """Write samples/fixture_real_<name>.json from the labeled boxes. No model calls."""
     try:
         return realfix.save(payload)
     except ValueError as e:

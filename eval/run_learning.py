@@ -272,7 +272,7 @@ def write_report(payload: dict) -> None:
              "revealed as confirmed blocks; every remaining box is identified with memory on. k = 0 = memory off "
              "(the merged pipeline). \"Memory off (same boxes)\" is the k = 0 answer on exactly the boxes scored at "
              "that k, so the two columns compare like with like. The no-model baseline answers with the block of the "
-             "confirmed crop nearest by colour.", ""]
+             "confirmed crop nearest by color.", ""]
     for set_name, title in (("dev", "Development: 58 Crimson Hearth boxes"), ("heldout", "Held-out: second build")):
         store = payload.get(set_name)
         if not store:

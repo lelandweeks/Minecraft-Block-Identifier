@@ -29,7 +29,7 @@ def main() -> None:
          "click per screenshot, against the existing uncalibrated single runs of the same configuration "
          "(`eval/results/results_real.json`, `eval/results/results_heldout.json`, sample 0). One run each; part of any difference is "
          "run-to-run variation (Fable's three uncalibrated runs on the development boxes scored 19, 18 and 17 of 27).", "",
-         "Calibration: one labelled box per screenshot, cobblestone, then andesite, then stone_bricks, a cube preferred; left out "
+         "Calibration: one labeled box per screenshot, cobblestone, then andesite, then stone_bricks, a cube preferred; left out "
          "of scoring for both columns. Auto-exposure gain then per-channel factors (`app/light.py calibration`).", "",
          "| Screenshot | Set | Calibration box | Gain | Factors R, G, B |", "|---|---|---|---|---|"]
     for f in shots:

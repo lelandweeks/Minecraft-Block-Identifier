@@ -42,7 +42,7 @@ TITLE = {"dev": "Development: 58 Crimson Hearth boxes", "heldout": "Held-out: se
 # ---------- 6c families ----------
 # Given by the user: two look-alike families, matched on the answer's material (substring of the material ID).
 GIVEN = {"white wood, quartz, iron": ("pale_oak", "birch", "quartz", "iron"),
-         "grey stone": ("tuff", "stone_brick", "andesite", "cobblestone")}
+         "gray stone": ("tuff", "stone_brick", "andesite", "cobblestone")}
 BANDS = ((0.0, 0.25), (0.25, 0.5), (0.5, 0.75), (0.75, 1.01))
 
 

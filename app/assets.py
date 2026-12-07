@@ -1,4 +1,4 @@
-"""Block ID list, reference pictures and average texture colours.
+"""Block ID list, reference pictures and average texture colors.
 
 All pictures are read from the local asset folders in config at runtime.
 """
@@ -81,12 +81,12 @@ def reference_image(block_id: str, mode: str) -> Image.Image | None:
         img = img.resize((REF_SIZE, REF_SIZE), Image.NEAREST)
     else:
         return None
-    # Flatten transparency onto neutral grey so the model sees a solid picture.
+    # Flatten transparency onto neutral gray so the model sees a solid picture.
     bg = Image.new("RGBA", img.size, (128, 128, 128, 255))
     return Image.alpha_composite(bg, img).convert("RGB")
 
 
-# ---------- average colours (the 3D model's flat-colour renderer) ----------
+# ---------- average colors (the 3D model's flat-color renderer) ----------
 
 @lru_cache(maxsize=1)
 def _avg_colors() -> dict[str, tuple[float, float, float]]:

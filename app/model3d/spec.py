@@ -12,7 +12,7 @@ PARTS (shape.kind):
                climb it), `half` "bottom" (normal) or "top" (upside down). climb = true makes a diagonal staircase:
                layer k of the box holds only row k counted from the side opposite `facing`
 - slab         a slab layer: every cell of the box is a slab in its `half` ("bottom" or "top")
-- post         fence or wall posts: every cell of the box is a post; neighbouring posts of a part connect
+- post         fence or wall posts: every cell of the box is a post; neighboring posts of a part connect
 - panel        thin panels (trapdoor, door, pane): every cell holds a plate against its `facing` side (up / down =
                a horizontal plate at the top / bottom of the cell; panes sit in the middle of the cell)
 - roof         a gable or shed roof run of stairs over the footprint from..to (x and z), starting at from.y.
@@ -122,9 +122,9 @@ class BuildSpec(_Strict):
 
 def validate(data: dict, n_screenshots: int | None = None, valid_block=None, lenient: bool = False
              ) -> tuple[BuildSpec, list[str]]:
-    """Strict validation, then normalisation. Returns (spec, warnings). Raises SpecError.
+    """Strict validation, then normalization. Returns (spec, warnings). Raises SpecError.
 
-    Normalisation (each change is a warning): `to` defaults to `from` for a single block; fields a kind does not use
+    Normalization (each change is a warning): `to` defaults to `from` for a single block; fields a kind does not use
     are cleared; required fields a kind needs are checked (stairs: facing; slab: half; panel: facing; roof: roof
     type, and ridge for gable / facing for shed); a climbing stair box must be as deep along `facing` as it is tall;
     a roof's to.y is recomputed; evidence pointing at a screenshot that does not exist is dropped; a part with no
@@ -150,7 +150,7 @@ def validate(data: dict, n_screenshots: int | None = None, valid_block=None, len
     dropped: list[int] = []
     for i, p in enumerate(spec.parts):
         try:
-            _normalise(i, p, n_screenshots, valid_block, lenient, warnings)
+            _normalize(i, p, n_screenshots, valid_block, lenient, warnings)
         except SpecError as e:
             if not lenient:
                 raise
@@ -164,7 +164,7 @@ def validate(data: dict, n_screenshots: int | None = None, valid_block=None, len
     return spec, warnings
 
 
-def _normalise(i: int, p: Part, n_screenshots, valid_block, lenient: bool, warnings: list[str]) -> None:
+def _normalize(i: int, p: Part, n_screenshots, valid_block, lenient: bool, warnings: list[str]) -> None:
     tag = f"part {i + 1} ({p.name})"
     s = p.shape
     if s.to is None or s.kind == "block":
@@ -365,9 +365,9 @@ def counts(spec: BuildSpec) -> dict:
 
 # ---------- geometry (shared idea with the viewer: unit-cell boxes per form) ----------
 
-def cell_boxes(v: Voxel, neighbours=None) -> list[tuple[tuple[float, float, float], tuple[float, float, float]]]:
+def cell_boxes(v: Voxel, neighbors=None) -> list[tuple[tuple[float, float, float], tuple[float, float, float]]]:
     """Axis-aligned boxes inside the unit cell [0,1]^3 (x right, y up, z back) that draw one voxel.
-    neighbours(dx, dz) -> True when the horizontal neighbour is a post or a solid block (for post bars)."""
+    neighbors(dx, dz) -> True when the horizontal neighbor is a post or a solid block (for post bars)."""
     if v.form == "cube":
         return [((0, 0, 0), (1, 1, 1))]
     if v.form == "slab":
@@ -380,9 +380,9 @@ def cell_boxes(v: Voxel, neighbours=None) -> list[tuple[tuple[float, float, floa
         return [base, step]
     if v.form == "post":
         out = [((0.375, 0, 0.375), (0.625, 1, 0.625))]
-        if neighbours:
+        if neighbors:
             for (dx, dz) in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                if neighbours(dx, dz):
+                if neighbors(dx, dz):
                     x0, x1 = (0.625, 1) if dx > 0 else (0, 0.375) if dx < 0 else (0.4375, 0.5625)
                     z0, z1 = (0.625, 1) if dz > 0 else (0, 0.375) if dz < 0 else (0.4375, 0.5625)
                     out.append(((x0, 0.4, z0), (x1, 0.9, z1)))
@@ -395,7 +395,7 @@ def cell_boxes(v: Voxel, neighbours=None) -> list[tuple[tuple[float, float, floa
     return [((0, 0, 0), (1, 1, 1))]
 
 
-def pane_centre(boxes, facing: str | None):
+def pane_center(boxes, facing: str | None):
     """Panes sit in the middle of the cell, not against a side."""
     if facing in ("front", "back"):
         return [((0, 0, 0.4375), (1, 1, 0.5625))]

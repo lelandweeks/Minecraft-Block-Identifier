@@ -105,7 +105,7 @@ def delete_all() -> int:
     return n
 
 
-_loaded: dict[str, memory.Confirmed] = {}   # entry id -> its Confirmed (crop and colour feature computed once)
+_loaded: dict[str, memory.Confirmed] = {}   # entry id -> its Confirmed (crop and color feature computed once)
 
 
 def confirmed(exclude_source: str = "") -> list[memory.Confirmed]:
