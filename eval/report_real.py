@@ -10,12 +10,10 @@ from __future__ import annotations
 
 import json
 
-from app import shapes
 from app.config import REPO_ROOT
 from app.pipeline import vote
 from eval.real_sets import dev_boxes
-from eval.run import pct
-from eval.run_fg import same_shape
+from eval.common import pct
 from eval.run_real import DEFAULTS, OUT, SHORT, cond_key, key, label, palette_cost, parse_key, right, score
 
 OUT_MD = REPO_ROOT / "eval" / "REAL_DEV.md"

@@ -33,12 +33,10 @@ from PIL import Image
 from app import light
 from app.client import PRICES, BudgetExceeded, ModelClient, ModelError
 from app.config import REPO_ROOT, ConfigError, settings
-from app.pipeline import MODELS, N_OPTIONS, identify_box, palette_pass, unsure_rule
+from app.pipeline import METHOD, MODELS, N_OPTIONS, identify_box, palette_pass, unsure_rule
 from eval.equivalences import same_look, same_visible_texture
 from eval.real_sets import build2_boxes, dev_boxes, heldout_boxes
-from eval.run import pct
-from eval.run_fg import EFFORT, same_shape
-from eval.run_v4 import compact
+from eval.common import EFFORT, compact, pct, same_shape
 
 OUT = {"dev": REPO_ROOT / "eval" / "results_real.json", "heldout": REPO_ROOT / "eval" / "results_heldout.json",
        "build2": REPO_ROOT / "eval" / "results_build2.json"}   # build2 = PR #9's held-out set (the second build)
@@ -232,7 +230,7 @@ async def main(a) -> int:
     if not ts:
         print(f"No boxes in the {which} set.")
         return 1
-    method = (a.method or settings.app_method).upper()
+    method = (a.method or METHOD).upper()
     model = a.model or settings.app_model or MODELS.get(method, "")
     if method not in MODELS or model not in PRICES:
         print(f"Method must be one of {', '.join(MODELS)} and the model one of {', '.join(PRICES)}.")

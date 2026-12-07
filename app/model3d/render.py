@@ -5,7 +5,6 @@ Unknown parts (no evidence) draw as hatched grey. No texture is ever written to 
 from __future__ import annotations
 
 import math
-from functools import lru_cache
 
 import numpy as np
 from PIL import Image

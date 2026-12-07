@@ -23,7 +23,7 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from app import light, pipeline, shapes
+from app import light, pipeline
 from app.config import REPO_ROOT
 from app.main import top3_blocks
 from app.states import LABEL, LIKELY_SCORE, STATES, state_of

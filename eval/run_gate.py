@@ -33,11 +33,10 @@ from app import memory as pmemory
 from app.client import BudgetExceeded, ModelClient, ModelError
 from app.config import REPO_ROOT, ConfigError
 from app.pipeline import identify_box
-from eval import budget12
 from eval.real_sets import build2_boxes, crimson_boxes
 from eval.run_learning import EFFORT, METHOD, MODEL, confirmed, ordering, scores
 from eval.run_real import correction, image, key
-from eval.run_v4 import compact
+from eval.common import compact, ledger_usd, room_usd
 
 OUT = REPO_ROOT / "eval" / "results_gate.json"
 REPORT = REPO_ROOT / "eval" / "GATE.md"
@@ -81,7 +80,7 @@ async def run(client: ModelClient, ts: list[dict], cut: float, store: dict, smok
     todo = [t for t in rest if key(t) not in store]
     new = [t for t in todo if is_new(mem, tg[key(t)], cut)]
     print(f"cut-off {cut}: {len(rest)} boxes, {len(todo)} to run, {len(new)} of them new requests "
-          f"(the rest are byte-identical to cached ones). {budget12.line()}")
+          f"(the rest are byte-identical to cached ones). {client.spend.summary()}")
 
     async def one(t):
         try:
@@ -93,23 +92,23 @@ async def run(client: ModelClient, ts: list[dict], cut: float, store: dict, smok
         store[key(t)] = {**compact(res, cost), "memory": res["memory"]}
 
     smoke = new[:SMOKE]
-    before = budget12.spent()
+    before = ledger_usd(client)
     for t in smoke:
         await one(t)
-    spent = budget12.spent() - before
+    spent = ledger_usd(client) - before
     left_new = [t for t in new if key(t) not in store]
     per = spent / max(1, len(smoke))
     projected = per * len(left_new)
     print(f"Smoke test: {len(smoke)} new runs, ${spent:.4f} (${per:.4f} each). Projected for the other "
-          f"{len(left_new)} new runs: ${projected:.4f}. {budget12.line()}")
+          f"{len(left_new)} new runs: ${projected:.4f}. {client.spend.summary()}")
     if smoke_only:
         return 0
-    if projected > budget12.room() * 0.9:
-        print("STOP: the projection does not fit PR #12's budget with a 10% margin.")
+    if projected > room_usd(client) * 0.9:
+        print("STOP: the projection does not fit under the eval ledger's cap (SPEND_CEILING_USD) with a 10% margin.")
         return 2
     rest_todo = [t for t in todo if key(t) not in store]
     await asyncio.gather(*(one(t) for t in rest_todo))
-    print(f"Done. {budget12.line()}")
+    print(f"Done. {client.spend.summary()}")
     return 0
 
 
@@ -228,9 +227,9 @@ async def main(a) -> int:
         tune["candidates"] = tune.get("candidates") or candidates()
         ts = crimson_boxes()
         for cut in tune["candidates"]:
-            before = budget12.spent()
+            before = ledger_usd(client)
             rc = await run(client, ts, cut, tune.setdefault("runs", {}).setdefault(str(cut), {}), a.smoke_only)
-            tune.setdefault("new_usd", {})[str(cut)] = round(tune.get("new_usd", {}).get(str(cut), 0) + budget12.spent() - before, 4)
+            tune.setdefault("new_usd", {})[str(cut)] = round(tune.get("new_usd", {}).get(str(cut), 0) + ledger_usd(client) - before, 4)
             OUT.write_text(json.dumps(payload, separators=(",", ":")))
             if rc:
                 return rc
@@ -240,9 +239,9 @@ async def main(a) -> int:
             print("Run `tune` first.")
             return 1
         ch = payload.setdefault("cherry", {"gate": cut, "runs": {}})
-        before = budget12.spent()
+        before = ledger_usd(client)
         rc = await run(client, build2_boxes(), cut, ch["runs"], a.smoke_only)
-        ch["new_usd"] = round(ch.get("new_usd", 0) + budget12.spent() - before, 4)
+        ch["new_usd"] = round(ch.get("new_usd", 0) + ledger_usd(client) - before, 4)
         OUT.write_text(json.dumps(payload, separators=(",", ":")))
         if rc:
             return rc

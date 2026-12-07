@@ -1,8 +1,10 @@
-"""Texture lookup: rank every block's flat 16x16 texture by distance to a screenshot crop.
+"""Texture features shared by the material lookup (app/matlookup.py), the mask and memory: Lab colour, the
+histogram distance, the tie order, and the per-block flat-texture index (used by data/build_block_shapes.py).
 
-No API calls. Texture features are computed once and cached on disk in cache/ (git-ignored).
+No API calls. Texture features are computed once and cached on disk in cache/ (git-ignored). The PR #2 block lookup
+that ranked these textures directly (methods D and E) was removed in the cleanup (git tag pre-cleanup).
 
-Texture handling (every case is explicit and listed by `texture_report()`):
+Texture handling (every case is explicit):
 - Only the 1,213 valid block IDs (filenames in the renders folder) are indexed. Texture files
   for other names (lava, water, copper golem statues) are listed as excluded, not dropped silently.
 - Animation strips: 16 px wide and a whole number of 16 px frames tall. The first frame is used.
@@ -14,16 +16,10 @@ Texture handling (every case is explicit and listed by `texture_report()`):
   is grayscale here gets the tint in GRAYSCALE_TINTS applied; any other grayscale tinted texture is
   reported as untinted.
 
-Distance functions (query = crop resized to 16x16 with area averaging, compared in Lab):
-- "pixel": mean per-pixel Lab distance after matching mean brightness. Brightness is matched either
-           by shifting L* ("lshift") or by an sRGB gain on the crop ("gain"): the game darkens a face by
-           multiplying its colour, so the crop may only be brightened, by at most `gain_max`.
-           `shift=1` also tries the texture moved by one texel in each direction (textures tile) and
-           keeps the best, which absorbs grid misalignment of up to one texel.
-- "hist":  distance between mean Lab colours (L* weighted by `l_weight`) plus `hist_weight` times a
-           Lab histogram distance. Position-free, so it still works on crops that are not aligned to
-           one block face. `match_brightness` applies the same gain as "pixel" first.
-- "blend": per-query median-normalised mix of the two.
+Distance ("hist"): distance between mean Lab colours (L* weighted by `l_weight`) plus `hist_weight` times a Lab
+histogram distance. Position-free, so it still works on crops that are not aligned to one block face.
+`match_brightness` first brightens the crop by an sRGB gain (the game darkens a face by multiplying its colour, so the
+crop may only be brightened, by at most `gain_max`).
 """
 from __future__ import annotations
 
@@ -52,14 +48,11 @@ TINTED_IN_GAME = (
 # red = 0.3, green = blue = 0 in the game's colour formula.
 GRAYSCALE_TINTS = {"redstone_wire": (77, 0, 0)}
 
-# Tuned on fixture 01 only by eval/lookup_eval.py (results in eval/LOOKUP.md). "hist" had the best
-# strict recall@12 on fixture 01 and is the method the app and conditions D/E use.
+# Tuned on fixture 01 only in PR #2 (eval/lookup_eval.py, removed in the cleanup): "hist" had the best strict
+# recall@12 there. app/matlookup.py starts from these weights.
 PARAMS = {
-    "pixel": {"brightness": "gain", "gain_max": 1.25, "shift": 1},
     "hist": {"l_weight": 2.0, "hist_weight": 320.0, "match_brightness": True, "gain_max": 2.0},
-    "blend": {"pixel_share": 0.1},  # blends the "pixel" and "hist" settings above
 }
-DEFAULT_METHOD = "hist"
 
 LUMA = np.array([0.2126, 0.7152, 0.0722])  # sRGB-value luminance weights
 
@@ -209,14 +202,6 @@ def index() -> TextureIndex:
     return idx
 
 
-# ---------- query ----------
-
-def query_rgb(crop: Image.Image) -> np.ndarray:
-    """Crop -> 16x16 with area averaging -> (256, 3) sRGB values 0-255."""
-    small = crop.convert("RGB").resize((SIZE, SIZE), Image.BOX)
-    return np.asarray(small, dtype=np.float64).reshape(-1, 3)
-
-
 def _gain_matched_lab(q: np.ndarray, idx: TextureIndex, gain_max: float) -> np.ndarray:
     """Query brightened per texture to that texture's mean luminance, gain clipped to [1, gain_max].
     Returns (N, 256, 3) Lab."""
@@ -224,35 +209,6 @@ def _gain_matched_lab(q: np.ndarray, idx: TextureIndex, gain_max: float) -> np.n
     q_luma = (idx.weight @ (q @ LUMA)) / wsum          # query luminance over the texture's opaque pixels
     k = np.clip(idx.mean_luma / np.maximum(q_luma, 1e-6), 1.0, gain_max)
     return srgb_to_lab(np.clip(q[None] * k[:, None, None], 0, 255))
-
-
-def _shifted(arr: np.ndarray, dy: int, dx: int) -> np.ndarray:
-    """Roll (N, 256, ...) texture arrays by whole texels on the 16x16 grid."""
-    if dy == dx == 0:
-        return arr
-    grid = arr.reshape(arr.shape[0], SIZE, SIZE, *arr.shape[2:])
-    return np.roll(grid, (dy, dx), axis=(1, 2)).reshape(arr.shape)
-
-
-def dist_pixel(q: np.ndarray, idx: TextureIndex, brightness: str = "gain", gain_max: float = 2.0,
-               shift: int = 0, _matched: np.ndarray | None = None) -> np.ndarray:
-    w = idx.weight
-    wsum = w.sum(1)
-    if brightness == "gain":
-        qm = _gain_matched_lab(q, idx, gain_max) if _matched is None else _matched
-    elif brightness == "lshift":
-        ql = srgb_to_lab(q)
-        qm = np.repeat(ql[None], idx.n, axis=0)
-        qm[..., 0] += (idx.mean_lab[:, 0] - (w @ ql[:, 0]) / wsum)[:, None]
-    else:
-        raise ValueError(f"unknown brightness matching {brightness!r}")
-    best = None
-    for dy in range(-shift, shift + 1):
-        for dx in range(-shift, shift + 1):
-            tl, tw = _shifted(idx.lab, dy, dx), _shifted(w, dy, dx)
-            d = (np.linalg.norm(qm - tl, axis=-1) * tw).sum(1) / wsum
-            best = d if best is None else np.minimum(best, d)
-    return best
 
 
 def hist_parts(q: np.ndarray, idx: TextureIndex, match_brightness: bool = False, gain_max: float = 2.0,
@@ -284,29 +240,6 @@ def dist_hist(q: np.ndarray, idx: TextureIndex, l_weight: float, hist_weight: fl
     return combine_hist(hist_parts(q, idx, match_brightness, gain_max, _matched), l_weight, hist_weight)
 
 
-def dist_blend(q: np.ndarray, idx: TextureIndex, pixel_share: float, pixel_params: dict | None = None,
-               hist_params: dict | None = None) -> np.ndarray:
-    pp = pixel_params or PARAMS["pixel"]
-    hp = hist_params or PARAMS["hist"]
-    a = dist_pixel(q, idx, **pp)
-    b = dist_hist(q, idx, **hp)
-    return pixel_share * a / np.median(a) + (1 - pixel_share) * b / np.median(b)
-
-
-def distances(crop_or_rgb, method: str = DEFAULT_METHOD, params: dict | None = None) -> np.ndarray:
-    """Distance from the crop to every indexed texture (aligned with index().ids)."""
-    idx = index()
-    q = crop_or_rgb if isinstance(crop_or_rgb, np.ndarray) else query_rgb(crop_or_rgb)
-    p = PARAMS[method] if params is None else params
-    if method == "pixel":
-        return dist_pixel(q, idx, **p)
-    if method == "hist":
-        return dist_hist(q, idx, **p)
-    if method == "blend":
-        return dist_blend(q, idx, **p)
-    raise ValueError(f"unknown lookup method {method!r}")
-
-
 SHAPE_SUFFIXES = ("_slab", "_stairs", "_wall", "_fence", "_fence_gate", "_button", "_pressure_plate",
                   "_sign", "_hanging_sign", "_shelf", "_door", "_trapdoor", "_pane", "_carpet")
 LOOKALIKE_PREFIXES = ("infested_", "waxed_", "potted_", "petrified_")
@@ -317,81 +250,3 @@ def tie_order(block_id: str) -> tuple:
     then shortest ID (oak_planks before oak_stairs and oak_sign; stone before infested_stone)."""
     variant = block_id.endswith(SHAPE_SUFFIXES) or block_id.startswith(LOOKALIKE_PREFIXES)
     return (variant, len(block_id), block_id)
-
-
-@lru_cache(maxsize=1)
-def _tie_rank() -> np.ndarray:
-    ids = index().ids
-    order = sorted(range(len(ids)), key=lambda i: tie_order(ids[i]))
-    r = np.empty(len(ids), dtype=int)
-    r[order] = np.arange(len(ids))
-    return r
-
-
-def rank(d: np.ndarray, dedupe: bool = True, k: int | None = None) -> list[tuple[str, float]]:
-    """Sort by distance (nearest first). Identical textures tie exactly and are ordered by tie_order().
-    dedupe=True keeps one ID per identical-texture group. k stops after k entries."""
-    idx = index()
-    order = np.lexsort((_tie_rank(), np.round(d, 9)))
-    out, seen = [], set()
-    for i in order:
-        if dedupe:
-            g = int(idx.group[i])
-            if g in seen:
-                continue
-            seen.add(g)
-        out.append((idx.ids[i], float(d[i])))
-        if k is not None and len(out) >= k:
-            break
-    return out
-
-
-def lookup(crop: Image.Image, k: int = 10, method: str = DEFAULT_METHOD, dedupe: bool = True
-           ) -> list[tuple[str, float]]:
-    """Top-k (block_id, distance), nearest first."""
-    return rank(distances(crop, method), dedupe, k)
-
-
-def same_texture(a: str, b: str) -> bool:
-    idx = index()
-    try:
-        return int(idx.group[idx.ids.index(a)]) == int(idx.group[idx.ids.index(b)])
-    except ValueError:
-        return a == b
-
-
-# ---------- report ----------
-
-def texture_report() -> dict:
-    """Every special case, by name. Nothing is excluded without being listed here."""
-    idx = index()
-    notes = idx.notes
-    valid = set(assets.block_ids())
-    extra = sorted(p.stem for p in settings.textures_dir.glob("*.png") if p.stem not in valid)
-    groups: dict[int, list[str]] = {}
-    for bid, g in zip(idx.ids, idx.group):
-        groups.setdefault(int(g), []).append(bid)
-    shared = sorted((sorted(v, key=tie_order) for v in groups.values() if len(v) > 1),
-                    key=lambda v: v[0])
-    return {
-        "indexed": idx.n,
-        "valid_block_ids": len(valid),
-        "texture_files": len(list(settings.textures_dir.glob("*.png"))),
-        "excluded_not_a_valid_block_id": extra,
-        "excluded_missing_texture": sorted(b for b, n in notes.items() if n.get("missing")),
-        "excluded_fully_transparent": sorted(b for b, n in notes.items() if n.get("fully_transparent")),
-        "animation_strips_first_frame_used": sorted(f"{b} ({n['animation_frames']} frames)"
-                                                    for b, n in notes.items() if "animation_frames" in n),
-        "non_square_resized_whole": sorted(f"{b} ({n['resized_from'][0]}x{n['resized_from'][1]})"
-                                           for b, n in notes.items() if "resized_from" in n),
-        "with_transparent_pixels": sorted(b for b, n in notes.items() if n.get("transparent_pixels")),
-        "grayscale_textures": sorted(b for b, n in notes.items() if n.get("grayscale")),
-        "tinted_in_game_grayscale_here_tint_applied": sorted(b for b, n in notes.items() if "tint_applied" in n),
-        "tinted_in_game_grayscale_here_untinted": sorted(b for b, n in notes.items()
-                                                         if n.get("tinted_in_game_but_untinted_here")),
-        "tinted_in_game_already_coloured_here": sorted(b for b, n in notes.items()
-                                                       if n.get("tinted_in_game_already_coloured")),
-        "tinted_in_game_no_texture_file": sorted(b for b in TINTED_IN_GAME if b not in notes),
-        "distinct_textures": len(groups),
-        "identical_texture_groups": shared,
-    }

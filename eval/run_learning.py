@@ -29,9 +29,9 @@ from app import memory as pmemory
 from app.client import BudgetExceeded, ModelClient, ModelError
 from app.config import REPO_ROOT, ConfigError
 from app.pipeline import identify_box
+from eval.common import compact
 from eval.real_sets import build2_boxes, crimson_boxes
 from eval.run_real import correction, image, key
-from eval.run_v4 import compact
 
 OUT = REPO_ROOT / "eval" / "results_learning.json"
 REPORT = REPO_ROOT / "eval" / "LEARNING.md"

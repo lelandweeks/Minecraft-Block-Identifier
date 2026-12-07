@@ -24,12 +24,11 @@ from app import memory as pmemory
 from app.client import BudgetExceeded, ModelClient, ModelError
 from app.config import REPO_ROOT, ConfigError
 from app.pipeline import identify_box
-from eval import budget12
 from eval.real_sets import build2_boxes, crimson_boxes
 from eval.run_gate import target
 from eval.run_learning import EFFORT, METHOD, MODEL, confirmed, scores
 from eval.run_real import correction, image, key
-from eval.run_v4 import compact
+from eval.common import compact, ledger_usd, room_usd
 
 OUT = REPO_ROOT / "eval" / "results_crossbuild.json"
 REPORT = REPO_ROOT / "eval" / "CROSSBUILD.md"
@@ -52,7 +51,7 @@ async def main(a) -> int:
         write_report(payload)
         return 0
     client = ModelClient()
-    print(budget12.line())
+    print(client.spend.summary())
     plan = []
     for tgt, tf, _, lib_name, lf in PAIRS:
         ts, lib = tf(), library(lf(), lib_name)
@@ -77,23 +76,23 @@ async def main(a) -> int:
         payload[tgt]["runs"][key(t)] = {**compact(res, cost), "memory": res["memory"]}
 
     smoke = [p for p in plan if p[4]][:SMOKE]
-    before = budget12.spent()
+    before = ledger_usd(client)
     for p in smoke:
         await one(p)
     OUT.write_text(json.dumps(payload, separators=(",", ":")))
-    spent = budget12.spent() - before
+    spent = ledger_usd(client) - before
     per = spent / max(1, len(smoke))
     projected = per * (n_new - len(smoke))
     print(f"Smoke test: {len(smoke)} new runs, ${spent:.4f} (${per:.4f} each). Projected for the other "
-          f"{n_new - len(smoke)} new runs: ${projected:.4f}. {budget12.line()}")
+          f"{n_new - len(smoke)} new runs: ${projected:.4f}. {client.spend.summary()}")
     if a.smoke_only:
         return 0
-    if projected > budget12.room() * 0.9:
-        print("STOP: the projection does not fit PR #12's budget with a 10% margin.")
+    if projected > room_usd(client) * 0.9:
+        print("STOP: the projection does not fit under the eval ledger's cap (SPEND_CEILING_USD) with a 10% margin.")
         return 2
     await asyncio.gather(*(one(p) for p in plan if key(p[1]) not in payload[p[0]]["runs"]))
     OUT.write_text(json.dumps(payload, separators=(",", ":")))
-    print(f"Done. {budget12.line()}")
+    print(f"Done. {client.spend.summary()}")
     write_report(payload)
     return 0
 

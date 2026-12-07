@@ -17,7 +17,7 @@ import json
 from app.config import REPO_ROOT
 from eval.real_sets import heldout_boxes
 from eval.report_real import agreement_counts, voted_store
-from eval.run import pct
+from eval.common import pct
 from eval.run_real import OUT, cond_key, key, right, score
 
 OUT_MD = REPO_ROOT / "eval" / "HELDOUT.md"

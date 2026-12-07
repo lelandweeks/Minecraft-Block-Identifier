@@ -22,10 +22,10 @@ from app.client import BudgetExceeded, ModelClient, ModelError
 from app.config import REPO_ROOT, ConfigError
 from app.main import top3_blocks
 from eval import run_learning as rl
+from eval.common import compact
 from eval.real_sets import build2_boxes
 from eval.run_evals6 import runs_for, voted
 from eval.run_real import correction, image, key
-from eval.run_v4 import compact
 from app.states import state_of
 
 OUT = REPO_ROOT / "eval" / "results_memory_votes.json"

@@ -43,7 +43,7 @@ async def guess_part(client: ModelClient, p: S.Part, shots, corrections) -> dict
     box = [int(round(v)) for v in e.block]
     try:
         res, cost = await pipeline.identify_box_voted(
-            client, sh.img, box, settings.app_method, votes=VOTES, effort=settings.app_effort,
+            client, sh.img, box, pipeline.METHOD, votes=VOTES, effort=settings.app_effort,
             correction=corrections[e.screenshot - 1], model=settings.app_model or None,
             n_options=settings.app_options, shape_filter=settings.app_shape_filter, memory=None)
     except BudgetExceeded:

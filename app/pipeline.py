@@ -1,4 +1,4 @@
-"""Method F/G: identify one boxed block as material + shape.
+"""Method F: identify one boxed block as material + shape.
 
 1. Call 1 (shape + first guesses): a context view 3x the box size with the box outlined, and the tight
    crop upscaled with nearest-neighbour. The model returns the shape (fixed list) with a confidence, up
@@ -17,8 +17,9 @@ screenshot listing up to 25 blocks the build likely uses, given to every box as 
 (downscaled, box outlined) in call 1; more material options in call 2; the lookup shape filter; votes (several
 independent runs per box, majority material and majority shape; see identify_box_voted).
 
-F = Claude Haiku for both calls, G = Claude Sonnet for both calls. H and H2 (Haiku) skip call 2, or make it
-only when the lookup is undecided; see MODELS. Method E (app/verify.py) is unchanged.
+F is the only method left: the earlier methods (E, D, G, H, H2, H3) were removed in the cleanup; they are at the git
+tag pre-cleanup. The model is a setting (APP_MODEL, default Claude Fable); MODELS keeps F's original model, Claude
+Haiku, as the fallback when APP_MODEL is empty.
 """
 from __future__ import annotations
 
@@ -32,16 +33,8 @@ from app import assets, light, mask as fgmask, matlookup, memory as pmemory, sha
 from app.client import ModelClient, ModelError, ToolResult, image_block
 from app.config import settings
 
-MODELS = {"F": "claude-haiku-5-5", "G": "claude-sonnet-5-5", "H": "claude-haiku-5-5", "H2": "claude-haiku-5-5",
-          "H3": "claude-haiku-5-5"}
-# H:  material = the lookup's top material, shape = call 1's shape; no call 2.
-# H2: as H, but when the lookup's top two materials are close (distance gap < settings.h2_close), call 2
-#     decides between the lookup's top H2_OPTIONS materials.
-# H3: if call 1's shape is a full cube and the foreground mask says the block fills at least H3_FILL of the box,
-#     the masked lookup's top material decides (no call 2); otherwise call 2 decides among the lookup's top 10 plus
-#     call 1's 3 guesses (as F). H3_FILL = "most of the box", fixed before any H3 result was seen.
-H3_FILL = 0.75
-H2_OPTIONS = 5
+METHOD = "F"
+MODELS = {METHOD: "claude-haiku-5-5"}
 LOOKUP_K = 10
 MODEL_GUESSES = 3
 MAX_OPTIONS = 15
@@ -406,7 +399,7 @@ def unsure_reasons_real(rule: dict, material_conf: float | None, shape_conf: flo
 def unsure_reasons(method: str, material_conf: float | None, shape_conf: float | None, lookup_top: str | None,
                    lookup_dist: float | None, model_top: str | None, compose_reason: str = "",
                    rule: dict | None = None) -> list[str]:
-    """Why this answer is unsure (empty = sure). Per-method rule tuned on fixture 01 (eval/UNSURE.md)."""
+    """Why this answer is unsure (empty = sure). The rule for a model without a real-build rule (app/config.py)."""
     r = rule or settings.unsure_fg[method]
     out = []
     if compose_reason:
@@ -434,61 +427,24 @@ def lookup_gap(lk: dict) -> float | None:
     return t[1]["distance"] - t[0]["distance"] if len(t) >= 2 else None
 
 
-def unsure_reasons_h(shape_conf: float | None, gap: float | None, compose_reason: str = "",
-                     rule: dict | None = None, method: str = "H") -> list[str]:
-    """H/H2 flag: low shape confidence, or the lookup's top two materials are close (tuned, eval/UNSURE.md)."""
-    r = rule or settings.unsure_fg[method]
-    out = [compose_reason] if compose_reason else []
-    if shape_conf is None or shape_conf < r["t_shape"]:
-        out.append(f"low shape confidence ({shape_conf or 0:.2f} < {r['t_shape']})")
-    if gap is not None and gap < r["t_gap"]:
-        out.append(f"the texture lookup's top two materials are close (gap {gap:.3f} < {r['t_gap']})")
-    return out
-
-
 def too_dark(m: fgmask.Mask) -> str:
     """Unsure reason when the box's block pixels are still darker than light.DARK_LUMA after correction."""
     y = light.block_luma(m)
     return f"too dark (block brightness {y:.0f} < {light.DARK_LUMA:g} after correction)" if y < light.DARK_LUMA else ""
 
 
-def unsure_reasons_h3(shape_conf: float | None, gap: float | None, lookup_decided: bool, lookup_top: str | None,
-                      model_top: str | None, material_conf: float | None, compose_reason: str = "",
-                      rule: dict | None = None) -> list[str]:
-    """H3 flag (tuned on fixture 01, eval/UNSURE_V4.md): low shape confidence; when the lookup decided, its top two
-    materials are close; when call 2 decided, it disagrees with the lookup or its confidence is low."""
-    r = rule or settings.unsure_fg["H3"]
-    out = [compose_reason] if compose_reason else []
-    if shape_conf is None or shape_conf < r["t_shape"]:
-        out.append(f"low shape confidence ({shape_conf or 0:.2f} < {r['t_shape']})")
-    if lookup_decided:
-        if gap is not None and gap < r["t_gap"]:
-            out.append(f"the texture lookup's top two materials are close (gap {gap:.3f} < {r['t_gap']})")
-    else:
-        if r["disagree"] and lookup_top and model_top and lookup_top != model_top:
-            out.append(f"the texture lookup prefers {lookup_top}")
-        if material_conf is None or material_conf < r["t_material"]:
-            out.append(f"low material confidence ({material_conf or 0:.2f} < {r['t_material']})")
-    return out
-
-
-async def identify_box(client: ModelClient, img: Image.Image, box: list[int], method: str = "F",
-                       effort: str | None = None, close: float | None = None,
-                       correction: light.Correction | None = None, mask: bool = True,
-                       examples: bool = True, rot: bool | None = None,
+async def identify_box(client: ModelClient, img: Image.Image, box: list[int], method: str = METHOD,
+                       effort: str | None = None, correction: light.Correction | None = None,
                        model: str | None = None, palette: list[dict] | None = None, context: bool = False,
                        n_options: int = N_OPTIONS, shape_filter: bool = False,
                        sample: int = 0, palette_signal: list[str] | None = None,
                        memory: list[pmemory.Confirmed] | None = None, memory_n: int = pmemory.N_EXAMPLES,
                        memory_wording: str = pmemory.DEFAULT_WORDING, memory_gate: float | None | str = "default"
                        ) -> tuple[dict, dict]:
-    """Run method F, G, H or H2 on one box. Returns (result, {"cost": new spend, "usage": [...], ...}).
-    `close` overrides H2's closeness threshold (the eval uses infinity on fixture 01 to tune it).
+    """Run method F on one box. Returns (result, {"cost": new spend, "usage": [...], ...}).
     `correction` (app/light.py) is applied to the image before the lookup and before any image goes to the model;
-    it must have been computed from the whole screenshot. mask=False runs the PR #3 (unmasked) lookup.
-    examples=False leaves out call 1's labelled shape examples (the PR #3 call 1). rot sets whether the pattern score
-    tries rotations and mirror images (None = matlookup.PARAMS). `model` replaces the method's own model
-    (MODELS[method]) in every call; the app passes settings.app_model.
+    it must have been computed from the whole screenshot. `model` replaces the method's own model (MODELS[method])
+    in every call; the app passes settings.app_model.
     PR #5 options: `palette` (from palette_pass on the same corrected screenshot) is given to both calls as a hint;
     `context` adds the whole screenshot to call 1; `n_options` material options in call 2 (lookup top n-3 + the
     model's 3); `shape_filter` (matlookup); `sample` > 0 = another independent answer (votes); `palette_signal` =
@@ -497,6 +453,8 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
     calls and their materials join call 2's options. Empty or None = the request is unchanged (cache still hits).
     `memory_gate` = the similarity gate's cut-off ("default" = app/memory.py GATE_DISTANCE, None = no gate): only
     confirmations at most this far in colour are used; none left = the request is unchanged."""
+    if method != METHOD:
+        raise ValueError(f"Only method {METHOD} is left (got {method!r}); see the git tag pre-cleanup.")
     model = model or MODELS[method]
     rule = unsure_rule(method, model)
     corr = correction or light.Correction()
@@ -517,40 +475,22 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
         mem_opts = pmemory.option_materials(usable, target, n=memory_n)
         mem_nearest = pmemory.nearest_block(memory, target)
         mem = pmemory.content(mem_ex, memory_wording) if mem_ex else None
-    c1, r1 = await call1(client, view, crop_up, model, effort, examples, overview=overview, hint=hint, sample=sample,
-                         mem=mem)
+    c1, r1 = await call1(client, view, crop_up, model, effort, overview=overview, hint=hint, sample=sample, mem=mem)
     n_lookup = LOOKUP_K if n_options == N_OPTIONS else n_options - MODEL_GUESSES
-    lk = matlookup.lookup_materials(tight, k=max(LOOKUP_K, n_lookup), shape=c1["shape"], mask=mask,
-                                    params=None if rot is None else {"dihedral": rot}, shape_filter=shape_filter)
+    lk = matlookup.lookup_materials(tight, k=max(LOOKUP_K, n_lookup), shape=c1["shape"], shape_filter=shape_filter)
     lk_mats = [x["material"] for x in lk["top"]]
     if not lk_mats:
         raise ModelError("The texture lookup returned no material.")
     faces = {x["material"]: x["face"] for x in lk["top"]}
     gap = lookup_gap(lk)
-    calls, r2, c2 = [r1], None, None
-    lookup_decides = method == "H3" and c1["shape"] in shapes.FULL and fg.fill >= H3_FILL
-    if method in ("F", "G") or (method == "H3" and not lookup_decides):
-        options = option_set(lk_mats, [m["material"] for m in c1["materials"]],
-                             cap=MAX_OPTIONS if n_options == N_OPTIONS else n_options, n_lookup=n_lookup)
-        options += [m for m in mem_opts if m not in options]   # confirmed materials: added beyond the cap
-        c2, r2 = await call2(client, crop_up, options, faces, c1["shape"], model, effort, hint=hint, sample=sample,
-                             mem=mem)
-    elif method == "H3":
-        options = lk_mats[:H2_OPTIONS]
-    else:
-        options = lk_mats[:H2_OPTIONS]
-        threshold = settings.h2_close if close is None else close
-        if method == "H2" and gap is not None and gap < threshold:
-            c2, r2 = await call2(client, crop_up, options, faces, c1["shape"], model, effort, hint=hint, sample=sample)
-    if r2 is not None:
-        calls.append(r2)
-        if not c2["top3"]:
-            raise ModelError("The material call returned no valid material.")
-        materials_top3, reason_material = c2["top3"], c2["reason"]
-    else:   # H, H2 with a clear lookup winner, or H3 on a full cube: the lookup decides
-        materials_top3 = [{"material": x["material"], "confidence": None, "distance": x["distance"]} for x in lk["top"][:3]]
-        reason_material = (f"Texture lookup: best match {lk_mats[0]} (distance {lk['top'][0]['distance']:.3f}"
-                           + (f", next {lk_mats[1]} at +{gap:.3f}" if gap is not None else "") + "); no material call.")
+    options = option_set(lk_mats, [m["material"] for m in c1["materials"]],
+                         cap=MAX_OPTIONS if n_options == N_OPTIONS else n_options, n_lookup=n_lookup)
+    options += [m for m in mem_opts if m not in options]   # confirmed materials: added beyond the cap
+    c2, r2 = await call2(client, crop_up, options, faces, c1["shape"], model, effort, hint=hint, sample=sample, mem=mem)
+    calls = [r1, r2]
+    if not c2["top3"]:
+        raise ModelError("The material call returned no valid material.")
+    materials_top3, reason_material = c2["top3"], c2["reason"]
     mat = materials_top3[0]["material"]
     comp = shapes.compose(mat, c1["shape"])
     lk_entry = next((x for x in lk["top"] if x["material"] == mat), None)
@@ -560,20 +500,15 @@ async def identify_box(client: ModelClient, img: Image.Image, box: list[int], me
                                       material_gap(materials_top3), (mat in pal_mats) if palette_signal else None,
                                       compose_reason=comp["reason"])
         dark = ""   # the real-build rule was tuned without the too-dark flag
-    elif method in ("F", "G"):
+    else:
         reasons = unsure_reasons(method, materials_top3[0]["confidence"], c1["shape_confidence"], lk_mats[0],
                                  lk["top"][0]["distance"], mat, comp["reason"], rule=rule)
-    elif method == "H3":
-        reasons = unsure_reasons_h3(c1["shape_confidence"], gap, r2 is None, lk_mats[0], mat,
-                                    materials_top3[0]["confidence"], comp["reason"], rule=rule)
-    else:
-        reasons = unsure_reasons_h(c1["shape_confidence"], gap, comp["reason"], rule=rule, method=method)
     if dark:
         reasons.append(dark)
     result = {
         "method": method, "model": model,
         "block_id": comp["block_id"], "exact": comp["exact"],
-        "material": mat, "materials_top3": materials_top3, "material_call": r2 is not None,
+        "material": mat, "materials_top3": materials_top3, "material_call": True,
         "shape": c1["shape"], "shape_confidence": c1["shape_confidence"],
         "reason_shape": c1["reason"], "reason_material": reason_material,
         "model_guesses": c1["materials"], "options": sorted(options), "lookup_gap": gap,

@@ -3,7 +3,7 @@
 Auto-exposure: ONE gain for the whole screenshot (never per crop), chosen so that the screenshot's bright end
 (the PERCENTILE-th percentile of pixel luminance) reaches TARGET, the bright end of a daylight screenshot. The
 gain only brightens (>= 1) and is capped at GAIN_MAX. TARGET and PERCENTILE were tuned on fixture 01 and the
-plain shape wall only (eval/light_eval.py, eval/LIGHT.md).
+plain shape wall only in PR #4 (eval/light_eval.py; removed in the cleanup, see git tag pre-cleanup).
 
 Calibration (optional): the user marks one block and names it. From that block's pixels (foreground mask,
 after auto-exposure) and the block's flat face texture, one factor per colour channel is computed:
@@ -25,9 +25,9 @@ from PIL import Image
 
 LUMA = np.array([0.2126, 0.7152, 0.0722])
 PERCENTILE = 99.0
-TARGET = 240.0      # tuned on fixture 01 + the plain wall (eval/LIGHT.md)
+TARGET = 240.0      # tuned on fixture 01 + the plain wall (PR #4)
 GAIN_MAX = 4.0
-DARK_LUMA = 21.0    # largest whole number that flags no fixture-01 box (eval/LIGHT.md)
+DARK_LUMA = 21.0    # largest whole number that flags no fixture-01 box (PR #4)
 FACTOR_RANGE = (0.25, 4.0)   # a calibration factor outside this is refused as implausible
 
 

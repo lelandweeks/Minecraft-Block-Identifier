@@ -41,9 +41,9 @@ from app.config import settings
 FEATURE_VERSION = 3
 SIZE = 16
 
-# Tuned on fixture 01 only by eval/material_lookup_eval.py (numbers in eval/LOOKUP_MATERIAL.md). Rotations and
+# Tuned on fixture 01 only in PR #3 (eval/material_lookup_eval.py; removed in the cleanup, git tag pre-cleanup). Rotations and
 # mirror images are off since PR #4 (a block face in a screenshot is never rotated or mirrored relative to its
-# texture in a way the tuning sets reward; with them off the fixtures drop by at most one tile, eval/RESULTS_V4.md).
+# texture in a way the tuning sets reward; with them off the fixtures drop by at most one tile, PR #4).
 PARAMS = {"w_colour": 0.8, "margin": 4.0, "max_shift": 3.0, "dihedral": False, "sub": 4, "resize": "box",
           "l_weight": lookup.PARAMS["hist"]["l_weight"], "hist_weight": lookup.PARAMS["hist"]["hist_weight"],
           "gain_max": lookup.PARAMS["hist"]["gain_max"]}
