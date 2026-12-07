@@ -5,7 +5,7 @@
 - "unsure": the runs disagree, or the box is too dark (block_luma under light.DARK_LUMA).
 - "check": everything else.
 
-LIKELY_SCORE = 0.75 is the top band of eval/EVALS6.md 6d. The bands were fixed in pull request #9 before its runs
+LIKELY_SCORE = 0.75 is the top band of the model's own score in docs/EVALUATION.md. The bands were fixed in pull request #9 before its runs
 were looked at; this rule was built afterwards, on the same boxes (so the state table is not a fresh test).
 """
 from __future__ import annotations

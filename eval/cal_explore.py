@@ -1,5 +1,5 @@
 """Exploratory: F + Fable, one run, one calibration click per screenshot, the 58 Crimson Hearth boxes (PR #5's 27
-development and 31 held-out boxes). Writes eval/results_cal_explore.json; eval/cal_report.py reports it.
+development and 31 held-out boxes). Writes eval/results/results_cal_explore.json; eval/cal_report.py reports it.
 
     python -m eval.cal_explore [--smoke-only]     # makes model calls for any box not in the disk cache
 
@@ -9,7 +9,7 @@ from app.client import ModelClient
 from eval import run_real as rr
 from eval.real_sets import dev_boxes, heldout_boxes
 
-OUT = rr.REPO_ROOT / "eval" / "results_cal_explore.json"
+OUT = rr.REPO_ROOT / "eval" / "results" / "results_cal_explore.json"
 COND = rr.cond_key("F", "claude-fable-5-2", "cal")
 AUTO = rr.cond_key("F", "claude-fable-5-2", "auto")
 ORDER = ("cobblestone", "andesite", "stone_bricks")

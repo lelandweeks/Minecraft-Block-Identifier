@@ -96,7 +96,7 @@ class Settings:
                        "F@claude-sonnet-5-5": {"t_material": 0.55, "t_shape": 0.55, "disagree": True, "t_dist": 0.35015},
                        # F with Fable: tuned on the 27 real-build development boxes by eval/unsure_real.py (all 27;
                        # leave-one-screenshot-out caught 4 of 8 wrong answers flagging 6 boxes single, 6 of 9
-                       # flagging 7 voted: under the 75% target, see eval/UNSURE_REAL.md).
+                       # flagging 7 voted: under the 75% target, see docs/EVALUATION.md).
                        "F@claude-fable-5-2": {"kind": "real", "t_material": 0.0, "t_shape": 0.55, "t_gap": 0.15,
                                               "palette": False, "agree": 0},
                        # F with Fable, votes: the user's decision before the held-out test: unsure exactly when the

@@ -1,4 +1,4 @@
-"""Held-out real-build test (PR #5, item 7): eval/HELDOUT.md from eval/results_heldout.json (no API calls).
+"""Held-out real-build test (PR #5, item 7): eval/out/HELDOUT.md from eval/results/results_heldout.json (no API calls).
 
 Exactly three configurations, fixed before any held-out result was seen:
   1. old default: F with Claude Sonnet, one run (as merged in PR #4)
@@ -20,7 +20,7 @@ from eval.report_real import agreement_counts, voted_store
 from eval.common import pct
 from eval.run_real import OUT, cond_key, key, right, score
 
-OUT_MD = REPO_ROOT / "eval" / "HELDOUT.md"
+OUT_MD = REPO_ROOT / "eval" / "out" / "HELDOUT.md"
 C1 = cond_key("F", "claude-sonnet-5-5")
 C2 = cond_key("F", "claude-fable-5-2")
 NAMES = {"1": "1. Old default: F, Claude Sonnet, one run", "2": "2. F, Claude Fable, one run",
@@ -74,6 +74,7 @@ def write() -> dict:
         L.append(f"| {sname[t['fixture']]} #{t['id']} | {t['truth']} | {cell(t, s1[key(t)])} | {cell(t, s2[key(t)])} | "
                  f"{cell(t, v)} | {v.get('agreement', '?')} of 3 | {'yes' if v.get('unsure') else ''} |")
     L.append("")
+    OUT_MD.parent.mkdir(exist_ok=True)
     OUT_MD.write_text("\n".join(L))
     res = {"n": n, "screenshots": len(shots), "configs": r,
            "config3_flag": {"flagged": len(flagged3), "wrong": len(wrong3), "caught": len(caught3)},

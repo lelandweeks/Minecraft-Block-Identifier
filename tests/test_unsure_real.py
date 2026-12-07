@@ -5,9 +5,9 @@ from app.pipeline import METHOD, unsure_rule
 
 
 def test_real_rules_match_eval_unsure_real():
-    tuned = json.loads((REPO_ROOT / "eval" / "unsure_real.json").read_text())
+    tuned = json.loads((REPO_ROOT / "eval" / "results" / "unsure_real.json").read_text())
     assert settings.unsure_fg["F@claude-fable-5-2"] == tuned["single run"]["rule_all"]
-    # Voted: the user's agreement rule replaced the tuned one (kept in eval/unsure_real.json as measured).
+    # Voted: the user's agreement rule replaced the tuned one (kept in eval/results/unsure_real.json as measured).
     assert unsure_rule("F", "claude-fable-5-2", votes=3) == {"kind": "agreement"}
 
 

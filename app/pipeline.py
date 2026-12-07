@@ -380,7 +380,7 @@ def material_gap(top3: list[dict]) -> float:
 def unsure_reasons_real(rule: dict, material_conf: float | None, shape_conf: float | None, gap: float,
                         in_palette: bool | None = None, agreement: int | None = None, votes: int = 1,
                         compose_reason: str = "") -> list[str]:
-    """PR #5 rule, tuned with leave-one-screenshot-out on the 27 real-build development boxes (eval/UNSURE_REAL.md):
+    """PR #5 rule, tuned with leave-one-screenshot-out on the 27 real-build development boxes (docs/EVALUATION.md):
     any enabled signal fires. A threshold of 0 / False = signal off."""
     out = [compose_reason] if compose_reason else []
     if rule["t_material"] and (material_conf or 0.0) < rule["t_material"]:

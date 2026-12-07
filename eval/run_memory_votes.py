@@ -1,14 +1,14 @@
 """The app's real default, measured once: memory on (6 examples, wording A), 3 runs per box with the app's vote,
-on the second build at k = 10, ordering seed 1 (the same boxes and the same revealed blocks as eval/LEARNING.md).
+on the second build at k = 10, ordering seed 1 (the same boxes and the same revealed blocks as eval/out/LEARNING.md).
 
     python -m eval.run_memory_votes --heldout-ok     # smoke test and projection, then the rest
     python -m eval.run_memory_votes report           # print the result, no API calls
 
 Run 1 of the 3 is the request the one-run learning curve already made (sample 0), so it comes from the disk cache;
 runs 2 and 3 are samples 1 and 2, as in the app (app/pipeline.identify_box_voted). The vote is app/pipeline.vote
-with the app's rule. Compared against the one-run memory result on the same 31 boxes (eval/results_learning.json)
-and the default without memory (3 runs, eval/results_build2.json).
-Stored: eval/results_memory_votes.json (numbers and block IDs only).
+with the app's rule. Compared against the one-run memory result on the same 31 boxes (eval/results/results_learning.json)
+and the default without memory (3 runs, eval/results/results_build2.json).
+Stored: eval/results/results_memory_votes.json (numbers and block IDs only).
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ from eval.run_evals6 import runs_for, voted
 from eval.run_real import correction, image, key
 from app.states import state_of
 
-OUT = REPO_ROOT / "eval" / "results_memory_votes.json"
+OUT = REPO_ROOT / "eval" / "results" / "results_memory_votes.json"
 K, SEED, VOTES = 10, 1, 3
 COND = rl.cond_key(6, "A")
 # PR #10: $8 of new spend on the active key, both ledgers together. Key total when it started:
@@ -75,7 +75,7 @@ async def run(client: ModelClient, jobs: list[tuple], store: dict, ts: list[dict
 def summarize(store: dict, ts: list[dict]) -> dict:
     o = rl.ordering(ts, SEED)
     rem = o[K:]
-    one_run = json.loads((REPO_ROOT / "eval" / "results_learning.json").read_text())["heldout"]["runs"][COND][
+    one_run = json.loads((REPO_ROOT / "eval" / "results" / "results_learning.json").read_text())["heldout"]["runs"][COND][
         f"seed={SEED}"][f"k={K}"]
     default = runs_for("heldout")
     rows, n_err = [], 0

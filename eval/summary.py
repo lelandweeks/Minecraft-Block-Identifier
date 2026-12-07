@@ -2,7 +2,7 @@
 
 charts(): the charts (model comparison, development against held-out, learning curve, flag comparison, builder
 simulation, the app's three states). Every chart carries its box count and whether its set is held-out.
-reports(): every eval report (eval/*.md), newest first by the date of the last commit that touched it.
+reports(): the evaluation write-up, docs/EVALUATION.md.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import time
 
 from app.config import REPO_ROOT
 
-EVAL = REPO_ROOT / "eval"
+EVAL = REPO_ROOT / "eval" / "results"
 SHORT = {"claude-haiku-5-5": "Haiku", "claude-sonnet-5-5": "Sonnet", "claude-opus-5-5": "Opus", "claude-fable-5-2": "Fable"}
 
 
@@ -183,7 +183,7 @@ def memory_votes() -> str:
 
 
 def gate_chart() -> list[dict]:
-    """PR #12 item 3: the similarity gate (eval/results_gate.json, eval/GATE.md)."""
+    """PR #12 item 3: the similarity gate (eval/results/results_gate.json, docs/EVALUATION.md)."""
     payload = _load("results_gate.json")
     if not payload.get("tune"):
         return []
@@ -206,11 +206,11 @@ def gate_chart() -> list[dict]:
              "n_boxes": 79, "held_out": False,
              "note": "One run per box, 10 confirmed blocks, the other boxes scored. Cut-off chosen on Crimson Hearth "
                      "(the two candidates tied; the rule took the larger), then tested once on the cherry blossom house. "
-                     "Both builds were used before (eval/GATE.md).", "bars": bars}]
+                     "Both builds were used before (docs/EVALUATION.md).", "bars": bars}]
 
 
 def crossbuild_chart() -> list[dict]:
-    """PR #12 item 5: each build's labels as the library for the other (eval/results_crossbuild.json)."""
+    """PR #12 item 5: each build's labels as the library for the other (eval/results/results_crossbuild.json)."""
     from eval import run_crossbuild as X
     _, summary = X.table(_load("results_crossbuild.json"))
     if not summary:
@@ -228,7 +228,7 @@ def crossbuild_chart() -> list[dict]:
     return [{"id": "crossbuild", "kind": "bars", "title": "Corrections library on another build: exact block",
              "n_boxes": 99, "held_out": False,
              "note": "One build's labels as the library for the other build's boxes (Cherry = the cherry blossom house "
-                     "with the Crimson Hearth library, and the reverse), one run per box, gate on. Two builds by one builder with similar lighting, both used before (eval/CROSSBUILD.md).", "bars": bars}]
+                     "with the Crimson Hearth library, and the reverse), one run per box, gate on. Two builds by one builder with similar lighting, both used before (docs/EVALUATION.md).", "bars": bars}]
 
 
 def corrections_table() -> str:
@@ -271,13 +271,12 @@ def _commit_time(path) -> int:
 
 
 def reports() -> list[dict]:
-    out = []
-    for p in EVAL.glob("*.md"):
-        t = _commit_time(p)
-        out.append({"name": p.name, "date": time.strftime("%Y-%m-%d %H:%M", time.localtime(t)), "t": t,
-                    "markdown": p.read_text()})
-    out.sort(key=lambda r: (-r["t"], r["name"]))
-    return out
+    """The evaluation write-up (docs/EVALUATION.md). The per-script reports are generated into eval/out/ (git-ignored)."""
+    p = REPO_ROOT / "docs" / "EVALUATION.md"
+    if not p.is_file():
+        return []
+    t = _commit_time(p)
+    return [{"name": p.name, "date": time.strftime("%Y-%m-%d %H:%M", time.localtime(t)), "t": t, "markdown": p.read_text()}]
 
 
 def heldout_learning() -> dict | None:
@@ -332,7 +331,7 @@ def lead() -> str:
 
 
 def model3d_table() -> str:
-    """PR #11: the 3D model of both builds (eval/results_model3d.json, eval/MODEL3D.md)."""
+    """PR #11: the 3D model of both builds (eval/results/results_model3d.json, docs/EVALUATION.md)."""
     r = _load("results_model3d.json")
     if not r.get("builds"):
         return ""
@@ -360,4 +359,4 @@ def model3d_table() -> str:
             "<p class=\"note\">The label check compares block labels only; nothing checks the geometry. Both builds' "
             "labels were used before (PRs #5-#10), so none of this is a fresh test. One identify run per part, so no "
             "part can be likely right by the app's rule; agreement between the two guesses was under the 85% bar on "
-            "both builds, so it does not make a part likely right either (eval/MODEL3D.md).</p>")
+            "both builds, so it does not make a part likely right either (docs/EVALUATION.md).</p>")

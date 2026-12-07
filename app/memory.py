@@ -29,7 +29,7 @@ from app import lookup, mask as fgmask, shapes
 
 # SIMILARITY GATE (PR #12): a confirmed crop is shown as an example (and its material joins call 2's options) only when
 # its colour distance (COLOUR FEATURE) to the new box is at most GATE_DISTANCE. With no crop that close, nothing is
-# added and the request is the plain pipeline's. None = no gate. Chosen and tested in eval/GATE.md: on Crimson Hearth
+# added and the request is the plain pipeline's. None = no gate. Chosen and tested in docs/EVALUATION.md: on Crimson Hearth
 # (k = 10) the candidates 15.8 and 23.2 tied at 36 of 48 exact, the rule took the larger; on the cherry blossom house
 # (k = 10) it got 23 of 31 against 21 of 31 without it (not yet confirmed 14 vs 12 of 21, already confirmed 9 vs 9 of
 # 10), so it is kept. One run per box; both builds used before.
@@ -38,7 +38,7 @@ N_EXAMPLES = 6
 PER_ID = 2
 EXAMPLE_MIN, EXAMPLE_MAX = 128, 256   # side of each example crop as shown (nearest-neighbour upscale)
 
-# Frozen after the development learning curve (eval/LEARNING.md, 58 Crimson Hearth boxes, one ordering): 6 examples
+# Frozen after the development learning curve (docs/EVALUATION.md, 58 Crimson Hearth boxes, one ordering): 6 examples
 # with wording A, 6 with wording B and 3 with wording A got 63, 63 and 62 of 86 exact over k = 10 and 20; the rule
 # (most exact, tie -> fewer examples, then A) kept 6 and A. Differences are within noise.
 WORDING = {

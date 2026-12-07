@@ -18,7 +18,7 @@ the projection does not fit the room left under the ledger's ceiling (10% margin
 --light cal: per screenshot, one labelled cobblestone box (a full cube first, else any cobblestone shape), else an
 andesite one, is the calibration click (app/light.py) and is left out of scoring.
 
-Stored (eval/results_real.json for dev, eval/results_heldout.json for held-out): numbers and block IDs only.
+Stored (eval/results/results_real.json for dev, eval/results/results_heldout.json for held-out): numbers and block IDs only.
 """
 from __future__ import annotations
 
@@ -38,8 +38,8 @@ from eval.equivalences import same_look, same_visible_texture
 from eval.real_sets import build2_boxes, dev_boxes, heldout_boxes
 from eval.common import EFFORT, compact, pct, same_shape
 
-OUT = {"dev": REPO_ROOT / "eval" / "results_real.json", "heldout": REPO_ROOT / "eval" / "results_heldout.json",
-       "build2": REPO_ROOT / "eval" / "results_build2.json"}   # build2 = PR #9's held-out set (the second build)
+OUT = {"dev": REPO_ROOT / "eval" / "results" / "results_real.json", "heldout": REPO_ROOT / "eval" / "results" / "results_heldout.json",
+       "build2": REPO_ROOT / "eval" / "results" / "results_build2.json"}   # build2 = PR #9's held-out set (the second build)
 SMOKE = 3
 CAL_MATERIALS = ("cobblestone", "andesite")
 SHORT = {"claude-haiku-5-5": "Haiku", "claude-sonnet-5-5": "Sonnet", "claude-opus-5-5": "Opus",

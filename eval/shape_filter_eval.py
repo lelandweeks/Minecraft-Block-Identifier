@@ -20,8 +20,8 @@ from app.config import REPO_ROOT
 from eval.real_sets import dev_boxes
 from eval.run_real import image
 
-OUT_MD = REPO_ROOT / "eval" / "SHAPE_FILTER.md"
-OUT_J = REPO_ROOT / "eval" / "shape_filter.json"
+OUT_MD = REPO_ROOT / "eval" / "out" / "SHAPE_FILTER.md"
+OUT_J = REPO_ROOT / "eval" / "results" / "shape_filter.json"
 REAL_COND = "F|claude-sonnet-5-5|light=auto"
 KS = (1, 5, 10)
 WALLS = {"shape_wall_plain": "plain wall", "shape_wall_night": "night wall"}
@@ -69,7 +69,7 @@ def recall(rows: list[dict], flt: bool, shape_src: str) -> dict:
 
 
 def main() -> None:
-    real = json.loads((REPO_ROOT / "eval" / "results_real.json").read_text())["conditions"][REAL_COND]
+    real = json.loads((REPO_ROOT / "eval" / "results" / "results_real.json").read_text())["conditions"][REAL_COND]
     sets = {"27 development boxes": [{"t": t, "material": t["material"], "truth_shape": t["shape"],
                                       "call1_shape": real[real_key(t)]["shape"]} for t in dev_boxes()]}
     for name, ts in wall_tiles().items():
@@ -105,6 +105,7 @@ def main() -> None:
               for rows in sets.values() for r in rows) else
           "Some labelled materials are themselves \"other\"-only in the shape table, so the filter drops the true "
           "material for them.", ""]
+    OUT_MD.parent.mkdir(exist_ok=True)
     OUT_MD.write_text("\n".join(L))
     OUT_J.write_text(json.dumps(out, indent=1))
     print("\n".join(L[8:8 + 2 * len(sets) + 1]))

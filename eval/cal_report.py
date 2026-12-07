@@ -1,4 +1,4 @@
-"""Report for eval/cal_explore.py (no API calls): eval/results_cal_explore.json against the uncalibrated single runs."""
+"""Report for eval/cal_explore.py (no API calls): eval/results/results_cal_explore.json against the uncalibrated single runs."""
 import json
 from eval import run_real as rr
 from eval.real_sets import dev_boxes, heldout_boxes
@@ -9,11 +9,11 @@ from app import light
 
 
 def main() -> None:
-    X = json.load(open("eval/results_cal_explore.json"))
+    X = json.loads((rr.REPO_ROOT / "eval" / "results" / "results_cal_explore.json").read_text())
     COND = rr.cond_key("F", "claude-fable-5-2", "cal"); AUTO = rr.cond_key("F", "claude-fable-5-2", "auto")
     cal = X["conditions"][COND]
-    auto = {**json.load(open("eval/results_real.json"))["conditions"][AUTO],
-            **json.load(open("eval/results_heldout.json"))["conditions"][AUTO]}
+    auto = {**json.loads((rr.REPO_ROOT / "eval" / "results" / "results_real.json").read_text())["conditions"][AUTO],
+            **json.loads((rr.REPO_ROOT / "eval" / "results" / "results_heldout.json").read_text())["conditions"][AUTO]}
     cb = X["calibration_boxes"]
     sets = {"development": dev_boxes(), "held-out": heldout_boxes()}
     def scored(ts): return [t for t in ts if not (t["fixture"] in cb and cb[t["fixture"]]["id"] == t["id"])]
@@ -27,7 +27,7 @@ def main() -> None:
          "boxes in PR #5's held-out test), so nothing here is an unbiased estimate. F with Claude Fable, effort medium, one run, "
          "13 options, no palette, no context, no shape filter (the PR #5 configuration as a single run), with one calibration "
          "click per screenshot, against the existing uncalibrated single runs of the same configuration "
-         "(`eval/results_real.json`, `eval/results_heldout.json`, sample 0). One run each; part of any difference is "
+         "(`eval/results/results_real.json`, `eval/results/results_heldout.json`, sample 0). One run each; part of any difference is "
          "run-to-run variation (Fable's three uncalibrated runs on the development boxes scored 19, 18 and 17 of 27).", "",
          "Calibration: one labelled box per screenshot, cobblestone, then andesite, then stone_bricks, a cube preferred; left out "
          "of scoring for both columns. Auto-exposure gain then per-channel factors (`app/light.py calibration`).", "",
@@ -60,8 +60,10 @@ def main() -> None:
         ea, ec = m(t, a, "exact"), m(t, c, "exact")
         tag = "fixed" if ec and not ea else "broken" if ea and not ec else "still wrong"
         L.append(f"| {sname[t['fixture']]} #{t['id']} | {t['truth']} | {a.get('block_id', 'error')} | {c.get('block_id', 'error')} | {tag} |")
-    L += ["", "Boxes with the same answer either way are not listed. Generated from `eval/results_cal_explore.json`.", ""]
-    open("eval/CAL_EXPLORE.md", "w").write("\n".join(L))
+    L += ["", "Boxes with the same answer either way are not listed. Generated from `eval/results/results_cal_explore.json`.", ""]
+    out = rr.REPO_ROOT / "eval" / "out" / "CAL_EXPLORE.md"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text("\n".join(L))
     for r in rows: print(r)
 
 
