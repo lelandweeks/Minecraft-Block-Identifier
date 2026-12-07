@@ -1,12 +1,12 @@
-"""Snap shape-wall marker clicks to the centre of each marker's FRONT face.
+"""Snap shape-wall marker clicks to the center of each marker's FRONT face.
 
-The 4 magenta markers sit in the item plane, so the homography must use the centre of each marker's front
+The 4 magenta markers sit in the item plane, so the homography must use the center of each marker's front
 face (the face pointing at the viewer). Seen from close by, a marker also shows a large top or bottom face and a
 side face; a click on the middle of the visible cube lands on those, about half a block off (this happened with
 the first shape-wall fixtures). For each marker the magenta blob around the click is split into faces by
-brightness; the face farthest from the image centre is the front face (the other visible faces point toward the
-camera, so they lie on the centre side), and its pixel centroid replaces the click. The four front faces'
-colours are reported as a check: they point the same way in the same light, so they should agree.
+brightness; the face farthest from the image center is the front face (the other visible faces point toward the
+camera, so they lie on the center side), and its pixel centroid replaces the click. The four front faces'
+colors are reported as a check: they point the same way in the same light, so they should agree.
 """
 from __future__ import annotations
 
@@ -80,13 +80,13 @@ def refine(img: Image.Image, clicks: dict[str, list[float]]) -> dict:
             raise ValueError(f"No magenta marker found near the {name} click.")
         per[name] = (x0, y0, sub, _faces(sub, blob))
     # The front face: a corner marker's other visible faces (a side and a top or bottom) point toward the camera,
-    # so they lie on the image-centre side of it; the front face is the face farthest from the image centre.
-    centre = np.array([W / 2, H / 2])
+    # so they lie on the image-center side of it; the front face is the face farthest from the image center.
+    center = np.array([W / 2, H / 2])
     points, moved, colors = {}, {}, []
     for name, (x0, y0, sub, fs) in per.items():
         def dist(f):
             ys, xs = np.nonzero(f["mask"])
-            return np.linalg.norm(np.array([xs.mean() + x0, ys.mean() + y0]) - centre)
+            return np.linalg.norm(np.array([xs.mean() + x0, ys.mean() + y0]) - center)
         f = max(fs, key=dist)
         comp = _component(f["mask"], tuple(int(v) for v in np.argwhere(f["mask"]).mean(0)))
         ys, xs = np.nonzero(comp if comp.sum() >= MIN_FACE_PX else f["mask"])
@@ -94,7 +94,7 @@ def refine(img: Image.Image, clicks: dict[str, list[float]]) -> dict:
         points[name] = [round(px, 1), round(py, 1)]
         moved[name] = round(float(np.hypot(px - clicks[name][0], py - clicks[name][1])), 1)
         colors.append(f["color"])
-    # All front faces point the same way in the same light: their colours should agree.
+    # All front faces point the same way in the same light: their colors should agree.
     spread = float(max(np.linalg.norm(a - b) for a in colors for b in colors))
     best = np.mean(colors, axis=0)
     return {"points": points, "front_color": [round(float(v)) for v in best], "front_color_spread": round(spread, 1),

@@ -3,7 +3,7 @@
     tuff_brick_stairs -> material tuff_bricks, shape stairs
     pale_oak_stairs   -> material pale_oak_planks, shape stairs
 
-The table lives in data/block_shapes.json (facts, built by data/build_block_shapes.py from the MCBI
+The table lives in app/data/block_shapes.json (facts, built by app/build_block_shapes.py from the MCBI
 database's block_shape table plus the name rules below). compose() turns (material, shape) back into
 a block ID.
 """
@@ -17,7 +17,7 @@ from app.config import REPO_ROOT
 SHAPES = ("cube", "stairs", "slab", "wall", "fence", "fence_gate", "trapdoor", "door", "pane", "pillar", "other")
 FULL = ("cube", "pillar")  # both look like a full cube on screen
 
-TABLE_PATH = REPO_ROOT / "data" / "block_shapes.json"
+TABLE_PATH = REPO_ROOT / "app" / "data" / "block_shapes.json"
 
 # Name suffix -> what is left is a material stem. Longest first so _wall_sign wins over _sign/_wall.
 VARIANT_SUFFIXES = (
@@ -36,7 +36,7 @@ SPECIAL_STEMS = {
     "light_weighted": "gold_block",         # light_weighted_pressure_plate
     "heavy_weighted": "iron_block",         # heavy_weighted_pressure_plate
 }
-CARPET_STEMS = {"moss": "moss_block", "pale_moss": "pale_moss_block"}  # other carpets -> <colour>_wool
+CARPET_STEMS = {"moss": "moss_block", "pale_moss": "pale_moss_block"}  # other carpets -> <color>_wool
 
 
 def derive_material(block_id: str, ids: set[str] | frozenset[str]) -> str | None:

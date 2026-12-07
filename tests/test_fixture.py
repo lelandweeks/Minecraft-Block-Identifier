@@ -9,7 +9,7 @@ from app import fixture
 from app.main import app
 
 LAY = fixture.layout()
-S, OX, OY = 20.0, 30.0, 40.0   # 20 px per block, top-left marker centre at (30, 40)
+S, OX, OY = 20.0, 30.0, 40.0   # 20 px per block, top-left marker center at (30, 40)
 
 
 def _clicks():

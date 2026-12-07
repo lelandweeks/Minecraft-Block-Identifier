@@ -4,7 +4,7 @@ the memory = the project's confirmed blocks, marker and part corrections alike) 
 the old answer stays with the marker or part (its "history"). No model calls in this file.
 
 Cost shown before running: (markers x the app's runs per box + parts x 1 run) x RUN_USD. RUN_USD = the mean full
-price of one memory run in the learning-curve eval (eval/results_learning.json, 6 examples, wording A, both builds),
+price of one memory run in the learning-curve eval (eval/results/results_learning.json, 6 examples, wording A, both builds),
 before any prompt-cache discount; a run that hits the disk cache costs nothing.
 A part is re-run once, like the 3D build's own guesses (app/model3d/guesses.py VOTES = 1); its new state uses the 3D
 model's rule (app/model3d/view.py guess_state) with the reconstruction's own block.
@@ -17,7 +17,7 @@ from functools import lru_cache
 from app.config import REPO_ROOT
 
 PART_VOTES = 1
-RESULTS = REPO_ROOT / "eval" / "results_learning.json"
+RESULTS = REPO_ROOT / "eval" / "results" / "results_learning.json"
 
 
 @lru_cache(maxsize=1)

@@ -66,7 +66,7 @@ def test_library_examples_come_after_own_and_are_marked():
     own = memory.Confirmed("stone", tex("stone"))
     other = [memory.Confirmed("andesite", tex("andesite"), "library:barn", other_build=True),
              memory.Confirmed("stone", tex("stone"), "library:barn", other_build=True)]
-    target = memory.colour_feature(tex("stone", 60))
+    target = memory.color_feature(tex("stone", 60))
     ex = memory.choose_examples([*other, own], target, n=2)
     assert [(c.block_id, c.other_build) for c in ex] == [("stone", False), ("stone", True)]
     calls = FakeClient()

@@ -77,46 +77,25 @@ def test_to_material():
     assert pipeline.to_material("definitely_not_a_block") is None
 
 
-def test_h_skips_the_material_call_and_h2_calls_it_only_when_close():
-    img, box = _wall("tuff_bricks")
-    fc = FakeClient("stairs", ["stone_bricks"], [("stone_bricks", 0.9)], [])
-    res, cost = asyncio.run(pipeline.identify_box(fc, img, box, "H"))
-    assert len(fc.sent) == 1 and not res["material_call"]
-    assert res["block_id"] == "tuff_brick_stairs" and res["materials_top3"][0]["confidence"] is None
-    fc = FakeClient("stairs", ["stone_bricks"], [("stone_bricks", 0.9)], [])
-    res, _ = asyncio.run(pipeline.identify_box(fc, img, box, "H2", close=0.0))     # never close
-    assert len(fc.sent) == 1 and res["material"] == "tuff_bricks"
-    fc = FakeClient("stairs", ["stone_bricks"], [("stone_bricks", 0.9)], [])
-    res, _ = asyncio.run(pipeline.identify_box(fc, img, box, "H2", close=float("inf")))   # always close
-    assert len(fc.sent) == 2 and res["material_call"] and res["material"] == "stone_bricks"
-    assert len(res["options"]) == pipeline.H2_OPTIONS and res["block_id"] == "stone_brick_stairs"
-
-
-def test_h3_lookup_decides_full_cubes_and_the_model_the_rest():
-    img, box = _wall("tuff_bricks")
-    # Full cube filling the box: the lookup's top material, no material call.
-    fc = FakeClient("cube", ["stone_bricks"], [("stone_bricks", 0.9)], [])
-    res, cost = asyncio.run(pipeline.identify_box(fc, img, box, "H3"))
-    assert len(fc.sent) == 1 and not res["material_call"] and res["block_id"] == "tuff_bricks"
-    assert res["mask_fill"] >= pipeline.H3_FILL
-    # Not a cube: call 2 decides among the lookup's top 10 plus the model's guesses.
-    fc = FakeClient("stairs", ["stone_bricks"], [("stone_bricks", 0.9)], [])
-    res, _ = asyncio.run(pipeline.identify_box(fc, img, box, "H3"))
-    assert len(fc.sent) == 2 and res["material_call"] and res["block_id"] == "stone_brick_stairs"
-    assert "stone_bricks" in res["options"] and "tuff_bricks" in res["options"]
-
-
 def test_shape_examples_lead_call_1_and_are_cached():
     img, box = _wall("tuff_bricks")
     fc = FakeClient("cube", ["tuff_bricks"], [("tuff_bricks", 0.9)], [])
-    asyncio.run(pipeline.identify_box(fc, img, box, "H3"))
+    asyncio.run(pipeline.identify_box(fc, img, box, "F"))
     content = fc.sent[0][1][0]["content"]
     n = len(pipeline.SHAPE_EXAMPLES)
     assert sum(b["type"] == "image" for b in content[:2 * n + 2]) == n
     assert content[2 * n + 1]["text"] == pipeline.SHAPE_GUIDANCE and "cache_control" in content[2 * n + 1]
+
+
+def test_only_method_f_is_left():
+    img, box = _wall("tuff_bricks")
     fc = FakeClient("cube", ["tuff_bricks"], [("tuff_bricks", 0.9)], [])
-    asyncio.run(pipeline.identify_box(fc, img, box, "H3", examples=False))
-    assert fc.sent[0][1][0]["content"][0]["text"].startswith("Context view")
+    try:
+        asyncio.run(pipeline.identify_box(fc, img, box, "H3"))
+    except ValueError as e:
+        assert "pre-cleanup" in str(e) and not fc.sent
+    else:
+        raise AssertionError("method H3 should be refused")
 
 
 def test_model_setting_replaces_the_methods_model_and_its_unsure_rule():
@@ -127,8 +106,8 @@ def test_model_setting_replaces_the_methods_model_and_its_unsure_rule():
     fc = FakeClient("stairs", ["tuff_bricks"], [("tuff_bricks", 0.9)], [])
     asyncio.run(pipeline.identify_box(fc, img, box, "F"))
     assert {m for _, _, m in fc.sent} == {pipeline.MODELS["F"]}
-    # F with Sonnet is PR #3's G, so it uses G's rule; a model without its own rule uses the method's.
-    assert pipeline.unsure_rule("F", "claude-sonnet-5-5") == pipeline.settings.unsure_fg["G"]
+    # F with Sonnet has its own rule (PR #3's G); a model without its own rule uses F's.
+    assert pipeline.unsure_rule("F", "claude-sonnet-5-5") == pipeline.settings.unsure_fg["F@claude-sonnet-5-5"]
     assert pipeline.unsure_rule("F", "claude-opus-5-5") == pipeline.settings.unsure_fg["F"]
 
 

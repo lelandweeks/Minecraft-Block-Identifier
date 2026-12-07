@@ -1,6 +1,6 @@
-"""Build data/block_shapes.json: block ID -> {shape, material} for every valid block ID.
+"""Build app/data/block_shapes.json: block ID -> {shape, material} for every valid block ID.
 
-    python3.11 -m data.build_block_shapes
+    python3.11 -m app.build_block_shapes
 
 Shape source, per block:
   1. block_shape.shape_class in the MCBI database (opened READ-ONLY with apsw; MCBI_DB env var overrides
@@ -26,7 +26,7 @@ from app.config import REPO_ROOT
 from app.shapes import SHAPES, derive_material
 
 DB_PATH = Path(os.environ.get("MCBI_DB", "/Users/leland/projects/mc-blk-intelli/db/minecraft_blocks.db"))
-OUT = REPO_ROOT / "data" / "block_shapes.json"
+OUT = REPO_ROOT / "app" / "data" / "block_shapes.json"
 FOLD = {"button": "other", "pressure_plate": "other", "carpet": "other"}
 
 # Database rows that disagree with the database's own treatment of the same kind of block.
@@ -128,7 +128,7 @@ def main() -> int:
 
     payload = {
         "about": ("Shape and material for each of the app's valid block IDs. Material = base block ID of the "
-                  "texture family. Built by data/build_block_shapes.py."),
+                  "texture family. Built by app/build_block_shapes.py."),
         "shapes": list(SHAPES),
         "shape_source": (f"MCBI database block_shape table ({DB_PATH.name}, read-only)" if db
                          else "DATABASE MISSING: every shape derived from name suffixes"),

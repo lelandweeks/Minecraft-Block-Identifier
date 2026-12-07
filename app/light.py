@@ -3,12 +3,12 @@
 Auto-exposure: ONE gain for the whole screenshot (never per crop), chosen so that the screenshot's bright end
 (the PERCENTILE-th percentile of pixel luminance) reaches TARGET, the bright end of a daylight screenshot. The
 gain only brightens (>= 1) and is capped at GAIN_MAX. TARGET and PERCENTILE were tuned on fixture 01 and the
-plain shape wall only (eval/light_eval.py, eval/LIGHT.md).
+plain shape wall only in PR #4 (eval/light_eval.py; removed in the cleanup, see git tag pre-cleanup).
 
 Calibration (optional): the user marks one block and names it. From that block's pixels (foreground mask,
-after auto-exposure) and the block's flat face texture, one factor per colour channel is computed:
+after auto-exposure) and the block's flat face texture, one factor per color channel is computed:
     factor_c = texture mean_c / observed block mean_c
-and reused for every later box of the same screenshot. It corrects the colour cast of moonlight or a shader as
+and reused for every later box of the same screenshot. It corrects the color cast of moonlight or a shader as
 well as the brightness.
 
 Correction of a pixel: clip(pixel * gain * factor_c, 0, 255). Because it is a per-pixel multiply, applying it to
@@ -25,9 +25,9 @@ from PIL import Image
 
 LUMA = np.array([0.2126, 0.7152, 0.0722])
 PERCENTILE = 99.0
-TARGET = 240.0      # tuned on fixture 01 + the plain wall (eval/LIGHT.md)
+TARGET = 240.0      # tuned on fixture 01 + the plain wall (PR #4)
 GAIN_MAX = 4.0
-DARK_LUMA = 21.0    # largest whole number that flags no fixture-01 box (eval/LIGHT.md)
+DARK_LUMA = 21.0    # largest whole number that flags no fixture-01 box (PR #4)
 FACTOR_RANGE = (0.25, 4.0)   # a calibration factor outside this is refused as implausible
 
 
@@ -88,7 +88,7 @@ def block_luma(m) -> float:
 
 
 def calibrate(corrected_crop: Image.Image, reference_rgb: np.ndarray) -> list[float]:
-    """Per-channel factors that map the block pixels of `corrected_crop` (already auto-exposed) onto the mean colour
+    """Per-channel factors that map the block pixels of `corrected_crop` (already auto-exposed) onto the mean color
     of `reference_rgb` ((P, 3) opaque pixels of the true block's face texture)."""
     from app import mask as fgmask
     m = fgmask.foreground(corrected_crop)

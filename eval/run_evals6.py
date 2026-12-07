@@ -14,7 +14,7 @@
    bands.
 States (pull request #10): the app's three states (app/states.py) per box, and how many of each were right.
 
-Stored: eval/results_evals6.json (numbers and block IDs only) and eval/EVALS6.md.
+Stored: eval/results/results_evals6.json (numbers and block IDs only) and eval/out/EVALS6.md.
 """
 from __future__ import annotations
 
@@ -23,15 +23,15 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from app import light, pipeline, shapes
+from app import light, pipeline
 from app.config import REPO_ROOT
 from app.main import top3_blocks
 from app.states import LABEL, LIKELY_SCORE, STATES, state_of
 from eval.real_sets import build2_boxes, crimson_boxes
 from eval.run_real import key
 
-OUT = REPO_ROOT / "eval" / "results_evals6.json"
-REPORT = REPO_ROOT / "eval" / "EVALS6.md"
+OUT = REPO_ROOT / "eval" / "results" / "results_evals6.json"
+REPORT = REPO_ROOT / "eval" / "out" / "EVALS6.md"
 PALETTE_DATA = Path("/Users/leland/projects/blocks/packages/palette-data/src/generated")
 COND = "F|claude-fable-5-2|light=auto"
 SAMPLES = ("", "|s=1", "|s=2")
@@ -42,14 +42,14 @@ TITLE = {"dev": "Development: 58 Crimson Hearth boxes", "heldout": "Held-out: se
 # ---------- 6c families ----------
 # Given by the user: two look-alike families, matched on the answer's material (substring of the material ID).
 GIVEN = {"white wood, quartz, iron": ("pale_oak", "birch", "quartz", "iron"),
-         "grey stone": ("tuff", "stone_brick", "andesite", "cobblestone")}
+         "gray stone": ("tuff", "stone_brick", "andesite", "cobblestone")}
 BANDS = ((0.0, 0.25), (0.25, 0.5), (0.5, 0.75), (0.75, 1.01))
 
 
 def runs_for(set_name: str) -> dict[str, list[dict]]:
     conds = {}
     for f in SOURCES[set_name]:
-        p = REPO_ROOT / "eval" / f
+        p = REPO_ROOT / "eval" / "results" / f
         if p.is_file():
             for s in SAMPLES:
                 conds.setdefault(s, {}).update(json.loads(p.read_text())["conditions"].get(COND + s, {}))
@@ -246,6 +246,7 @@ def main(set_name: str) -> None:
     for s in ("heldout", "dev"):
         if s in payload:
             lines += report(payload[s])
+    REPORT.parent.mkdir(exist_ok=True)
     REPORT.write_text("\n".join(lines))
     print("\n".join(report(payload[set_name])) if set_name == "dev" else f"Wrote {REPORT.relative_to(REPO_ROOT)}")
 

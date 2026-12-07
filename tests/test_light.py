@@ -27,7 +27,7 @@ def test_one_gain_for_the_whole_image_equals_correcting_any_crop():
     assert np.array_equal(np.asarray(c.apply(img).crop(box)), np.asarray(c.apply(img.crop(box))))
 
 
-def test_calibration_removes_a_colour_cast():
+def test_calibration_removes_a_color_cast():
     # A tuff-bricks face under a dim blue light: after calibration its mean matches the flat texture.
     tex = _face("tuff_bricks")
     cast = np.array([0.4, 0.4, 0.7])

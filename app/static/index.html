@@ -69,7 +69,7 @@
                  border:2px solid rgba(255,255,255,.8); border-top-color:var(--box); border-radius:50%; animation:spin .8s linear infinite; }
   .marker.error { border-color:#b3261e; border-style:dotted; }
   .marker.error .num { background:#b3261e; }
-  /* Three states, told apart by line style as well as colour (app/states.py): likely right = solid,
+  /* Three states, told apart by line style as well as color (app/states.py): likely right = solid,
      check this = dashed, unsure = double line and "?" on the number. "Show states" off = all plain. */
   body.show-unsure .marker.likely { border-style:solid; }
   body.show-unsure .marker.check { border-color:var(--check); border-style:dashed; background:rgba(168,106,0,.14); }
@@ -86,8 +86,6 @@
   #band { position:absolute; pointer-events:none; display:none; }
   #hint.nudge { color:var(--ink); font-weight:600; }
   #band { border:2px dashed var(--sel); background:rgba(29,154,85,.12); }
-  body.calibrating #overlay { cursor:cell; }
-  body.calibrating #band { border-color:#c47f00; background:rgba(196,127,0,.15); }
   @keyframes spin { to { transform:rotate(360deg); } }
 
   /* result panel */
@@ -193,8 +191,6 @@
   ul#chlist li code { font-size:12px; word-break:break-all; }
   ul#chlist li .also { display:block; font-size:12px; color:var(--muted); }
   details.before summary code { font-size:12px; }
-  .calform { display:flex; flex-direction:column; gap:8px; margin-top:8px; }
-  .calform input { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:4px; }
 
   /* 3D model tab (app/static/model3d.js draws it) */
   #tabs { flex:none; display:flex; gap:4px; margin-bottom:8px; }
@@ -240,14 +236,6 @@
 </header>
 <!-- scope line; the spend-cap message sits at its right end (the top bar has no room left for it at 700px) -->
 <div id="scope"><span>Works for Minecraft Java Edition with default textures. Answers are estimates.</span><span id="topinfo"></span></div>
-<!-- Not on the page (kept working, settings unchanged): "Suggest regions", calibration, the auto-exposure banner and the "Blocks in this build" palette panel
-     (APP_PALETTE is now off by default). Remove `hidden` to bring a control back. -->
-<div id="offpage" hidden>
-  <button id="suggest" class="secondary" disabled>Suggest regions (experimental)</button>
-  <button id="calibrate" class="secondary" disabled>Calibrate</button>
-  <div id="light"></div>
-  <details id="palette"><summary>Blocks in this build</summary><div id="paletteBody"></div></details>
-</div>
 <datalist id="blockIds"></datalist>
 <main>
   <section id="left">
@@ -298,7 +286,7 @@ let lastSpend = null;
 // the builder confirmed (a marker with a pick: block ID, crop, which screenshot). It lives in this page only.
 // "Save project" writes it to samples/projects/<name>/ on this computer and "Open project" loads one; nothing is
 // saved without that click. Each screenshot keeps its own lighting correction (auto-exposure gain from
-// /api/screenshot, computed from that whole screenshot; calibration factors from /api/calibrate, off the page).
+// /api/screenshot, computed from that whole screenshot).
 let project = { name: "", shots: [], current: null, dirty: false, savedAt: "", model: null };
 // project.model = { data: the server's model (app/model3d/view.py page_model), fixes: {part index: {block_id, wrong}},
 // crops: {part index: PNG data URL of the part's evidence box} } once "Build model" has run.
@@ -307,7 +295,6 @@ let selPart = null;        // selected part of the 3D model (index), or null
 let job = null;            // the running or last "Build model" job (/api/model/job)
 let invSrc = "markers";    // the inventory counts "markers" or the "model"
 let markers = [], selected = null, nextId = 1, press = null;
-let calibrating = false, calBox = null;
 const cur = () => project.shots.find((s) => s.key === project.current) || null;
 const shotOf = (m) => project.shots.find((s) => s.key === m.shot) || null;
 const here = () => markers.filter((m) => m.shot === project.current);
@@ -336,8 +323,6 @@ $("clear").addEventListener("click", () => {
   here().forEach((m) => m.el.remove()); markers = markers.filter((m) => m.shot !== project.current);
   selected = null; project.dirty = true; showError(""); renderAll();
 });
-$("suggest").addEventListener("click", suggest);
-$("calibrate").addEventListener("click", () => setCalibrating(!calibrating));
 $("saveProj").addEventListener("click", saveProject);
 $("openProj").addEventListener("click", openList);
 
@@ -348,7 +333,7 @@ async function shotKey(blob) {   // content hash: the same screenshot added twic
 }
 function newShot(key, name, file, correction) {
   return { key, name, file, url: URL.createObjectURL(file), sid: null, promise: null, exposure: null,
-           correction: correction || noCorrection(), palette: null, palette_error: null };
+           correction: correction || noCorrection() };
 }
 async function addShot(file) {
   const key = await shotKey(file);
@@ -368,17 +353,16 @@ $("file").addEventListener("change", async () => {
 function showShot(key) {
   const s = project.shots.find((x) => x.key === key);
   if (!s) return;
-  project.current = key; selected = null; setCalibrating(false);
-  const ready = () => { $("stage").hidden = false; $("placeholder").hidden = true; $("suggest").disabled = false;
-    $("calibrate").disabled = false; fitShot(); here().forEach((m) => place(m.el, m.box)); renderAll(); };
+  project.current = key; selected = null;
+  const ready = () => { $("stage").hidden = false; $("placeholder").hidden = true;
+    fitShot(); here().forEach((m) => place(m.el, m.box)); renderAll(); };
   img.onerror = () => showError("That file could not be shown as an image.");
   if (img.getAttribute("src") === s.url && img.complete) ready();
   else { img.onload = ready; img.src = s.url; }
-  renderLight(); renderPalette(); renderAll();
+  renderLight(); renderAll();
 }
-// The whole screenshot goes to the server once: auto-exposure for the whole screenshot (and the palette pass when
-// APP_PALETTE=1; its result goes to the off-page panel). The server keeps it in memory, so an opened project's
-// screenshots are sent again.
+// The whole screenshot goes to the server once, for the auto-exposure of the whole screenshot. The server keeps it in
+// memory, so an opened project's screenshots are sent again.
 function uploadShot(s) {
   const body = new FormData(); body.append("file", s.file, s.name);
   s.promise = fetch("/api/screenshot", { method: "POST", body }).then(async (r) => {
@@ -386,8 +370,8 @@ function uploadShot(s) {
     if (!r.ok) throw new Error(d.detail || `Upload failed (${r.status})`);
     return d;
   }).then((d) => {
-    s.sid = d.id; s.exposure = d; s.correction.gain = d.gain; s.palette = d.palette; s.palette_error = d.palette_error;
-    if (s.key === project.current) { renderLight(); renderPalette(); }
+    s.sid = d.id; s.exposure = d; s.correction.gain = d.gain;
+    if (s.key === project.current) renderLight();
     renderSpend(d.spend);
     return s;
   }).catch((e) => { showError("Upload failed: " + e.message); s.promise = null; throw e; });
@@ -436,10 +420,9 @@ overlay.addEventListener("pointerup", (ev) => {
   press = null; $("band").style.display = "none";
   const box = wasDrag ? boxFrom(start, p) : null;
   if (!box || box[2] - box[0] < MIN_BOX || box[3] - box[1] < MIN_BOX) {   // a click (or a tiny drag): no identify
-    if (!calibrating) { selected = null; nudge = true; renderAll(); nudge = false; }
+    selected = null; nudge = true; renderAll(); nudge = false;
     return;
   }
-  if (calibrating) { calBox = box; place($("band"), box); renderCalibration(); return; }
   identify(demoSnap(box), "box");
 });
 // ---------- demo mode (APP_DEMO=1, app/demo.py) ----------
@@ -526,15 +509,6 @@ function cropDataUrl(box) {   // the box from the shown screenshot, at full reso
   c.getContext("2d").drawImage(img, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
   return c.toDataURL("image/png");
 }
-const dataUrlBlob = (u) => fetch(u).then((r) => r.blob());
-const isFG = () => ["F", "G", "H", "H2", "H3"].includes(cfg.method);
-function renderPalette() {
-  const b = $("paletteBody"), s = cur();
-  if (!s) return;
-  if (s.palette_error) { b.textContent = s.palette_error; return; }
-  if (!s.palette) { b.textContent = "The palette pass is off (APP_PALETTE=0)."; return; }
-  b.innerHTML = `<ul>${s.palette.map((x) => `<li><code>${esc(x.block_id)}</code> ${esc(x.where || "")}</li>`).join("")}</ul>`;
-}
 // The spend check stays (every /api/spend and identify answer updates lastSpend); the scope line says something
 // only when the app's cap is reached.
 function renderSpend(sp) { if (sp) { lastSpend = sp; renderTop(); } }
@@ -553,16 +527,7 @@ async function identify(box, kind) {
   select(m.id);
   const tick = setInterval(() => { if (selected === m.id && m.state === "pending") renderDetail(); }, 1000);
   try {
-    let data;
-    if (isFG()) {
-      data = await identifyBox(s, box, { memory: memoryPayload() });
-    } else {
-      const body = new FormData(); body.append("file", await dataUrlBlob(m.crop), "crop.png");
-      const resp = await fetch("/api/identify", { method: "POST", body });
-      data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data.detail || `Request failed (${resp.status})`);
-    }
-    m.result = data; m.state = "done"; showError("");
+    m.result = await identifyBox(s, box, { memory: memoryPayload() }); m.state = "done"; showError("");
   } catch (e) {
     m.state = "error"; m.error = e.message; showError("Identification failed: " + e.message);
   } finally {
@@ -617,7 +582,7 @@ const recheckUsd = (t) => recheckRuns(t) * (cfg.recheck_run_usd || 0);
 const plural = (n, w, ws) => `${n} ${n === 1 ? w : ws || w + "s"}`;
 function renderRecheck() {
   const el = $("recheck"), t = recheckTargets(), n = t.ms.length + t.ps.length, k = confirmations().length;
-  const can = isFG() && cfg.memory && k > 0 && n > 0;
+  const can = cfg.memory && k > 0 && n > 0;
   el.hidden = !(can || recheck || demoRecheckHint());
   if (el.hidden) return;
   let h = demoRecheckHint();
@@ -724,31 +689,6 @@ function beforeHtml(hist, kind) {
       + `<span class="also">${j ? "also possible" : "first guess"}</span></span></div>`).join("") + "</details>";
 }
 
-// "Suggest regions" (off the page; the button is in #offpage).
-async function suggest() {
-  const s = cur();
-  if (!s) return;
-  $("suggest").disabled = true;
-  try {
-    const body = new FormData(); body.append("file", s.file, s.name);
-    const resp = await fetch("/api/analyze", { method: "POST", body });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(data.detail || `Request failed (${resp.status})`);
-    markers.filter((m) => m.source === "suggested" && m.shot === s.key).forEach((m) => m.el.remove());
-    markers = markers.filter((m) => !(m.source === "suggested" && m.shot === s.key));
-    const area = (b) => (b[2] - b[0]) * (b[3] - b[1]);
-    data.regions.sort((a, b) => area(b.box) - area(a.box)).forEach((r) => {
-      const b = r.box, box = [b[0] * natW(), b[1] * natH(), b[2] * natW(), b[3] * natH()].map(Math.round);
-      const m = addMarker(box, "suggested", "done", s.key); m.result = r; updateMarker(m);
-    });
-    showError(data.errors.length ? `${data.errors.length} suggested region(s) failed.` : "");
-  } catch (e) {
-    showError("Suggest regions failed: " + e.message);
-  } finally {
-    $("suggest").disabled = false; renderAll();
-  }
-}
-
 // ---------- confirmed blocks ----------
 // Every marker the builder picked a block for is a confirmation: the block ID, the crop and its screenshot.
 function confirmations() {
@@ -842,43 +782,7 @@ async function openProject(name) {
 }
 
 // ---------- lighting ----------
-// Calibration (off the page; the button is in #offpage). It sets the shown screenshot's correction.
-function setCalibrating(on) {
-  calibrating = on; calBox = null;
-  document.body.classList.toggle("calibrating", on);
-  $("calibrate").textContent = on ? "Cancel calibration" : "Calibrate";
-  $("band").style.display = "none";
-  if (on) {
-    selected = null; markers.forEach(updateMarker);
-    $("detail").innerHTML = "<p><strong>Calibrate:</strong> drag a box on one block whose ID you know (a full face works best).</p>";
-  } else renderDetail();
-}
-function renderCalibration() {
-  $("detail").innerHTML = `<p><strong>Calibrate</strong> with this block (${calBox[2] - calBox[0]}×${calBox[3] - calBox[1]} px):</p>
-    <div class="calform"><input id="calId" list="blockIds" placeholder="Type to search block IDs" autocomplete="off">
-    <button id="calGo">Use as calibration</button></div>`;
-  $("calId").focus();
-  $("calGo").addEventListener("click", submitCalibration);
-  $("calId").addEventListener("keydown", (e) => { if (e.key === "Enter") submitCalibration(); });
-}
-async function submitCalibration() {
-  const id = $("calId").value.trim(), s = cur();
-  if (!id || !s) return;
-  try {
-    const body = new FormData();
-    body.append("file", await dataUrlBlob(cropDataUrl(calBox)), "calibration.png");
-    body.append("box", JSON.stringify([0, 0, calBox[2] - calBox[0], calBox[3] - calBox[1]]));
-    body.append("block_id", id);
-    body.append("gain", String(s.correction.gain));
-    const resp = await fetch("/api/calibrate", { method: "POST", body });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(data.detail || `Request failed (${resp.status})`);
-    s.correction = data.correction; project.dirty = true; showError(""); setCalibrating(false); renderLight();
-  } catch (e) {
-    showError("Calibration failed: " + e.message);
-  }
-}
-// Auto-exposure: one line of small grey text overlaid in the screenshot's bottom-left corner.
+// Auto-exposure: one line of small gray text overlaid in the screenshot's bottom-left corner.
 function renderLight() {
   const s = cur();
   if (!s || (!s.exposure && !s.correction.calibrated_with)) { $("below").textContent = ""; return; }
@@ -920,7 +824,6 @@ const num = (c) => c == null ? "–" : c.toFixed(2);   // the model's own score,
 const ACCURACY = "In testing on two real builds, the first guess was right a little over half the time. Check the other two.";
 
 function renderDetail() {
-  if (calibrating) return;
   if (view === "model") { renderPartDetail(); return; }
   const m = markers.find((x) => x.id === selected), d = $("detail");
   if (!m) {
@@ -1078,7 +981,7 @@ function pickForm(m) {
     <button id="pickGo" class="secondary">Use</button></div><div id="pickMsg"></div>`
     + (m.fix ? '<button class="link" id="undoPick" style="margin-top:4px">Undo my pick</button>' : "") + "</div>";
 }
-// Raw numbers only here, labelled as the model's own score.
+// Raw numbers only here, labeled as the model's own score.
 function details(r) {
   let h = '<p class="note">Model\'s own score (not checked against accuracy).</p>';
   const cands = candidates(r);
@@ -1096,9 +999,9 @@ function details(r) {
     const ob = r.memory.examples_other_build || [], own = r.memory.examples.length - ob.length;
     h += `<p>Shown ${plural(r.memory.examples.length, "block")} you confirmed as examples (evidence, not a restriction)`
       + (ob.length ? `, ${own} in this build and ${ob.length} confirmed in another build` : "") + ": "
-      + (r.memory.examples.map((x) => `<code>${esc(x)}</code>`).join(", ") || "none close enough in colour") + ". "
-      + (r.memory.gated_out ? `${plural(r.memory.gated_out, "confirmed block")} not shown: not close in colour. ` : "")
-      + `Nearest confirmed block by colour: <code>${esc(r.memory.nearest_confirmed || "–")}</code>.</p>`;
+      + (r.memory.examples.map((x) => `<code>${esc(x)}</code>`).join(", ") || "none close enough in color") + ". "
+      + (r.memory.gated_out ? `${plural(r.memory.gated_out, "confirmed block")} not shown: not close in color. ` : "")
+      + `Nearest confirmed block by color: <code>${esc(r.memory.nearest_confirmed || "–")}</code>.</p>`;
   }
   return `<details style="margin-top:8px"><summary>Details</summary>${h}</details>`;
 }

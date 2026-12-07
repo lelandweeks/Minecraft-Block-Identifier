@@ -31,7 +31,7 @@ def test_full_faces_have_no_background():
         assert not m.background and m.fill == 1.0, face
 
 
-def test_backdrop_is_found_whatever_its_colour():
+def test_backdrop_is_found_whatever_its_color():
     # Black backdrop (shape wall) and sky blue (a real build): the same rule finds both.
     for bg in ((8, 8, 12), (120, 165, 255)):
         m = mask.foreground(_scene("stone_bricks", bg, "stairs"))
@@ -40,7 +40,7 @@ def test_backdrop_is_found_whatever_its_colour():
         assert m.background and abs(m.fill - 0.5) < 0.06, (bg, m.fill)
 
 
-def test_block_is_the_centre_group():
+def test_block_is_the_center_group():
     m = mask.foreground(_scene("spruce_planks", (120, 165, 255), "post"))
     assert m.background and m.block[mask.GRID // 2, mask.GRID // 2] and not m.block[mask.GRID // 2, 1]
     assert m.region < matlookup.MIN_REGION          # too narrow for pattern
@@ -50,7 +50,7 @@ def test_masked_lookup_finds_the_material_on_a_backdrop():
     for face, mat, shape in (("stone_bricks", "stone_bricks", "stairs"), ("cobblestone", "cobblestone", "stairs")):
         crop = _scene(face, (8, 8, 12), shape)
         r = matlookup.lookup_materials(crop, k=5)
-        assert r["mode"] == "colour+pattern on block pixels" and r["top"][0]["material"] == mat, (face, r["top"][:3])
+        assert r["mode"] == "color+pattern on block pixels" and r["top"][0]["material"] == mat, (face, r["top"][:3])
 
 
 def test_full_face_lookup_is_unchanged_by_the_mask():

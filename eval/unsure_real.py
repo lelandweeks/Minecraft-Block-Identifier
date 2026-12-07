@@ -2,7 +2,7 @@
 boxes.
 
     python -m eval.unsure_real          # palette passes if missing (3-screenshot smoke + projection), then tuning
-                                        # -> eval/UNSURE_REAL.md, eval/unsure_real.json
+                                        # -> eval/out/UNSURE_REAL.md, eval/results/unsure_real.json
 
 Configuration: the best one from item 3 (F with Fable), as a single run and as a vote of 3 (item 4).
 Signals: vote agreement (votes only), material confidence, shape confidence, the gap between the top two material
@@ -32,8 +32,8 @@ TARGET = 0.75
 CONF = [round(0.05 * i, 2) for i in range(21)] + [1.01]     # 1.01 = flag everything
 GAP = [round(0.05 * i, 2) for i in range(11)] + [1.01]
 AGREE = (0, 2, 3)   # 0 = off; 2 = flag when no two runs agree; 3 = flag unless all 3 agree
-OUT_MD = REPO_ROOT / "eval" / "UNSURE_REAL.md"
-OUT_J = REPO_ROOT / "eval" / "unsure_real.json"
+OUT_MD = REPO_ROOT / "eval" / "out" / "UNSURE_REAL.md"
+OUT_J = REPO_ROOT / "eval" / "results" / "unsure_real.json"
 
 
 async def ensure_palettes(payload: dict, ts: list[dict]) -> dict[str, list[str]]:
@@ -218,6 +218,7 @@ def main() -> None:
         L.append(f"| {x['box']} | {x['truth']} | {'✓' if not x['wrong'] else '✗ ' + x['answer']} | {x['mat_conf']:.2f} | "
                  f"{x['shape_conf']:.2f} | {x['gap']:.2f} | {'yes' if x['in_palette'] else 'no'} |{ag}")
     L.append("")
+    OUT_MD.parent.mkdir(exist_ok=True)
     OUT_MD.write_text("\n".join(L))
     OUT_J.write_text(json.dumps(res, indent=1))
     for name in sets:

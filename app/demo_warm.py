@@ -35,7 +35,7 @@ async def main(a) -> int:
         return 1
     client = ModelClient(ledger="app")
     shots = {s["screenshot"]: shot(s["screenshot"]) for s in steps}
-    print(f"{len(steps)} steps; method {settings.app_method}, model {settings.app_model}, {settings.app_votes} runs, "
+    print(f"{len(steps)} steps; method F, model {settings.app_model}, {settings.app_votes} runs, "
           f"memory {'on' if settings.app_memory else 'off'}.\n{client.spend.summary()}")
     start = client.spend.read()["total_usd"]
     done_cost = []
@@ -59,8 +59,7 @@ async def main(a) -> int:
                for p in steps[:i] if p.get("correction")] if settings.app_memory else []
         before = client.spend.read()["total_usd"]
         try:
-            res, cost = await app_identify(client, sh["img"], [float(v) for v in s["box"]], corr, settings.app_method,
-                                           None, mem)
+            res, cost = await app_identify(client, sh["img"], [float(v) for v in s["box"]], corr, None, mem)
         except ModelError as e:
             print(f"step {i + 1}: FAILED: {e}")
             return 2
@@ -129,7 +128,7 @@ async def warm_recheck(a) -> int:
         kind, i, key, box, votes = t
         sh = shots[key]
         res, cost = await app_identify(client, sh["img"], [float(v) for v in box], shot_correction(sh, sh["raw"]),
-                                       settings.app_method, {"img": sh["img"], "gain": sh["gain"]}, mem, votes=votes)
+                                       {"img": sh["img"], "gain": sh["gain"]}, mem, votes=votes)
         return kind, i, res, cost
     smoke = [await one(t) for t in todo[:SMOKE]]
     spent = client.spend.read()["total_usd"] - start

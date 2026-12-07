@@ -1,13 +1,13 @@
-"""Pattern match: normalised cross-correlation (NCC) of a crop against 16x16 textures, over shifts (and, when a
+"""Pattern match: normalized cross-correlation (NCC) of a crop against 16x16 textures, over shifts (and, when a
 bank is built with dihedral=True, the 4 rotations and their mirror images; the app's lookup has them off since
 PR #4). No API calls.
 
 Why NCC on luminance: in-game faces are the flat texture times a shading factor (and a shader may add
-an offset), so a zero-mean, unit-variance comparison of brightness is unaffected by either. Colour is
+an offset), so a zero-mean, unit-variance comparison of brightness is unaffected by either. Color is
 scored separately (app/lookup.py hist distance).
 
 Geometry: the crop is resized to a (16*sub) square, so one texel = `sub` pixels. A margin of `margin`
-texels on every side is masked out (it often holds the neighbouring block or sky). Textures tile in the
+texels on every side is masked out (it often holds the neighboring block or sky). Textures tile in the
 world, so shifts wrap around; a shift is allowed up to `max_shift` texels in each direction, in steps of
 1/sub texel. All shifts are scored at once with FFTs.
 """
@@ -28,7 +28,7 @@ DIHEDRAL_NAMES = [f"rot{90 * k}" + ("+mirror" if m else "") for k, m in DIHEDRAL
 
 
 def luminance(rgba: np.ndarray, background: float = 128.0) -> np.ndarray:
-    """(..., 16, 16, 4) RGBA 0-255 -> (..., 16, 16) luminance, transparent pixels over grey."""
+    """(..., 16, 16, 4) RGBA 0-255 -> (..., 16, 16) luminance, transparent pixels over gray."""
     a = rgba[..., 3:4] / 255.0
     rgb = rgba[..., :3] * a + background * (1 - a)
     return rgb @ LUMA

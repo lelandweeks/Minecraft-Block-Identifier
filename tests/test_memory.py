@@ -40,7 +40,7 @@ def run(mem, gate=None):
 
 def test_gate_drops_far_examples_and_none_left_is_byte_identical():
     near, far = memory.Confirmed("stone", tex("stone")), memory.Confirmed("gold_block", tex("gold_block"))
-    target = memory.colour_feature(tex("stone", 60))
+    target = memory.color_feature(tex("stone", 60))
     assert memory.distance(near, target) < 5 < 40 < memory.distance(far, target)
     assert memory.gated([near, far], target, 20.0) == [near] and memory.gated([near, far], target, None) == [near, far]
     calls, res = run([near, far], gate=20.0)
@@ -71,7 +71,7 @@ def test_memory_adds_examples_and_options():
 def test_choose_examples_nearest_and_capped_per_id():
     mem = [memory.Confirmed("stone", tex("stone")) for _ in range(3)] + [
         memory.Confirmed("andesite", tex("andesite")), memory.Confirmed("gold_block", tex("gold_block"))]
-    target = memory.colour_feature(tex("stone", 60))
+    target = memory.color_feature(tex("stone", 60))
     ex = memory.choose_examples(mem, target, n=3, per_id=2)
     assert [c.block_id for c in ex] == ["stone", "stone", "andesite"]
     assert memory.nearest_block(mem, target) == "stone"

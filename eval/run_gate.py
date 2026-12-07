@@ -1,15 +1,15 @@
 """Similarity gate for the examples (PR #12, item 3): show a confirmed crop only when it is close to the new box by
-the colour distance already used to pick examples (app/memory.py COLOUR FEATURE, GATE_DISTANCE).
+the color distance already used to pick examples (app/memory.py COLOR FEATURE, GATE_DISTANCE).
 
 Fixed before any gated run:
 - Tuning on Crimson Hearth only (58 boxes, used in PRs #5-#11): k = 10, ordering seed 1, the frozen memory (6
-  examples, wording A): the same runs as eval/LEARNING.md, whose gate-off answers are cached.
-- Candidates: the 25th and 50th percentiles of the colour distance of the examples shown in those runs without a
+  examples, wording A): the same runs as eval/out/LEARNING.md, whose gate-off answers are cached.
+- Candidates: the 25th and 50th percentiles of the color distance of the examples shown in those runs without a
   gate (15.8 and 23.2). The 75th percentile (31.4) was left out to save budget: it would drop few examples.
 - Choice: the most exact answers of the 48 boxes; tie -> more exact on boxes whose block type was not yet confirmed;
   tie -> the larger cut-off.
 - Test: one run on the cherry blossom house (41 boxes, used in PRs #9-#11) at k = 10, ordering seed 1, gate on, against
-  the stored gate-off run on the same 31 boxes (eval/results_learning.json), split by "block type already
+  the stored gate-off run on the same 31 boxes (eval/results/results_learning.json), split by "block type already
   confirmed" and "not yet confirmed". Keep the gate only if the not-yet-confirmed group does not get worse and the
   confirmed group drops by at most 1 box.
 
@@ -18,7 +18,7 @@ off), is byte-identical to a cached one and costs nothing; only the others are n
 
     python -m eval.run_gate tune [--smoke-only]
     python -m eval.run_gate cherry [--smoke-only]
-    python -m eval.run_gate report          # eval/GATE.md, no API calls
+    python -m eval.run_gate report          # eval/out/GATE.md, no API calls
 """
 from __future__ import annotations
 
@@ -33,22 +33,21 @@ from app import memory as pmemory
 from app.client import BudgetExceeded, ModelClient, ModelError
 from app.config import REPO_ROOT, ConfigError
 from app.pipeline import identify_box
-from eval import budget12
 from eval.real_sets import build2_boxes, crimson_boxes
 from eval.run_learning import EFFORT, METHOD, MODEL, confirmed, ordering, scores
 from eval.run_real import correction, image, key
-from eval.run_v4 import compact
+from eval.common import compact, ledger_usd, room_usd
 
-OUT = REPO_ROOT / "eval" / "results_gate.json"
-REPORT = REPO_ROOT / "eval" / "GATE.md"
-LEARNING = REPO_ROOT / "eval" / "results_learning.json"
+OUT = REPO_ROOT / "eval" / "results" / "results_gate.json"
+REPORT = REPO_ROOT / "eval" / "out" / "GATE.md"
+LEARNING = REPO_ROOT / "eval" / "results" / "results_learning.json"
 K, SEED, SMOKE = 10, 1, 3
 PERCENTILES = (25, 50)
 
 
 def target(t: dict, ts: list[dict]) -> np.ndarray:
     img = correction(t, "auto", ts).apply(image(t)).convert("RGB")
-    return pmemory.colour_feature(img.crop(tuple(int(round(v)) for v in t["box"])))
+    return pmemory.color_feature(img.crop(tuple(int(round(v)) for v in t["box"])))
 
 
 def setup(ts: list[dict]) -> tuple[list[dict], list[dict], dict]:
@@ -81,7 +80,7 @@ async def run(client: ModelClient, ts: list[dict], cut: float, store: dict, smok
     todo = [t for t in rest if key(t) not in store]
     new = [t for t in todo if is_new(mem, tg[key(t)], cut)]
     print(f"cut-off {cut}: {len(rest)} boxes, {len(todo)} to run, {len(new)} of them new requests "
-          f"(the rest are byte-identical to cached ones). {budget12.line()}")
+          f"(the rest are byte-identical to cached ones). {client.spend.summary()}")
 
     async def one(t):
         try:
@@ -93,28 +92,28 @@ async def run(client: ModelClient, ts: list[dict], cut: float, store: dict, smok
         store[key(t)] = {**compact(res, cost), "memory": res["memory"]}
 
     smoke = new[:SMOKE]
-    before = budget12.spent()
+    before = ledger_usd(client)
     for t in smoke:
         await one(t)
-    spent = budget12.spent() - before
+    spent = ledger_usd(client) - before
     left_new = [t for t in new if key(t) not in store]
     per = spent / max(1, len(smoke))
     projected = per * len(left_new)
     print(f"Smoke test: {len(smoke)} new runs, ${spent:.4f} (${per:.4f} each). Projected for the other "
-          f"{len(left_new)} new runs: ${projected:.4f}. {budget12.line()}")
+          f"{len(left_new)} new runs: ${projected:.4f}. {client.spend.summary()}")
     if smoke_only:
         return 0
-    if projected > budget12.room() * 0.9:
-        print("STOP: the projection does not fit PR #12's budget with a 10% margin.")
+    if projected > room_usd(client) * 0.9:
+        print("STOP: the projection does not fit under the eval ledger's cap (SPEND_CEILING_USD) with a 10% margin.")
         return 2
     rest_todo = [t for t in todo if key(t) not in store]
     await asyncio.gather(*(one(t) for t in rest_todo))
-    print(f"Done. {budget12.line()}")
+    print(f"Done. {client.spend.summary()}")
     return 0
 
 
 def gate_off(set_name: str) -> dict:
-    """The stored gate-off memory run at k = K, ordering SEED (eval/results_learning.json)."""
+    """The stored gate-off memory run at k = K, ordering SEED (eval/results/results_learning.json)."""
     d = json.loads(LEARNING.read_text())
     return d[set_name]["runs"]["n=6|w=A"][f"seed={SEED}"][f"k={K}"]
 
@@ -174,10 +173,10 @@ HEAD = ["| Memory | Exact | Material | Shape | Exact, block type already confirm
 
 def write_report(payload: dict) -> None:
     L = ["# Similarity gate for the examples (PR #12)", "",
-         "Generated by `python -m eval.run_gate report` from eval/results_gate.json and eval/results_learning.json. "
+         "Generated by `python -m eval.run_gate report` from eval/results/results_gate.json and eval/results/results_learning.json. "
          "F with Claude Fable, effort medium, one run per box; memory = 6 examples, wording A; k = 10 confirmed "
          "blocks (the first 10 boxes of ordering seed 1), the other boxes scored. A confirmed crop is shown only when "
-         "its colour distance to the new box (app/memory.py COLOUR FEATURE: mean Lab and the spread of L over the "
+         "its color distance to the new box (app/memory.py COLOR FEATURE: mean Lab and the spread of L over the "
          "block's pixels) is at most the cut-off. Both builds were used before this PR (Crimson Hearth in PRs #5-#11, "
          "the cherry blossom house in PRs #9-#11), so neither is a fresh test.", "",
          "Rules, fixed before any gated run: candidates = the 25th and 50th percentiles of the distances of the "
@@ -189,7 +188,7 @@ def write_report(payload: dict) -> None:
     if tune:
         ts = crimson_boxes()
         L += ["## Choosing the cut-off: Crimson Hearth, 48 boxes", ""] + HEAD
-        L.append(row("no gate (stored, eval/LEARNING.md)", split(ts, gate_off("dev"))))
+        L.append(row("no gate (stored, eval/out/LEARNING.md)", split(ts, gate_off("dev"))))
         for cut in tune["candidates"]:
             recs = tune["runs"].get(str(cut), {})
             sp = split(ts, recs)
@@ -208,11 +207,12 @@ def write_report(payload: dict) -> None:
         if on["all"]:
             keep, why = decision(on, off)
             L += [f"## Test: cherry blossom house, 31 boxes, gate {ch['gate']}", ""] + HEAD
-            L += [row("no gate (stored, eval/LEARNING.md)", off), row(f"gate {ch['gate']}", on, ch.get("new_usd")), "",
+            L += [row("no gate (stored, eval/out/LEARNING.md)", off), row(f"gate {ch['gate']}", on, ch.get("new_usd")), "",
                   f"- gate {ch['gate']}: {shown(ch['runs'])}.", "",
                   f"Decision: **{'keep the gate' if keep else 'no gate'}**: {why}.", "",
                   "One run per box on 31 boxes: a difference of a box or two is within what a second run of the same "
                   "boxes could change, so this says the gate did not hurt here, not that it helps by this much.", ""]
+    REPORT.parent.mkdir(exist_ok=True)
     REPORT.write_text("\n".join(L) + "\n")
     print(f"Wrote {REPORT.relative_to(REPO_ROOT)}")
 
@@ -228,9 +228,9 @@ async def main(a) -> int:
         tune["candidates"] = tune.get("candidates") or candidates()
         ts = crimson_boxes()
         for cut in tune["candidates"]:
-            before = budget12.spent()
+            before = ledger_usd(client)
             rc = await run(client, ts, cut, tune.setdefault("runs", {}).setdefault(str(cut), {}), a.smoke_only)
-            tune.setdefault("new_usd", {})[str(cut)] = round(tune.get("new_usd", {}).get(str(cut), 0) + budget12.spent() - before, 4)
+            tune.setdefault("new_usd", {})[str(cut)] = round(tune.get("new_usd", {}).get(str(cut), 0) + ledger_usd(client) - before, 4)
             OUT.write_text(json.dumps(payload, separators=(",", ":")))
             if rc:
                 return rc
@@ -240,9 +240,9 @@ async def main(a) -> int:
             print("Run `tune` first.")
             return 1
         ch = payload.setdefault("cherry", {"gate": cut, "runs": {}})
-        before = budget12.spent()
+        before = ledger_usd(client)
         rc = await run(client, build2_boxes(), cut, ch["runs"], a.smoke_only)
-        ch["new_usd"] = round(ch.get("new_usd", 0) + budget12.spent() - before, 4)
+        ch["new_usd"] = round(ch.get("new_usd", 0) + ledger_usd(client) - before, 4)
         OUT.write_text(json.dumps(payload, separators=(",", ":")))
         if rc:
             return rc

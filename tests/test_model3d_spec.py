@@ -36,7 +36,7 @@ def test_unknown_part_has_no_block():
 
 def test_strict_rejects_unknown_keys_and_bad_kind():
     p = part("box", [0, 0, 0], [1, 1, 1])
-    p["colour"] = "red"
+    p["color"] = "red"
     with pytest.raises(S.SpecError):
         S.validate(build(p))
     with pytest.raises(S.SpecError):

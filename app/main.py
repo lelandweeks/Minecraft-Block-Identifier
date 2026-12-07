@@ -1,5 +1,5 @@
-"""FastAPI app. Click (or drag) on a screenshot to identify that spot; "Suggest regions" runs the
-automatic region finder. Serves the static page."""
+"""FastAPI app: drag a box around a block on a screenshot to identify it (method F, app/pipeline.py). Also serves
+projects, the 3D model, the corrections library, /score (labeling), /fixture (shape-wall labeling) and /evals."""
 from __future__ import annotations
 
 import asyncio
@@ -14,11 +14,10 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 
-from app import (assets, demo, fixture, library, light, lookup, markers, matlookup, memory, pipeline, projects, realfix, recheck,
+from app import (assets, demo, fixture, library, light, markers, matlookup, memory, pipeline, projects, realfix, recheck,
                  shapes, states)
 from app.client import PRICES, BudgetExceeded, ModelClient, ModelError
-from app.config import REPO_ROOT, ConfigError, settings
-from app.verify import analyze, identify_crop
+from app.config import ConfigError, settings
 
 STATIC = Path(__file__).parent / "static"
 ALLOWED_TYPES = {"image/png", "image/jpeg", "image/jpg"}
@@ -57,13 +56,11 @@ def _cap_message(e: BudgetExceeded) -> str:
 def _check_config() -> None:
     settings.require_assets()
     assets.block_ids()
-    lookup.index()  # build or load cache/texture_features.npz now, not on the first click
     if settings.app_model and settings.app_model not in PRICES:
         raise ConfigError(f"APP_MODEL {settings.app_model!r} has no price on record; use one of {', '.join(PRICES)}.")
-    if settings.app_method in pipeline.MODELS:
-        idx = matlookup.index("all")    # material faces (cache/material_faces_all.npz)
-        p = matlookup.PARAMS
-        idx.bank(p["sub"], p["dihedral"])
+    idx = matlookup.index("all")    # material faces (cache/material_faces_all.npz), built now, not on the first box
+    p = matlookup.PARAMS
+    idx.bank(p["sub"], p["dihedral"])
 
 
 @app.get("/")
@@ -72,8 +69,7 @@ def index() -> FileResponse:
 
 
 def app_model() -> str:
-    fg = settings.app_method in pipeline.MODELS
-    return (settings.app_model or pipeline.MODELS[settings.app_method]) if fg else settings.model_id
+    return settings.app_model or pipeline.MODELS[pipeline.METHOD]
 
 
 @app.get("/api/spend")
@@ -83,15 +79,10 @@ def spend() -> dict:
 
 @app.get("/api/config")
 def config() -> dict:
-    fg = settings.app_method in pipeline.MODELS
     model = app_model()
-    return {"model": model, "method": settings.app_method, "effort": settings.app_effort,
-            "votes": settings.app_votes, "palette": settings.app_palette, "palette_hint": settings.app_palette_hint,
+    return {"model": model, "method": pipeline.METHOD, "effort": settings.app_effort, "votes": settings.app_votes,
             "context": settings.app_context, "options": settings.app_options, "shape_filter": settings.app_shape_filter,
-            "unsure_fg": pipeline.unsure_rule(settings.app_method, model, settings.app_votes) if fg else None,
-            "unsure_threshold": settings.unsure_threshold,
-            "lookup_distance_threshold": (settings.lookup_distance_threshold_d if settings.app_method == "D"
-                                          else settings.lookup_distance_threshold),
+            "unsure_fg": pipeline.unsure_rule(pipeline.METHOD, model, settings.app_votes),
             "memory": settings.app_memory,
             "demo": demo.public_steps() if settings.app_demo else None,
             "demo_recheck": demo.public_recheck() if settings.app_demo else None,
@@ -161,20 +152,6 @@ async def _run(coro):
         raise HTTPException(502, f"Model call failed: {e}")
 
 
-@app.post("/api/identify")
-async def identify_upload(file: UploadFile = File(...)) -> JSONResponse:
-    """Identify one crop (the browser cuts it from the screenshot at full resolution)."""
-    img = await _read_image(file)
-    method = settings.app_method if settings.app_method in ("D", "E") else "E"   # F/G use /api/identify_box
-    client = get_client() if method == "E" else None
-    result, cost = await _run(identify_crop(client, img, method=method))
-    result["new_cost_usd"] = round(cost, 6)
-    result["crop_size"] = list(img.size)
-    if client:
-        result["spend"] = client.spend.summary()
-    return JSONResponse(result)
-
-
 def _box(img: Image.Image, box: str) -> list[float]:
     try:
         b = [float(v) for v in json.loads(box)]
@@ -200,24 +177,6 @@ async def exposure(file: UploadFile = File(...)) -> dict:
             "target": light.TARGET, "percentile": light.PERCENTILE, "dark_luma": light.DARK_LUMA}
 
 
-@app.post("/api/calibrate")
-async def calibrate(file: UploadFile = File(...), box: str = Form(...), block_id: str = Form(...),
-                    gain: float = Form(1.0)) -> dict:
-    """One-click calibration: `file` = a region of the screenshot, `box` = the marked block inside it, `block_id` =
-    its true block. Returns per-channel factors for the whole screenshot (applied on top of the auto gain)."""
-    img = await _read_image(file)
-    if not assets.is_valid(block_id):
-        raise HTTPException(400, f"Unknown block ID {block_id!r}.")
-    if not 1.0 <= gain <= light.GAIN_MAX:
-        raise HTTPException(400, "gain out of range")
-    b = _box(img, box)
-    try:
-        corr = light.calibration(img, b, block_id, gain=gain)
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-    return {"correction": corr.to_json()}
-
-
 @app.get("/api/block_ids")
 def block_ids() -> list[str]:
     return list(assets.block_ids())
@@ -229,24 +188,10 @@ _shots: dict[str, dict] = {}
 MAX_SHOTS = 20
 
 
-async def _palette(shot: dict) -> None:
-    """Palette pass once per screenshot (settings.app_palette), on the auto-exposed screenshot."""
-    if not settings.app_palette or "palette" in shot:
-        return
-    img = light.Correction(shot["gain"]).apply(shot["img"])
-    try:
-        pal, res = await pipeline.palette_pass(get_client(), img, app_model(), settings.app_effort)
-        shot["palette"], shot["palette_cost"] = pal, res.cost_usd if not res.cached else 0.0
-    except BudgetExceeded as e:
-        shot["palette"], shot["palette_error"] = [], _cap_message(e)
-    except (ModelError, ConfigError) as e:
-        shot["palette"], shot["palette_error"] = [], f"Palette pass failed: {e}"
-
-
 @app.post("/api/screenshot")
 async def screenshot(file: UploadFile = File(...)) -> dict:
-    """Upload the whole screenshot once. Returns its id, the auto-exposure for the whole screenshot (app/light.py)
-    and, when the palette pass is on, the blocks the build likely uses. Every box is then sent as (id, box)."""
+    """Upload the whole screenshot once. Returns its id and the auto-exposure for the whole screenshot
+    (app/light.py). Every box is then sent as (id, box)."""
     data = await file.read()
     img = (await _read_image_bytes(data, file.content_type)).convert("RGB")
     sid = hashlib.sha256(data).hexdigest()[:16]
@@ -255,44 +200,33 @@ async def screenshot(file: UploadFile = File(...)) -> dict:
             _shots.pop(next(iter(_shots)))
         _shots[sid] = {"img": img, "gain": light.exposure_gain(img)}
     shot = _shots[sid]
-    await _palette(shot)
     return {"id": sid, "size": list(img.size), "gain": round(shot["gain"], 4),
             "bright_end": round(light.bright_end(img), 1), "target": light.TARGET, "dark_luma": light.DARK_LUMA,
-            "palette": shot.get("palette"), "palette_error": shot.get("palette_error"),
-            "palette_cost_usd": round(shot.get("palette_cost", 0.0), 6), "spend": spend_info()}
+            "spend": spend_info()}
 
 
 @app.post("/api/identify_box")
-async def identify_box(box: str = Form(...), screenshot_id: str = Form(""), file: UploadFile | None = File(None),
-                       method: str = Form(""), correction: str = Form(""), memory_json: str = Form("", alias="memory"),
-                       votes: int = Form(0), whole_build: str | None = Form(None), use_library: str = Form("", alias="library"),
+async def identify_box(box: str = Form(...), screenshot_id: str = Form(...), correction: str = Form(""),
+                       memory_json: str = Form("", alias="memory"), votes: int = Form(0),
+                       whole_build: str | None = Form(None), use_library: str = Form("", alias="library"),
                        project_name: str = Form("", alias="project")) -> JSONResponse:
-    """Method F/G/H/H2/H3: material + shape, with the app's settings (model, effort, votes, palette hint, whole-
-    screenshot context, options, shape filter). Preferred: `screenshot_id` from /api/screenshot and `box` = JSON
-    [x0, y0, x1, y1] in the whole screenshot. Older form: `file` = a region of the screenshot and `box` inside it
-    (no whole-screenshot context, no palette). `correction` = JSON {gain, factors, calibrated_with}; without a
-    calibration the server uses its own auto-exposure gain for the whole screenshot. `memory` = JSON list of the
+    """Method F: material + shape, with the app's settings (model, effort, votes, whole-screenshot context, options,
+    shape filter). `screenshot_id` from /api/screenshot and `box` = JSON [x0, y0, x1, y1] in the whole screenshot.
+    `correction` = JSON {gain, factors, calibrated_with}; without a calibration (projects saved before the cleanup may
+    hold one) the server uses its own auto-exposure gain for the whole screenshot. `memory` = JSON list of the
     project's confirmed blocks [{block_id, crop (PNG data URL of the raw screenshot pixels), correction (that
     screenshot's)}]; used only when APP_MEMORY is on (app/memory.py). `votes` (1 to APP_VOTES) = fewer runs (a 3D
     part's re-check uses 1, like the build). `whole_build` (sent for a 3D part, may be empty) = the reconstruction's own
     block: the answer then carries the part's new options and state by the 3D model's rule (app/recheck.py).
     `library` = "1" (the sharing switch is on): the corrections library's entries from other projects than `project`
     are added after the project's own confirmed blocks (app/library.py)."""
-    m = (method or settings.app_method).upper()
-    if m not in pipeline.MODELS:
-        raise HTTPException(400, f"identify_box runs method {', '.join(pipeline.MODELS)}, not {m!r}.")
-    shot = _shots.get(screenshot_id) if screenshot_id else None
-    if screenshot_id and shot is None:
+    shot = _shots.get(screenshot_id)
+    if shot is None:
         raise HTTPException(410, "The server no longer has this screenshot; upload it again.")
-    if shot is not None:
-        img = shot["img"]
-        corr = _correction(correction)
-        if not corr.calibrated_with:
-            corr = light.Correction(shot["gain"])
-    elif file is not None:
-        img, corr = await _read_image(file), _correction(correction)
-    else:
-        raise HTTPException(400, "Send screenshot_id (from /api/screenshot) or a file.")
+    img = shot["img"]
+    corr = _correction(correction)
+    if not corr.calibrated_with:
+        corr = light.Correction(shot["gain"])
     b = _box(img, box)
     confirmed = _memory(memory_json) if settings.app_memory else []
     if settings.app_memory and use_library == "1":
@@ -300,7 +234,7 @@ async def identify_box(box: str = Form(...), screenshot_id: str = Form(""), file
     if not 0 <= votes <= settings.app_votes:
         raise HTTPException(400, f"votes must be 1 to {settings.app_votes}.")
     client = get_client()
-    result, cost = await _run(app_identify(client, img, b, corr, m, shot, confirmed, votes=votes or None))
+    result, cost = await _run(app_identify(client, img, b, corr, shot, confirmed, votes=votes or None))
     result["new_cost_usd"] = round(cost["cost"], 6)
     result["box_size"] = [round(b[2] - b[0]), round(b[3] - b[1])]
     result["spend"] = client.spend.summary()
@@ -323,16 +257,13 @@ def part_recheck(result: dict, whole_build: str | None) -> dict:
             "score": t3[0]["confidence"] if t3 else None, "whole_build": whole_build}
 
 
-def app_identify(client, img, b, corr, method: str, shot: dict | None, confirmed: list[memory.Confirmed],
+def app_identify(client, img, b, corr, shot: dict | None, confirmed: list[memory.Confirmed],
                  votes: int | None = None):
     """The app's identification with the app's settings: one place, so app/demo_warm.py sends the same requests."""
-    pal = (shot or {}).get("palette") or None
     return pipeline.identify_box_voted(
-        client, img, b, method, votes=votes or settings.app_votes, effort=settings.app_effort, correction=corr,
-        model=settings.app_model or None, palette=pal if settings.app_palette_hint else None,
-        context=settings.app_context and shot is not None, n_options=settings.app_options,
-        shape_filter=settings.app_shape_filter, palette_signal=[x["block_id"] for x in pal] if pal else None,
-        memory=confirmed or None)
+        client, img, b, pipeline.METHOD, votes=votes or settings.app_votes, effort=settings.app_effort,
+        correction=corr, model=settings.app_model or None, context=settings.app_context and shot is not None,
+        n_options=settings.app_options, shape_filter=settings.app_shape_filter, memory=confirmed or None)
 
 
 def shot_correction(shot: dict, raw: dict | None) -> light.Correction:
@@ -391,15 +322,6 @@ def top3_blocks(r: dict) -> list[dict]:
         out.append({"block_id": comp["block_id"], "material": mm["material"], "shape": r["shape"], "exact": comp["exact"],
                     "confidence": None if c is None else round(c * (r.get("shape_confidence") or 0.0), 4)})
     return out[:3]
-
-
-@app.post("/api/analyze")
-async def analyze_upload(file: UploadFile = File(...)) -> JSONResponse:
-    """"Suggest regions": automatic region finder over the whole screenshot."""
-    img = await _read_image(file)
-    result = await _run(analyze(get_client(), img))
-    result["spend"] = get_client().spend.summary()
-    return JSONResponse(result)
 
 
 # ---------- projects: saved only on "Save project" (samples/projects/, git-ignored) ----------
@@ -555,52 +477,6 @@ def evals_data() -> dict:
     return {"lead": summary.lead(), "charts": summary.charts(), "reports": summary.reports()}
 
 
-# ---------- /talk: the presentation page (app/static/talk.html, talk.js; text in talk.json). No model calls ----------
-
-@app.get("/talk")
-def talk_page() -> FileResponse:
-    return FileResponse(STATIC / "talk.html")
-
-
-@app.get("/talk/notes")
-def talk_notes_page() -> FileResponse:
-    return FileResponse(STATIC / "talk_notes.html")
-
-
-@app.get("/api/talk/model/{build}")
-def talk_model(build: str) -> dict:
-    """A saved 3D model (samples/model3d/<build>/model.json, git-ignored) for the talk's scenes. 404 when it is not
-    on this machine; the page then draws a plain block."""
-    from app.model3d import view
-    if build not in view.saved_builds():
-        raise HTTPException(404, "No saved model with this name.")
-    try:
-        return view.saved_model(build)
-    except Exception:   # a saved file this version cannot read: the page falls back to a plain block
-        raise HTTPException(404, "The saved model could not be read.")
-
-
-TALK_IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".webp"}
-
-
-@app.get("/api/talk/original/{slide_id}")
-def talk_original(slide_id: str) -> FileResponse:
-    """The screenshot of the real build shown beside the 3D model on a slide: the file talk.json names in that
-    slide's scene ("original": {"image": ...}, relative to the repository), read at runtime from samples/ or the
-    projects folder. Both are git-ignored: the screenshot is the builder's work and is never committed. 404 when it
-    is missing or anywhere else; the page then shows the model alone."""
-    deck = json.loads((STATIC / "talk.json").read_text())
-    slide = next((s for s in deck.get("slides", []) if s.get("id") == slide_id), None)
-    rel = (((slide or {}).get("scene") or {}).get("original") or {}).get("image")
-    if not isinstance(rel, str) or not rel:
-        raise HTTPException(404, "This slide names no screenshot.")
-    path = (REPO_ROOT / rel).resolve()
-    roots = [(REPO_ROOT / "samples").resolve(), projects.PROJECTS_DIR.resolve()]
-    if path.suffix.lower() not in TALK_IMAGE_TYPES or not any(path.is_relative_to(r) for r in roots) or not path.is_file():
-        raise HTTPException(404, "The screenshot is not on this machine.")
-    return FileResponse(path, headers={"Cache-Control": "no-store"})
-
-
 # ---------- shape-wall fixture page ----------
 
 @app.get("/fixture")
@@ -630,7 +506,7 @@ def fixture_preview(payload: dict = Body(...)) -> dict:
 
 @app.post("/api/fixture/snap")
 async def fixture_snap(file: UploadFile = File(...), clicks: str = Form(...)) -> dict:
-    """Move each marker click to the centre of that marker's front face (app/markers.py)."""
+    """Move each marker click to the center of that marker's front face (app/markers.py)."""
     img = await _read_image(file)
     try:
         return markers.refine(img, _clicks(json.loads(clicks)))
@@ -665,7 +541,7 @@ async def fixture_save(file: UploadFile = File(...), clicks: str = Form(...), na
             "screenshot": payload["screenshot"]}
 
 
-# ---------- real-build scored test (/score): labelling only, no model calls ----------
+# ---------- real-build scored test (/score): labeling only, no model calls ----------
 
 @app.get("/score")
 def score_page() -> FileResponse:
@@ -685,7 +561,7 @@ async def score_upload(file: UploadFile = File(...)) -> dict:
 
 @app.post("/api/score/save")
 def score_save(payload: dict = Body(...)) -> dict:
-    """Write samples/fixture_real_<name>.json from the labelled boxes. No model calls."""
+    """Write samples/fixture_real_<name>.json from the labeled boxes. No model calls."""
     try:
         return realfix.save(payload)
     except ValueError as e:

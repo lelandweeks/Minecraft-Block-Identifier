@@ -11,8 +11,8 @@ of 5 on Crimson Hearth. The user's bar was 85% on both builds, so agreement does
 - otherwise: "check this".
 AGREE_LIKELY would make agreeing parts "likely right"; it stays False because the bar was not met.
 
-OPTIONS. The pipeline's top 3 in order; the reconstruction's block is added as a fourth option, labelled "from the
-whole-build view", when it is not among them. The first option is the guess the model is coloured by.
+OPTIONS. The pipeline's top 3 in order; the reconstruction's block is added as a fourth option, labeled "from the
+whole-build view", when it is not among them. The first option is the guess the model is colored by.
 
 LARGE PARTS. A part that owns more than LARGE_PART blocks (after later parts overwrite it) gets the line "This part
 may contain more than one block." (a part that large may hold several blocks; nothing was spent to check it).
