@@ -20,7 +20,6 @@ DEFAULT_RENDERS_DIR = str(PINNED_DIR / "renders") if (PINNED_DIR / "renders").is
     else "/Users/leland/projects/blocks/apps/web/public/renders/block"
 DEFAULT_TEXTURES_DIR = str(PINNED_DIR / "textures") if (PINNED_DIR / "textures").is_dir() \
     else "/Users/leland/projects/blocks/apps/web/public/textures/block"
-DEFAULT_GROUNDTRUTH_DIR = "/Users/leland/projects/mc-blk-intelli/data/test_screenshots"
 DEFAULT_FACE_TEXTURES_DIR = str(PINNED_DIR / "face") if (PINNED_DIR / "face").is_dir() \
     else "/Users/leland/projects/blocks/apps/web/public/textures/face"
 DEFAULT_BLOCKS_JSON = "/Users/leland/projects/blocks/packages/palette-data/src/generated/blocks.json"
@@ -49,7 +48,6 @@ def _load_dotenv(path: Path) -> None:
 class Settings:
     renders_dir: Path
     textures_dir: Path
-    groundtruth_dir: Path
     face_textures_dir: Path  # every face texture (<face name>.png): oak_log_top, furnace_front, ...
     blocks_json: Path        # which faces each block has (palette-data blocks.json)
     model_id: str    # the client's model when a call names none (every call of method F names one)
@@ -83,7 +81,6 @@ class Settings:
         return cls(
             renders_dir=Path(env("BLOCK_RENDERS_DIR", DEFAULT_RENDERS_DIR)),
             textures_dir=Path(env("BLOCK_TEXTURES_DIR", DEFAULT_TEXTURES_DIR)),
-            groundtruth_dir=Path(env("GROUNDTRUTH_DIR", DEFAULT_GROUNDTRUTH_DIR)),
             face_textures_dir=Path(env("FACE_TEXTURES_DIR", DEFAULT_FACE_TEXTURES_DIR)),
             blocks_json=Path(env("BLOCKS_JSON", DEFAULT_BLOCKS_JSON)),
             model_id=env("MODEL_ID", "claude-haiku-5-5"),
@@ -145,13 +142,6 @@ class Settings:
         if not self.blocks_json.is_file():
             raise ConfigError(f"blocks.json not found: {self.blocks_json}\n"
                               "Set BLOCKS_JSON to palette-data's generated blocks.json (it lists each block's faces).")
-
-    def require_groundtruth(self) -> None:
-        if not self.groundtruth_dir.is_dir():
-            raise ConfigError(
-                f"Ground-truth folder not found: {self.groundtruth_dir}\n"
-                "Set GROUNDTRUTH_DIR to the folder with fixture_a3_groundtruth_0{1,2}.json."
-            )
 
     @staticmethod
     def api_key() -> str:
