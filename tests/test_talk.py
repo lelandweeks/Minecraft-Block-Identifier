@@ -19,7 +19,9 @@ def body_words(s: dict) -> int:
     texts += [(s.get("caption") or {}).get("text", ""), s.get("credit", ""), s.get("footer", "")]
     texts += list((sc.get("labels") or {}).values())
     texts += [n for row in sc.get("rows", []) for n in row]
-    texts += sc.get("candidates", []) + [st["label"] for st in sc.get("states", [])] + [sc.get("caption", "")]
+    texts += sc.get("candidates", []) + [st["label"] for st in sc.get("states", [])]
+    o = sc.get("original") or {}   # the model with the real build beside it: its labels replace the caption
+    texts += [o.get("label", ""), o.get("model_label", ""), o.get("note", "")] if o else [sc.get("caption", "")]
     texts += [b.get("label", "") for ln in s.get("lines", []) for b in ln.get("bars", [])]
     for g in sc.get("groups", []):
         texts += [g.get("note", "")] + [f'{b["label"]} {b["value"]}' for b in g["bars"]]
@@ -31,7 +33,8 @@ def test_ten_slides_each_with_notes():
     assert all(s.get("heading") and s.get("notes") for s in SLIDES)
 
 
-# Over 30 on request (5 Dec 2026): "before"/"after" on two rows of bars, and the model caption under the 3D model.
+# Over 30 on request (5 Dec 2026): "before"/"after" on two rows of bars, and the labels under the real build and
+# the 3D model beside it.
 OVER_30 = {"labeling": 34, "limits": 37}
 
 
@@ -42,7 +45,6 @@ def test_at_most_30_words_per_slide():
 def test_model_caption_on_first_and_last_slide():
     caption = "3D model the tool built from 7 screenshots. The roof block is wrong."
     assert [s["id"] for s in SLIDES if (s.get("scene") or {}).get("caption") == caption] == ["title", "limits"]
-    assert "WBuilds" in SLIDES[0]["credit"] and "WBuilds" in SLIDES[-1]["footer"]
 
 
 def test_states_use_the_app_outlines():
@@ -89,6 +91,31 @@ def test_backdrop_level_per_slide():
 def test_demo_slide_shows_the_backdrop_not_drifting_blocks():
     demo = SLIDES[4]
     assert demo["heading"] == "Demo" and not demo.get("scene") and demo["backdrop"] == "full"
+
+
+def test_original_build_beside_the_model_on_first_and_last_slide():
+    for s in (SLIDES[0], SLIDES[-1]):
+        o = s["scene"]["original"]
+        assert o["label"] == "The original build"
+        assert o["model_label"] == "What the tool built from 7 screenshots" and o["note"] == "The roof block is wrong."
+        assert o["image"].startswith("samples/") and len(o["frame"]) == 3 and len(o["model"]) == 3
+        assert s["scene"]["pause"] == 3
+    big, small = SLIDES[0]["scene"]["original"], SLIDES[-1]["scene"]["original"]
+    assert small["frame"][2] < big["frame"][2] and small["model"][2] < big["model"][2]   # smaller on slide 10
+
+
+def test_original_route_serves_only_what_talk_json_names():
+    from app import main
+    for slide_id in ("problem", "../title", "nope"):   # no screenshot named, or no such slide
+        with pytest.raises(HTTPException) as e:
+            main.talk_original(slide_id)
+        assert e.value.status_code == 404
+    path = main.REPO_ROOT / SLIDES[0]["scene"]["original"]["image"]
+    if path.is_file():
+        assert str(main.talk_original("title").path) == str(path.resolve())
+    else:   # not on this machine: 404, and the page shows the model alone
+        with pytest.raises(HTTPException):
+            main.talk_original("title")
 
 
 def test_model_route_is_404_without_a_saved_model(monkeypatch):

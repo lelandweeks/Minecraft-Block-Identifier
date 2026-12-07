@@ -27,6 +27,7 @@ let renderer, scene, camera, backdrop, accent = new THREE.Color(0xf2a53a);
 let slides = [], cur = 0, move = null, fps = 0;
 let frozenT = null, showContent = true;   // set by the screenshot script (window.talk.freeze / view)
 let bandsDirty = false;                   // a slide's content changed size (the 3D model loaded)
+let relayout = false;                     // a slide's text moved (the screenshot beside the model loaded)
 
 // ---------- small helpers ----------
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -208,11 +209,15 @@ class Slide {
     for (const l of this.labels) if (!l.size) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
     const u = rect.height / 1080, r = document.createRange();
     this.textBoxes = [];
-    for (const e of this.el.querySelectorAll("h1, .line, .caption, .figcap, .credit, .footer")) {
+    for (const e of this.el.querySelectorAll("h1, .line, .caption, .figcap, .credit, .footer, .plabel")) {
       r.selectNodeContents(e);
       for (const q of r.getClientRects()) {
         if (q.width > 0 && q.height > 0) this.textBoxes.push([q.left - rect.left, q.top - rect.top - 10 * u, q.right - rect.left, q.bottom - rect.top]);
       }
+    }
+    for (const e of this.el.querySelectorAll(".pframe")) {   // the framed screenshot, when it is shown
+      const q = e.getBoundingClientRect();
+      if (q.width > 0 && q.height > 0) this.textBoxes.push([q.left - rect.left, q.top - rect.top, q.right - rect.left, q.bottom - rect.top]);
     }
   }
 }
@@ -344,19 +349,27 @@ function centerLines(s, top = 190) {
   box.style.top = `${Math.max(top * u, (top * u + bottom - box.offsetHeight) / 2).toFixed(1)}px`;
 }
 
-// The 3D model on slides 1 and 10: centered at (1444, MODEL_Y) px, turning inside a sphere of MODEL_R units, over its
-// caption (.figcap in talk.html, which starts just under that sphere).
-const MODEL_Y = 360, MODEL_R = 3.6;
+// The 3D model on slides 1 and 10. Alone: centered at (1444, MODEL_Y) px, turning inside a sphere of MODEL_R units, over
+// its caption (.figcap in talk.html, which starts just under that sphere). With "original" in the scene and the
+// screenshot on this machine (/api/talk/original/<slide>): the screenshot in a thin light frame at original.frame
+// ([x, y, size] px), the model beside it at original.model ([x, y] px, radius in scene units), a label under each
+// and the note under the model's label; the caption is then hidden. "pause": seconds the model rests facing front
+// on each turn (it starts there when the slide opens).
+const MODEL_Y = 360, MODEL_R = 3.6, SPIN = 0.22;
 SCENES.model = (s, sc) => {
   const dim = sc.dim ? 0.6 : 1;
   const tilt = new THREE.Group(), pivot = new THREE.Group();
-  tilt.position.set(sx(1444) * 21 / 20, sy(MODEL_Y) * 21 / 20, -1);
+  const place = (x, y, r) => {
+    tilt.position.set(sx(x) * 21 / 20, sy(y) * 21 / 20, -1);
+    pivot.scale.setScalar(r / MODEL_R);
+  };
+  place(1444, MODEL_Y, MODEL_R);
   tilt.rotation.x = 0.32;
   tilt.add(pivot);
   s.group.add(tilt);
   let shown = blockMesh(sc.fallback_block || "stone_bricks", 2.8, { dim });   // until (or unless) the saved model loads
   pivot.add(shown);
-  pivot.userData.boundR = 2.8 * 0.87;   // the backdrop stays under the sphere it turns in
+  pivot.userData.boundR = 2.8 * 0.87;   // the backdrop stays under the sphere it turns in (times the pivot's scale)
   if (sc.build) {
     loadModel(sc.build).then((m) => {
       let g = null;
@@ -364,7 +377,39 @@ SCENES.model = (s, sc) => {
       if (g) { pivot.remove(shown); pivot.add(g); pivot.userData.boundR = MODEL_R; bandsDirty = true; }
     });
   }
-  s.ticks.push((t) => { pivot.rotation.y = t * 0.22; });
+  const o = sc.original;
+  if (o && o.image && Array.isArray(o.frame) && Array.isArray(o.model)) {
+    const [fx, fy, fs] = o.frame, [mx, my, mr] = o.model, below = fy + fs + 18;
+    const at = (e, x, y) => {   // x is the center of a label (the left edge of the frame)
+      e.style.left = `calc(${x} * var(--u))`; e.style.top = `calc(${y} * var(--u))`;
+      return e;
+    };
+    const pair = el("div", "pair");
+    const img = at(el("img", "pframe"), fx, fy);
+    img.style.width = img.style.height = `calc(${fs} * var(--u))`;
+    img.alt = o.label || "";
+    pair.append(img, at(el("p", "plabel", o.label || ""), fx + fs / 2, below),
+                at(el("p", "plabel", o.model_label || ""), mx, below));
+    const note = o.note ? at(el("p", "plabel note", o.note), mx, below + 45) : null;   // under the model's label
+    if (note) pair.append(note);
+    pair.hidden = true;
+    s.el.append(pair);
+    img.onload = () => {
+      pair.hidden = false;
+      const cap = s.el.querySelector(".figcap");
+      if (cap) cap.hidden = true;
+      place(mx, my, mr);
+      relayout = true;
+    };
+    img.onerror = () => {};   // not on this machine: the model alone, as before
+    img.src = `/api/talk/original/${encodeURIComponent(s.data.id)}`;
+  }
+  const pause = sc.pause || 0, turn = 2 * Math.PI / SPIN;
+  s.ticks.push((t) => {
+    if (!pause) { pivot.rotation.y = t * SPIN; return; }
+    const c = Math.max(0, t - (s.enteredAt || 0)) % (turn + pause);   // rest facing front, then one turn
+    pivot.rotation.y = c < pause ? 0 : (c - pause) * SPIN;
+  });
 };
 
 // Rows of look-alike blocks under the text. Trapdoors stand still, all at one angle, facing the camera.
@@ -638,7 +683,8 @@ function go(i, step, instant) {
   i = Math.min(slides.length - 1, Math.max(0, i));
   const s = slides[i];
   step = Math.min(s.maxStep, Math.max(0, step || 0));
-  if (i !== cur || !s.group.visible) {
+  const moved = i !== cur || !s.group.visible;
+  if (moved) {
     slides.forEach((o, k) => o.el.classList.toggle("cur", k === i));
     if (i !== cur) for (const r of s.revs) { r.clock = 0; r.p = 0; }
     s.group.visible = true;
@@ -648,6 +694,8 @@ function go(i, step, instant) {
     cur = i;
     backdrop.setSlide(s.boxes, s.data.backdrop || "full", i, instant);
   }
+  // when the slide opened (frame() uses the same clock): the 3D model rests facing front from then
+  if (moved || instant) s.enteredAt = frozenT != null ? frozenT : performance.now() / 1000;
   s.setStep(step, instant);
   history.replaceState(null, "", `#${i + 1}${step ? "." + step : ""}`);
   drawHud();
@@ -719,6 +767,7 @@ function frame(now) {
     s.update(t, dt);
     if (s === slides[cur]) s.placeLabels(rect);
   }
+  if (relayout) { relayout = false; resize(); }   // also measures the text and recomputes the bands
   if (bandsDirty) { bandsDirty = false; computeBands(); }
   // the backdrop first (its scene clears the canvas to the page color)
   backdrop.update(t, dt, camera.position.x / SPACING);
